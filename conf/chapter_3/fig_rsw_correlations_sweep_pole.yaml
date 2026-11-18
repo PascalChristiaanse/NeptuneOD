@@ -1,0 +1,17 @@
+plotter: "CovarianceCorrelationPairGrid"
+output_file: "rsw_correlations.pdf"
+suptitle: "Covariance and correlation (1σ) [RSW frame]\nNeptune pole parameter combination"
+rotate_to_rsw: true
+body_name: "Triton"
+central_body_name: "Neptune"
+# No ``parameter_names``: every specification of this group estimates a
+# different set, so the plotter labels the six Cartesian elements R, S, W, v_R,
+# v_S, v_W and pads the remaining blocks with p6, p7, ...  A static list would
+# be wrong for most of the twelve fits.
+n_sigma: 1.0
+annotation: true
+decimal_places: 2
+cmap: "coolwarm"
+figure:
+  width: 7.0
+  height: 7.0

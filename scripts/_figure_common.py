@@ -89,11 +89,21 @@ def attach_figure_config(cfg: DictConfig, figure_name: str) -> DictConfig:
     passes the path of the single file it needs and it is merged in here.  That
     keeps a figure's styling next to the rule that draws it, and means editing
     one figure cannot invalidate another.
+
+    A rule may also pass ``figure_overrides``, a mapping merged over the file.
+    That is how a family of figures sharing one config file (one per fit of a
+    sweep) gets its own ``output_file`` and legend ``labels`` without a config
+    file per instance.
     """
     path = cfg.figure_config
     logger.info("Loading figure config from %s", path)
 
     figure_cfg = OmegaConf.load(path)
+    overrides = cfg.get("figure_overrides")
+    if overrides:
+        logger.info("Applying figure overrides: %s", list(overrides))
+        figure_cfg = OmegaConf.merge(figure_cfg, overrides)
+
     OmegaConf.set_struct(cfg, False)
     cfg.figures = {figure_name: figure_cfg}
     OmegaConf.set_struct(cfg, True)

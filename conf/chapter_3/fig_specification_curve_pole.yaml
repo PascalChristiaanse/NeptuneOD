@@ -44,5 +44,6 @@ axes:
   outcome_label: "RMS residual [m]"
   # A few fits are far worse than the rest and would flatten the comparison, so
   # the axis is cut at 500 m and those fits are marked with a caret instead.
-  outcome_clip: 500.0
+  outcome_clip: 60000.0
   outcome_annotate_max: true
+  outcome_scale: "log"

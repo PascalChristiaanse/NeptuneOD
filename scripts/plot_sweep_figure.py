@@ -14,7 +14,7 @@ the figure and the table cannot disagree about what a fit did.
 Runnable standalone::
 
     python scripts/plot_sweep_figure.py \\
-        figure_config=conf/figures/specification_curve_gravity.yaml \\
+        figure_config=conf/chapter_3/fig_specification_curve_gravity.yaml \\
         sweep_table=results/chapter_3/parameter_sweeps/gravity/gravity_sweep_comparison.csv
 
 or as a Snakemake rule, which passes the same overrides.

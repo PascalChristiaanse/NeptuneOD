@@ -86,6 +86,21 @@ def _plot_standard_deviation(ax, std: float, max_std: float) -> None:
     uncertain, which a per-cell autoscaled axis would hide.  The parameter's
     name is not repeated here — the outer row/column labels already name it.
     """
+    if not np.isfinite(std):
+        ax.text(
+            0.5,
+            0.5,
+            "n/a",
+            transform=ax.transAxes,
+            ha="center",
+            va="center",
+            fontsize=7,
+            color="0.4",
+        )
+        ax.set_xticks([])
+        ax.set_yticks([])
+        return
+
     ax.bar([0.0], [std], width=0.6, color="steelblue", edgecolor="navy")
     ax.set_xlim(-0.5, 0.5)
     ax.set_ylim(0.0, max_std * 1.25 if max_std > 0.0 else 1.0)
@@ -129,6 +144,24 @@ def _plot_covariance_ellipse(
             [covariance[j, i], covariance[j, j]],
         ]
     )
+
+    if not np.all(np.isfinite(sub_covariance)):
+        # A fit whose normal matrix could not be inverted has no covariance to
+        # draw.  Say so in the cell rather than letting the ellipse geometry
+        # produce NaN limits, which would abort the whole figure.
+        ax.text(
+            0.5,
+            0.5,
+            "no covariance",
+            transform=ax.transAxes,
+            ha="center",
+            va="center",
+            fontsize=7,
+            color="0.4",
+        )
+        ax.set_xticks([])
+        ax.set_yticks([])
+        return
 
     eigenvalues, eigenvectors = np.linalg.eigh(sub_covariance)
     eigenvalues = np.clip(eigenvalues, 0.0, None)
@@ -187,6 +220,25 @@ def _plot_correlation_cell(
     i = index_of[y.name]
     j = index_of[x.name]
     value = float(correlations[i, j])
+
+    if not np.isfinite(value):
+        # Same case as the ellipse: no covariance, so no correlation to colour.
+        ax.add_patch(
+            Rectangle(
+                (0.0, 0.0),
+                1.0,
+                1.0,
+                transform=ax.transAxes,
+                facecolor="0.92",
+                edgecolor="white",
+                linewidth=0.5,
+            )
+        )
+        ax.set_xlim(0.0, 1.0)
+        ax.set_ylim(0.0, 1.0)
+        ax.set_xticks([])
+        ax.set_yticks([])
+        return
 
     ax.add_patch(
         Rectangle(
@@ -274,7 +326,12 @@ class CovarianceCorrelationPairGrid(EstimationPlot):
         # triangle describes the same matrix as the rotated ellipses.
         correlations = _correlations_from_covariance(plot_covariance)
         standard_deviations = np.sqrt(np.clip(np.diag(plot_covariance), 0.0, None))
-        max_std = float(np.max(standard_deviations)) if n_params else 0.0
+        # A fit whose normal matrix could not be inverted has a non-finite
+        # covariance, so the deviations are NaN.  Fall back to zero so the
+        # diagonal cells stay drawable; the ellipse and correlation cells say
+        # "no covariance" in place of a value.
+        finite_deviations = standard_deviations[np.isfinite(standard_deviations)]
+        max_std = float(np.max(finite_deviations)) if finite_deviations.size else 0.0
 
         # PairGrid needs a DataFrame to lay out the grid.  The values are never
         # drawn; the column names are only used to recover the (row, column)

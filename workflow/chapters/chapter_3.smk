@@ -1,6 +1,8 @@
 """Chapter 4: Investigation 1 - Repeating Atanas' 'Parameter Estimation with Simulated
 Observations'"""
 
+import json
+
 import pandas as pd
 from snakemake.utils import Paramspace
 
@@ -591,13 +593,13 @@ rule rsw_correlations_gm_sweep:
         estimation_output=f"{GM_SWEEP_FOLDER}/{{gm_set}}/estimation_output.tudat",
 
     output:
-        f"{GM_SWEEP_FOLDER}/rsw_correlations_{{gm_set}}.pdf",
+        f"{GM_SWEEP_FOLDER}/rsw_correlations_gm_sweep_{{gm_set}}.pdf",
 
     wildcard_constraints:
         gm_set="|".join(GM_SETS),
 
     log:
-        f"{GM_SWEEP_FOLDER}/rsw_correlations_{{gm_set}}.log",
+        f"{GM_SWEEP_FOLDER}/rsw_correlations_gm_sweep_{{gm_set}}.log",
 
     shell:
         """
@@ -660,6 +662,9 @@ rule estimate_parameter_sweep:
     output:
         f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/estimation_output.tudat",
         f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/estimation_log.log",
+        # The best iteration's propagated trajectory.  The RSW figures decompose
+        # its dependent variables, so it is an output rather than a side effect.
+        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/final_iteration_simulation_results.tudat",
 
     wildcard_constraints:
         sweep_group="|".join(SWEEP_GROUPS),
@@ -769,7 +774,7 @@ rule plot_parameter_sweep:
     input:
         python_dependencies("scripts/plot_sweep_figure.py"),
         hydra_dependencies("conf/plot_sweep_figure.yaml"),
-        lambda wildcards: f"conf/figures/specification_curve_{wildcards.sweep_group}.yaml",
+        lambda wildcards: f"conf/chapter_3/fig_specification_curve_{wildcards.sweep_group}.yaml",
         sweep_table=f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_group}}_sweep_comparison.csv",
 
     output:
@@ -783,7 +788,7 @@ rule plot_parameter_sweep:
         # this rule with ``use rule ... as ... with:`` instead of duplicating it.
         folder=PARAMETER_SWEEP_FOLDER,
         figure_config=lambda wildcards: (
-            f"conf/figures/specification_curve_{wildcards.sweep_group}.yaml"
+            f"conf/chapter_3/fig_specification_curve_{wildcards.sweep_group}.yaml"
         ),
 
     log:
@@ -795,6 +800,160 @@ rule plot_parameter_sweep:
             hydra.run.dir={params.folder}/{wildcards.sweep_group} \
             figure_config={params.figure_config} \
             sweep_table={input.sweep_table} \
+            > {log} 2>&1
+        """
+
+
+rule rsw_correlations_parameter_sweep:
+    """RSW covariance/correlation corner plot for each fit of a sweep group.
+
+    The plotter rotates the covariance into the RSW frame, so it rebuilds the
+    system of bodies.  The stage config composes the initial state estimation
+    config, so the frame is the one the fit used.
+
+    Every specification estimates a different parameter set, so the figure
+    config carries no ``parameter_names``: the plotter labels the six Cartesian
+    elements and pads the remaining blocks.  A static list would be wrong for
+    most of the fits in a group.
+    """
+
+    input:
+        python_dependencies("scripts/plot_estimation_figure.py"),
+        hydra_dependencies("conf/chapter_3/fig_rsw_correlations_parameter_sweep.yaml"),
+        # The figure config is named by a plain key rather than a defaults
+        # entry, so hydra_dependencies() above does not see it.
+        lambda wildcards: (
+            f"conf/chapter_3/fig_rsw_correlations_sweep_{wildcards.sweep_group}.yaml"
+        ),
+        estimation_output=(
+            f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/estimation_output.tudat"
+        ),
+
+    output:
+        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/rsw_correlations.pdf",
+
+    wildcard_constraints:
+        sweep_group="|".join(SWEEP_GROUPS),
+        sweep_spec=r"[A-Za-z0-9_-]+",
+
+    params:
+        # Everything the shell needs is a param, so the toy pipeline can reuse
+        # this rule with ``use rule ... as ... with:`` instead of duplicating it.
+        folder=PARAMETER_SWEEP_FOLDER,
+        figure_config=lambda wildcards: (
+            f"conf/chapter_3/fig_rsw_correlations_sweep_{wildcards.sweep_group}.yaml"
+        ),
+
+    log:
+        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/rsw_correlations.log",
+
+    shell:
+        """
+        {PYTHON} scripts/plot_estimation_figure.py \
+            --config-name chapter_3/fig_rsw_correlations_parameter_sweep \
+            hydra.run.dir={params.folder}/{wildcards.sweep_group}/{wildcards.sweep_spec} \
+            figure_config={params.figure_config} \
+            estimation_output={input.estimation_output} \
+            > {log} 2>&1
+        """
+
+
+rule rsw_parameter_sweep:
+    """RSW separation of every fit of one sweep group, overlaid on one figure.
+
+    The dependent variable is ``relative_position(Triton Spice, Triton)``, so
+    each curve is how far that specification's propagated Triton departs from
+    the nep097 SPICE ephemeris.  Overlaying the group shows whether estimating a
+    parameter improves the trajectory or trades one error for another.
+
+    The legend labels are derived from the group's sweep CSV, in the order the
+    results are passed, so the rule stays free of model names.
+    """
+
+    input:
+        python_dependencies("scripts/plot_simulation_figure.py"),
+        hydra_dependencies("conf/chapter_3/fig_rsw_parameter_sweep.yaml"),
+        lambda wildcards: f"conf/chapter_3/fig_rsw_sweep_{wildcards.sweep_group}.yaml",
+        lambda wildcards: f"conf/sweeps/{wildcards.sweep_group}.csv",
+        simulation_results=lambda wildcards: expand(
+            f"{PARAMETER_SWEEP_FOLDER}/{wildcards.sweep_group}/{{sweep_spec}}/final_iteration_simulation_results.tudat",
+            sweep_spec=list(SWEEP_PARAMSPACES[wildcards.sweep_group].instance_patterns),
+        ),
+
+    output:
+        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/rsw_sweep_{{sweep_group}}.pdf",
+
+    wildcard_constraints:
+        sweep_group="|".join(SWEEP_GROUPS),
+
+    params:
+        folder=PARAMETER_SWEEP_FOLDER,
+        figure_config=lambda wildcards: f"conf/chapter_3/fig_rsw_sweep_{wildcards.sweep_group}.yaml",
+        results=lambda wildcards: ",".join(
+            f"{PARAMETER_SWEEP_FOLDER}/{wildcards.sweep_group}/{spec}/final_iteration_simulation_results.tudat"
+            for spec in SWEEP_PARAMSPACES[wildcards.sweep_group].instance_patterns
+        ),
+        # One label per specification, in the order the results are passed.  A
+        # specification that enables nothing is the state-only baseline.
+        labels=lambda wildcards: json.dumps(
+            [
+                " + ".join(key for key, enabled in row.items() if enabled) or "state only"
+                for row in pd.read_csv(
+                    f"conf/sweeps/{wildcards.sweep_group}.csv"
+                ).to_dict("records")
+            ]
+        ),
+
+    log:
+        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/rsw_sweep.log",
+
+    shell:
+        """
+        {PYTHON} scripts/plot_simulation_figure.py \
+            hydra.run.dir={params.folder}/{wildcards.sweep_group} \
+            figure_config={params.figure_config} \
+            +simulation_results=[{params.results}] \
+            '+figure_overrides.labels={params.labels}' \
+            > {log} 2>&1
+        """
+
+
+rule rsw_parameter_sweep_fit:
+    """RSW separation of one sweep fit, on its own figure.
+
+    The same dependent variable as :rule:`rsw_parameter_sweep`, but decomposed
+    for a single specification.  The group overlay answers "which combination is
+    closest to nep097?"; this answers "how is this one wrong?".
+    """
+
+    input:
+        python_dependencies("scripts/plot_simulation_figure.py"),
+        hydra_dependencies("conf/chapter_3/fig_rsw_parameter_sweep.yaml"),
+        "conf/chapter_3/fig_rsw_sweep_fit.yaml",
+        simulation_result=(
+            f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/final_iteration_simulation_results.tudat"
+        ),
+
+    output:
+        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/rsw_sweep.pdf",
+
+    wildcard_constraints:
+        sweep_group="|".join(SWEEP_GROUPS),
+        sweep_spec=r"[A-Za-z0-9_-]+",
+
+    params:
+        folder=PARAMETER_SWEEP_FOLDER,
+        figure_config="conf/chapter_3/fig_rsw_sweep_fit.yaml",
+
+    log:
+        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/rsw_sweep.log",
+
+    shell:
+        """
+        {PYTHON} scripts/plot_simulation_figure.py \
+            hydra.run.dir={params.folder}/{wildcards.sweep_group}/{wildcards.sweep_spec} \
+            figure_config={params.figure_config} \
+            simulation_result={input.simulation_result} \
             > {log} 2>&1
         """
 
@@ -855,7 +1014,7 @@ rule all_chapter_3:
         # Paragraph 3: RSW separation of every fit, and one corner plot each
         f"{GM_SWEEP_FOLDER}/rsw_gm_sweep.pdf",
         expand(
-            f"{GM_SWEEP_FOLDER}/rsw_correlations_{{gm_set}}.pdf",
+            f"{GM_SWEEP_FOLDER}/rsw_correlations_gm_sweep_{{gm_set}}.pdf",
             gm_set=GM_SETS,
         ),
         # Paragraph 4: every parameter combination of both sweep groups, the
@@ -874,5 +1033,21 @@ rule all_chapter_3:
         ),
         expand(
             f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/specification_curve_{{sweep_group}}.pdf",
+            sweep_group=SWEEP_GROUPS,
+        ),
+        # Paragraph 4: one RSW corner plot and one RSW separation figure per
+        # fit, plus one RSW overlay per group.
+        [
+            f"{PARAMETER_SWEEP_FOLDER}/{group}/{index}/rsw_correlations.pdf"
+            for group in SWEEP_GROUPS
+            for index in SWEEP_PARAMSPACES[group].instance_patterns
+        ],
+        [
+            f"{PARAMETER_SWEEP_FOLDER}/{group}/{index}/rsw_sweep.pdf"
+            for group in SWEEP_GROUPS
+            for index in SWEEP_PARAMSPACES[group].instance_patterns
+        ],
+        expand(
+            f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/rsw_sweep_{{sweep_group}}.pdf",
             sweep_group=SWEEP_GROUPS,
         ),

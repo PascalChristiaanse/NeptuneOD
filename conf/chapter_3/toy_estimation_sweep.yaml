@@ -60,3 +60,16 @@ dependent_variables:
   - type: keplerian_state
     body: "Triton"
     central_body: "Neptune"
+  # The RSW figures decompose ``relative_position(Triton Spice, Triton)``, which
+  # is index 2 in the real sweep's dependent-variable list.  Declaring the same
+  # four variables here keeps the toy on the same index, so a toy figure run
+  # exercises the same code path as a real one.
+  - type: keplerian_state
+    body: "Triton Spice"
+    central_body: "Neptune"
+  - type: relative_position
+    body: "Triton Spice"
+    secondary_body: "Triton"
+  - type: relative_velocity
+    body: "Triton Spice"
+    secondary_body: "Triton"

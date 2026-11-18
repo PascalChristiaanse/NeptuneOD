@@ -1,0 +1,25 @@
+plotter: RSWDistance
+central_body: Neptune
+# The relative-position dependent variable, in the order declared by
+# conf/chapter_3/estimation_pole_models.yaml:
+#   2 relative_position(Triton Spice, Triton)
+# That vector is already "SPICE minus propagated", so decomposing it into RSW
+# gives this specification's departure from the nep097 ephemeris directly.
+dependent_variable_index: 2
+output_file: "rsw_sweep.pdf"
+figure:
+  paper_size: half_height
+styling:
+  palette: "tol_muted"
+titles:
+  r: "Radial (R)"
+  s: "Transverse (S)"
+  w: "Cross-track (W)"
+  norm: "L2 Norm of RSW"
+  suptitle: "RSW Separation of {body2} w.r.t. {body1}\n(centered on {central_body})"
+axes:
+  x_label: "Epoch"
+  unit: "km"
+  y_label: "Distance [km]"
+  hover_x_label: "Epoch"
+  hover_y_label: "Distance [km]"

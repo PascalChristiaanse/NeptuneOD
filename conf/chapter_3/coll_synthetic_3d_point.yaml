@@ -13,7 +13,7 @@
 #
 
 defaults:
-  - /datasets/simulated_3d_point_1950@datasets.simulated
+  - /datasets/simulated_3d_point_1963@datasets.simulated
   - /dynamics: prefit
   - /kernels: classical
   - /logging: default

@@ -23,13 +23,34 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.colors import ListedColormap
 from omegaconf import DictConfig
 
 from orbitdet.analysis import ObservationAccess, analysis_frame
 from orbitdet.visualization.base import Plot, _snake_case
+from orbitdet.visualization.palettes import PALETTES
 
 #: Marker shapes cycled through for successive clusters.
 MARKER_TYPES = ["o", "s", "D", "^", "v", "<", ">", "P", "X"]
+
+
+def _colormap(cfg) -> plt.matplotlib.colors.Colormap:
+    """Resolve ``styling.palette`` or ``styling.cmap`` to a colormap.
+
+    ``palette`` names one of :data:`~orbitdet.visualization.palettes.PALETTES`
+    and is wrapped in a :class:`~matplotlib.colors.ListedColormap`, so the
+    residual plotters cycle the same colours as the RSW and sweep figures.
+    ``cmap`` names a matplotlib colormap and is kept for the figures that want a
+    continuous scale.  ``palette`` wins when both are set.
+    """
+    name = _cfg_get(cfg, "styling", "palette", default=None)
+    if name is not None:
+        key = str(name)
+        if key not in PALETTES:
+            known = ", ".join(sorted(PALETTES))
+            raise ValueError(f"Unknown palette '{key}'. Known: {known}.")
+        return ListedColormap(PALETTES[key], name=key)
+    return plt.get_cmap(_cfg_get(cfg, "styling", "cmap", default="tab10"))
 
 
 def _cfg_get(cfg, *keys, default=None):
@@ -155,8 +176,7 @@ class ResidualPlot(Plot):
 
     def _styling(self) -> tuple:
         """Return ``(colors, marker_size, marker_types)`` from the config."""
-        cmap = _cfg_get(self.cfg, "styling", "cmap", default="tab10")
-        colors = plt.get_cmap(cmap)
+        colors = _colormap(self.cfg)
         marker_size = _cfg_get(self.cfg, "styling", "marker_size", default=30)
         return colors, marker_size, MARKER_TYPES
 
@@ -177,4 +197,11 @@ class ResidualPlot(Plot):
         ax.legend(ncols=legend_ncols, loc="upper center", bbox_to_anchor=bbox_tuple)
 
 
-__all__ = ["ResidualPlot", "MARKER_TYPES", "_cfg_get", "_output_name", "_snake_case"]
+__all__ = [
+    "ResidualPlot",
+    "MARKER_TYPES",
+    "_cfg_get",
+    "_colormap",
+    "_output_name",
+    "_snake_case",
+]

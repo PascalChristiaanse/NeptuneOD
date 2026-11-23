@@ -16,7 +16,7 @@ from scipy import stats
 
 from orbitdet.analysis.distribution import density_histogram, normality_test
 from orbitdet.visualization.base import _make_hover_formatter
-from orbitdet.visualization.residual_base import ResidualPlot, _cfg_get
+from orbitdet.visualization.residual_base import ResidualPlot, _cfg_get, _colormap
 
 logger = logging.getLogger(__name__)
 
@@ -35,8 +35,7 @@ class _HistogramBase(ResidualPlot):
 
     def _styling(self):
         """Return ``(colors, n_bins)`` from the figure config."""
-        cmap = _cfg_get(self.cfg, "styling", "cmap", default="tab10")
-        colors = plt.get_cmap(cmap)
+        colors = _colormap(self.cfg)
         n_bins = int(_cfg_get(self.cfg, "styling", "n_bins", default=30))
         return colors, n_bins
 

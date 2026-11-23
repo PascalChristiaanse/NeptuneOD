@@ -32,5 +32,5 @@ rule all:
     input:
         rules.all_chapter_3.input,
         rules.all_chapter_5.input,
-        rules.all_prefit_residuals_toy.input,
+        # rules.all_prefit_residuals_toy.input,
 

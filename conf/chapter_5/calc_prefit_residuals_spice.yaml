@@ -1,0 +1,51 @@
+# @package _global_
+
+# Experiment: pre-fit residuals, toy default.
+#
+# This is the *default* config of ``scripts/prefit_residuals.py``, so the stage
+# can be run with no arguments at all:
+#
+#     python scripts/prefit_residuals.py
+#
+# It is deliberately small: one NSDB dataset (nm0017, 54 photographic
+# observations of Triton, 1986-1993), the light pre-fit dynamical model, and
+# the classical kernel set.  It exists to make the stage debuggable in seconds,
+# not to produce science.
+#
+# Point it at a real experiment instead with:
+#
+#     python scripts/prefit_residuals.py --config-name=experiment/classic_triton_state
+
+defaults:
+  - /dynamics: jacobson2009
+  - /kernels: jacobson2009
+  - /logging: default
+  - _self_ # Apply experiment fields after the collection
+
+seed: 42
+
+# Pre-fit residuals are evaluated against the SPICE ephemeris, so the
+# propagator's integrated result is not needed here.
+propagation:
+  set_integrated_result: false
+
+type: spice
+
+
+observations: "results/chapter_5/modern_ground_based_astrometry.tudat"
+standard_frame: "results/chapter_5/modern_ground_based_astrometry.parquet"
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+
+# Time settings — the window the collection was generated over.  It must bracket
+# every observation epoch: the environment tabulates Triton's interpolated SPICE
+# ephemeris over this window only, and outside it the interpolator extrapolates
+# silently instead of failing.
+start_date: 1960-1-1T12:00:00
+end_date: 2026-1-1T12:00:00
+initial_epoch: 1989-08-25T12:00:00

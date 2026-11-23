@@ -8,18 +8,16 @@ Runnable standalone, against the toy default config::
 
     python scripts/plot_simulation_figure.py
 
-or as a Snakemake rule, which passes the figure's own config and the artifact
-it should read::
+or naming the figure and the artifact it should read::
 
     python scripts/plot_simulation_figure.py \\
+        --config-name figures/trajectory_3d \\
         hydra.run.dir=results/<stage> \\
-        figure_config=conf/figures/<figure>.yaml \\
         simulation_result=results/<stage>/propagation_result.tudat
 
-There is no global figure registry: the figure's name is the stem of the config
-file it is given, and everything the figure needs (plotter, styling, artifact
-paths) lives in that one file.  ``conf/plot_simulation_figure.yaml`` is only the
-toy default that lets the script run with no arguments at all.
+Each figure config under ``conf/figures/`` is a Hydra root config: everything the
+figure needs (plotter, styling, artifact paths) lives in that one file, and its
+stem is the figure's name.
 
 The figure is written to ``<hydra.run.dir>/<output_file stem>.pdf`` plus a
 ``.fig`` pickle for interactive inspection.
@@ -63,13 +61,12 @@ stage) with the keys ``epochs``, ``formal_errors``, ``formal_errors_rsw``,
 """
 
 import logging
-from pathlib import Path
 
 import hydra
 import numpy as np
 from _figure_common import (
     apply_figure_style,
-    attach_figure_config,
+    figure_name,
     output_dir,
     resolve_builder,
     select_matplotlib_backend,
@@ -226,18 +223,16 @@ def _build_array_figure(plotter_name: str, figure_cfg: DictConfig, arrays: dict)
 @hydra.main(
     version_base=None,
     config_path="../conf",
-    config_name="plot_simulation_figure",
+    config_name="figures/trajectory_3d",
 )
 @enforce_initialization
 def main(cfg: DictConfig):
     select_matplotlib_backend()
 
-    # The figure's name is the stem of its config file, so a rule only has to
-    # name the file.  There is no global ``figure`` key to keep in sync.
-    figure_name = Path(cfg.figure_config).stem
-
-    cfg = attach_figure_config(cfg, figure_name)
-    figure_cfg = cfg.figures[figure_name]
+    # The figure's own config is the run config, so its keys are already at the
+    # top level.  The name is the stem of the config file the rule selected.
+    name = figure_name()
+    figure_cfg = cfg
     builder = resolve_builder(FIGURE_BUILDERS, figure_cfg)
     plotter_name = figure_cfg.plotter
 
@@ -251,7 +246,7 @@ def main(cfg: DictConfig):
 
     _furnish_kernels(cfg)
 
-    logger.info("Plotting figure '%s'...", figure_name)
+    logger.info("Plotting figure '%s'...", name)
     if plotter_name in ARRAY_PLOTTERS:
         arrays = _load_formal_errors(cfg)
         _build_array_figure(plotter_name, figure_cfg, arrays).plot()
@@ -319,7 +314,7 @@ def main(cfg: DictConfig):
             ).plot()
         else:
             builder(figure_cfg, result).plot()
-    logger.info("Figure '%s' written to %s", figure_name, output_dir())
+    logger.info("Figure '%s' written to %s", name, output_dir())
 
     show_or_serve(cfg)
 

@@ -1,0 +1,13 @@
+# @package _global_
+
+# Base for the sweep figures drawn by ``scripts/plot_sweep_figure.py``.
+#
+# The figure reads the comparison table written by the sweep analysis stage.  The
+# default points at the chapter 3 gravity sweep, so a figure runs with no
+# arguments; the rules override it with the path of their input.
+
+defaults:
+  - /figures/_base
+  - _self_
+
+sweep_table: "results/chapter_3/parameter_sweeps/gravity/gravity_sweep_comparison.csv"

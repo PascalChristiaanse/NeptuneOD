@@ -1,3 +1,20 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_estimation_figure.py``.
+#
+# This file is a Hydra root config: the rules select it with
+# ``--config-name chapter_3/fig_rsw_correlations_Pole_Model_Jacobson2009``.
+#
+# This figure rotates the covariance into the RSW frame (or resolves body
+# radii), so it composes the estimation experiment: the environment is then
+# exactly the one the fit used, rather than a second, possibly divergent,
+# definition of the same bodies.
+
+defaults:
+  - /chapter_3: estimation_pole_models
+  - _self_
+
+estimation_output: "results/chapter_3/initial_state_estimation/Pole_Model_Jacobson2009/estimation_output.tudat"
 plotter: "CovarianceCorrelationPairGrid"
 output_file: "rsw_correlations_Pole_Model_Jacobson2009.pdf"
 suptitle: "Covariance and correlation (1σ) [RSW frame]\nJacobson (2009) pole"

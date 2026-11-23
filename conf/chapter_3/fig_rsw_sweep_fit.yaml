@@ -1,3 +1,15 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_simulation_figure.py``.
+#
+# This file is a Hydra root config: the rules select it with
+# ``--config-name chapter_3/fig_rsw_sweep_fit``.
+#
+# The plotter resolves body radii from the kernel pool, so it needs the kernels.
+
+defaults:
+  - /figures/_simulation
+  - _self_
 plotter: RSWDistance
 central_body: Neptune
 # The relative-position dependent variable, in the order declared by

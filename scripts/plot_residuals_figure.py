@@ -5,21 +5,22 @@ wrote, rebuilds the analysis access layer, and draws exactly one figure.  No
 propagation, no residual computation, no SPICE beyond what the observation
 models need to be rebuilt.
 
-Runnable in three ways:
+Runnable in two ways:
 
-* standalone, with the default config and the first registered figure::
+* standalone, with the default figure::
 
       python scripts/plot_residuals_figure.py
 
-* standalone, naming the figure, its config, and the artifacts to read::
+* naming the figure and the artifacts to read::
 
       python scripts/plot_residuals_figure.py \\
-          figure=prefit_residuals_spice \\
-          figure_config=conf/figures/prefit_residuals_spice.yaml \\
+          --config-name figures/prefit_residuals_spice \\
           observations=results/chapter_3/prefit_residuals/observations.tudat \\
           standard_frame=results/chapter_3/prefit_residuals/standard_frame.parquet
 
-* as a Snakemake rule, which passes all four as overrides.
+Each figure config under ``conf/figures/`` is a Hydra root config, so selecting
+it with ``--config-name`` is all a rule has to do; the artifacts default to the
+toy stage and are overridden with the rule's inputs.
 
 The figure is written to ``<hydra.run.dir>/<figure name>.pdf`` plus a ``.fig``
 pickle for interactive inspection, matching every other plotter in the project.
@@ -44,13 +45,12 @@ live in their own scripts (``plot_estimation_figure.py`` and
 """
 
 import logging
-from pathlib import Path
 
 import hydra
 import pandas as pd
 from _figure_common import (
     apply_figure_style,
-    attach_figure_config,
+    figure_name,
     output_dir,
     resolve_builder,
     select_matplotlib_backend,
@@ -125,18 +125,16 @@ def _load_access(cfg: DictConfig) -> ObservationAccess:
 @hydra.main(
     version_base=None,
     config_path="../conf",
-    config_name="plot_residuals_figure",
+    config_name="figures/prefit_residuals_spice",
 )
 @enforce_initialization
 def main(cfg: DictConfig):
     select_matplotlib_backend()
 
-    # The figure's name is the stem of its config file, so a rule only has to
-    # name the file.  There is no global ``figure`` key to keep in sync.
-    figure_name = Path(cfg.figure_config).stem
-
-    cfg = attach_figure_config(cfg, figure_name)
-    figure_cfg = cfg.figures[figure_name]
+    # The figure's own config is the run config, so its keys are already at the
+    # top level.  The name is the stem of the config file the rule selected.
+    name = figure_name()
+    figure_cfg = cfg
     builder = resolve_builder(FIGURE_BUILDERS, figure_cfg)
 
     # The journal style must be applied before any figure is built, so it runs
@@ -149,9 +147,9 @@ def main(cfg: DictConfig):
 
     access = _load_access(cfg)
 
-    logger.info("Plotting figure '%s'...", figure_name)
+    logger.info("Plotting figure '%s'...", name)
     builder(figure_cfg, access).plot()
-    logger.info("Figure '%s' written to %s", figure_name, output_dir())
+    logger.info("Figure '%s' written to %s", name, output_dir())
 
     show_or_serve(cfg)
 

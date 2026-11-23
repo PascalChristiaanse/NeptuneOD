@@ -1,3 +1,15 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_sweep_figure.py``.
+#
+# This file is a Hydra root config: the rules select it with
+# ``--config-name chapter_3/fig_specification_curve_gravity``.
+#
+# The figure reads the sweep comparison table written by the analysis stage.
+
+defaults:
+  - /figures/_sweep
+  - _self_
 # Figure: specification curve of the gravity parameter-combination sweep.
 #
 # The top panel is the truth table (a dot where a parameter is estimated), the

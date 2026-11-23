@@ -14,10 +14,11 @@ the figure and the table cannot disagree about what a fit did.
 Runnable standalone::
 
     python scripts/plot_sweep_figure.py \\
-        figure_config=conf/chapter_3/fig_specification_curve_gravity.yaml \\
+        --config-name chapter_3/fig_specification_curve_gravity \\
         sweep_table=results/chapter_3/parameter_sweeps/gravity/gravity_sweep_comparison.csv
 
-or as a Snakemake rule, which passes the same overrides.
+Each figure config is a Hydra root config, so selecting it with ``--config-name``
+is all a rule has to do.
 
 The figure is written to ``<hydra.run.dir>/<output_file stem>.pdf`` plus a
 ``.fig`` pickle for interactive inspection.  The stem comes from the figure
@@ -32,7 +33,7 @@ import hydra
 import pandas as pd
 from _figure_common import (
     apply_figure_style,
-    attach_figure_config,
+    figure_name,
     output_dir,
     resolve_builder,
     select_matplotlib_backend,
@@ -73,18 +74,16 @@ def _load_sweep_table(cfg: DictConfig) -> pd.DataFrame:
 @hydra.main(
     version_base=None,
     config_path="../conf",
-    config_name="plot_sweep_figure",
+    config_name="chapter_3/fig_specification_curve_gravity",
 )
 @enforce_initialization
 def main(cfg: DictConfig):
     select_matplotlib_backend()
 
-    # The figure's name is the stem of its config file, so a rule only has to
-    # name the file.  There is no global ``figure`` key to keep in sync.
-    figure_name = Path(str(cfg.figure_config)).stem
-
-    cfg = attach_figure_config(cfg, figure_name)
-    figure_cfg = cfg.figures[figure_name]
+    # The figure's own config is the run config, so its keys are already at the
+    # top level.  The name is the stem of the config file the rule selected.
+    name = figure_name()
+    figure_cfg = cfg
     builder = resolve_builder(FIGURE_BUILDERS, figure_cfg)
 
     # The journal style must be applied before any figure is built, so it runs
@@ -97,9 +96,9 @@ def main(cfg: DictConfig):
 
     frame = _load_sweep_table(cfg)
 
-    logger.info("Plotting figure '%s'...", figure_name)
+    logger.info("Plotting figure '%s'...", name)
     builder(figure_cfg, frame).plot()
-    logger.info("Figure '%s' written to %s", figure_name, output_dir())
+    logger.info("Figure '%s' written to %s", name, output_dir())
 
     show_or_serve(cfg)
 

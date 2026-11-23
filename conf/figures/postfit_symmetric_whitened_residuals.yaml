@@ -1,3 +1,15 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rules select it with
+# ``--config-name figures/postfit_symmetric_whitened_residuals``.  The base supplies logging, the
+# seed and the artifact defaults; the keys below describe this figure.
+
+defaults:
+  - /figures/_residuals
+  - _self_
+
 plotter: "SymmetricWhitenedResiduals"
 output_file: "postfit_symmetric_whitened_residuals.pdf"
 # Standard-frame column(s) the scatter series are grouped by.

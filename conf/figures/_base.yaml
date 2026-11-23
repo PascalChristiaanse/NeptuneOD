@@ -1,0 +1,28 @@
+# @package _global_
+
+# Shared base for every figure config.
+#
+# A figure config is a Hydra *root* config: the rules select it with
+# ``--config-name figures/<name>``, so the file's own keys are the run config.
+# This base supplies what every run needs and no figure should have to repeat:
+# the logging pipeline, the reproducibility seed and the run directory.
+#
+# ``@package _global_`` is what makes a figure config usable as a root config at
+# all.  Without it Hydra nests the file's keys under the config group name
+# (``cfg.figures.plotter``), which is the indirection this replaces.
+#
+# A figure that composes an experiment config (the RSW figures need the
+# environment the fit used) must NOT compose this base: the experiment already
+# brings ``/logging`` and ``/kernels``, and Hydra rejects the duplicate.
+
+defaults:
+  - /logging: default
+  - _self_
+
+seed: 42
+
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false

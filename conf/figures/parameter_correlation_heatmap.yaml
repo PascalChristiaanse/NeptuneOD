@@ -1,3 +1,15 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_estimation_figure.py``.
+#
+# This file is a Hydra root config: the rules select it with
+# ``--config-name figures/parameter_correlation_heatmap``.  The base supplies logging, the
+# seed and the artifact defaults; the keys below describe this figure.
+
+defaults:
+  - /figures/_estimation
+  - _self_
+
 plotter: "ParameterCorrelationHeatmap"
 output_file: "parameter_correlation_heatmap.pdf"
 parameter_names:

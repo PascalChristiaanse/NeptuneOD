@@ -1,3 +1,15 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_simulation_figure.py``.
+#
+# This file is a Hydra root config: the rules select it with
+# ``--config-name figures/RSW_distance_with_uncertainty``.  The base supplies logging, the
+# seed and the artifact defaults; the keys below describe this figure.
+
+defaults:
+  - /figures/_simulation
+  - _self_
+
 plotter: "RSWDistanceWithUncertainty"
 output_file: "rsw_distance_with_uncertainty.pdf"
 figure:

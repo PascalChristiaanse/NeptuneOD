@@ -7,11 +7,11 @@ parameter history and residual history are read straight off the artifact.
 Runnable standalone::
 
     python scripts/plot_estimation_figure.py \\
-        figure=parameter_correlation_heatmap \\
-        figure_config=conf/figures/parameter_correlation_heatmap.yaml \\
+        --config-name figures/parameter_correlation_heatmap \\
         estimation_output=results/chapter_3/estimation_output.tudat
 
-or as a Snakemake rule, which passes the same overrides.
+Each figure config under ``conf/figures/`` is a Hydra root config, so selecting
+it with ``--config-name`` is all a rule has to do.
 
 The figure is written to ``<hydra.run.dir>/<figure name>.pdf`` plus a ``.fig``
 pickle for interactive inspection.
@@ -22,12 +22,11 @@ config, exactly as the propagation stages do.
 """
 
 import logging
-from pathlib import Path
 
 import hydra
 from _figure_common import (
     apply_figure_style,
-    attach_figure_config,
+    figure_name,
     output_dir,
     resolve_builder,
     select_matplotlib_backend,
@@ -104,18 +103,16 @@ def _furnish_kernels(cfg: DictConfig) -> None:
 @hydra.main(
     version_base=None,
     config_path="../conf",
-    config_name="plot_estimation_figure",
+    config_name="figures/parameter_correlation_heatmap",
 )
 @enforce_initialization
 def main(cfg: DictConfig):
     select_matplotlib_backend()
 
-    # The figure's name is the stem of its config file, so a rule only has to
-    # name the file.  There is no global ``figure`` key to keep in sync.
-    figure_name = Path(cfg.figure_config).stem
-
-    cfg = attach_figure_config(cfg, figure_name)
-    figure_cfg = cfg.figures[figure_name]
+    # The figure's own config is the run config, so its keys are already at the
+    # top level.  The name is the stem of the config file the rule selected.
+    name = figure_name()
+    figure_cfg = cfg
     builder = resolve_builder(FIGURE_BUILDERS, figure_cfg)
 
     # The journal style must be applied before any figure is built, so it runs
@@ -128,7 +125,7 @@ def main(cfg: DictConfig):
 
     estimation_output = _load_estimation_output(cfg)
 
-    logger.info("Plotting figure '%s'...", figure_name)
+    logger.info("Plotting figure '%s'...", name)
     if getattr(builder, "requires_environment", False):
         # The RSW-frame plotters rebuild the system of bodies, so they need the
         # epochs on the context and the kernels in the pool first.
@@ -138,7 +135,7 @@ def main(cfg: DictConfig):
         builder(figure_cfg, estimation_output, bodies, ctx).plot()
     else:
         builder(figure_cfg, estimation_output).plot()
-    logger.info("Figure '%s' written to %s", figure_name, output_dir())
+    logger.info("Figure '%s' written to %s", name, output_dir())
 
     show_or_serve(cfg)
 

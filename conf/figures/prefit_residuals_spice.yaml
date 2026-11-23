@@ -1,3 +1,15 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rules select it with
+# ``--config-name figures/prefit_residuals_spice``.  The base supplies logging, the
+# seed and the artifact defaults; the keys below describe this figure.
+
+defaults:
+  - /figures/_residuals
+  - _self_
+
 plotter: "Residuals"
 output_file: "prefit_residuals_spice.pdf"
 # Standard-frame column(s) the scatter series are grouped by (colour/marker/legend).

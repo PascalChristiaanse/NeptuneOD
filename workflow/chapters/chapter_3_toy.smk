@@ -158,15 +158,16 @@ use rule analyse_parameter_sweep as analyse_toy_parameter_sweep with:
 use rule plot_parameter_sweep as plot_toy_parameter_sweep with:
     input:
         python_dependencies("scripts/plot_sweep_figure.py"),
-        hydra_dependencies("conf/plot_sweep_figure.yaml"),
-        lambda wildcards: f"conf/chapter_3/fig_specification_curve_{wildcards.sweep_group}.yaml",
+        lambda wildcards: hydra_dependencies(
+            f"conf/chapter_3/fig_specification_curve_{wildcards.sweep_group}.yaml"
+        ),
         sweep_table=f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_group}}_sweep_comparison.csv",
     output:
         f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/specification_curve_{{sweep_group}}.pdf",
     params:
         folder=TOY_PARAMETER_SWEEP_FOLDER,
-        figure_config=lambda wildcards: (
-            f"conf/chapter_3/fig_specification_curve_{wildcards.sweep_group}.yaml"
+        config_name=lambda wildcards: (
+            f"chapter_3/fig_specification_curve_{wildcards.sweep_group}"
         ),
     log:
         f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/specification_curve.log",
@@ -175,8 +176,7 @@ use rule plot_parameter_sweep as plot_toy_parameter_sweep with:
 use rule rsw_correlations_parameter_sweep as rsw_correlations_toy_parameter_sweep with:
     input:
         python_dependencies("scripts/plot_estimation_figure.py"),
-        hydra_dependencies("conf/chapter_3/fig_rsw_correlations_parameter_sweep.yaml"),
-        lambda wildcards: (
+        lambda wildcards: hydra_dependencies(
             f"conf/chapter_3/fig_rsw_correlations_sweep_{wildcards.sweep_group}.yaml"
         ),
         estimation_output=(
@@ -186,8 +186,8 @@ use rule rsw_correlations_parameter_sweep as rsw_correlations_toy_parameter_swee
         f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/rsw_correlations.pdf",
     params:
         folder=TOY_PARAMETER_SWEEP_FOLDER,
-        figure_config=lambda wildcards: (
-            f"conf/chapter_3/fig_rsw_correlations_sweep_{wildcards.sweep_group}.yaml"
+        config_name=lambda wildcards: (
+            f"chapter_3/fig_rsw_correlations_sweep_{wildcards.sweep_group}"
         ),
     log:
         f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/rsw_correlations.log",
@@ -196,8 +196,9 @@ use rule rsw_correlations_parameter_sweep as rsw_correlations_toy_parameter_swee
 use rule rsw_parameter_sweep as rsw_toy_parameter_sweep with:
     input:
         python_dependencies("scripts/plot_simulation_figure.py"),
-        hydra_dependencies("conf/chapter_3/fig_rsw_parameter_sweep.yaml"),
-        lambda wildcards: f"conf/chapter_3/fig_rsw_sweep_{wildcards.sweep_group}.yaml",
+        lambda wildcards: hydra_dependencies(
+            f"conf/chapter_3/fig_rsw_sweep_{wildcards.sweep_group}.yaml"
+        ),
         lambda wildcards: f"conf/sweeps/{wildcards.sweep_group}.csv",
         simulation_results=lambda wildcards: expand(
             f"{TOY_PARAMETER_SWEEP_FOLDER}/{wildcards.sweep_group}/{{sweep_spec}}/final_iteration_simulation_results.tudat",
@@ -207,7 +208,7 @@ use rule rsw_parameter_sweep as rsw_toy_parameter_sweep with:
         f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/rsw_sweep_{{sweep_group}}.pdf",
     params:
         folder=TOY_PARAMETER_SWEEP_FOLDER,
-        figure_config=lambda wildcards: f"conf/chapter_3/fig_rsw_sweep_{wildcards.sweep_group}.yaml",
+        config_name=lambda wildcards: f"chapter_3/fig_rsw_sweep_{wildcards.sweep_group}",
         results=lambda wildcards: ",".join(
             f"{TOY_PARAMETER_SWEEP_FOLDER}/{wildcards.sweep_group}/{spec}/final_iteration_simulation_results.tudat"
             for spec in SWEEP_PARAMSPACES[wildcards.sweep_group].instance_patterns
@@ -227,8 +228,7 @@ use rule rsw_parameter_sweep as rsw_toy_parameter_sweep with:
 use rule rsw_parameter_sweep_fit as rsw_toy_parameter_sweep_fit with:
     input:
         python_dependencies("scripts/plot_simulation_figure.py"),
-        hydra_dependencies("conf/chapter_3/fig_rsw_parameter_sweep.yaml"),
-        "conf/chapter_3/fig_rsw_sweep_fit.yaml",
+        hydra_dependencies("conf/chapter_3/fig_rsw_sweep_fit.yaml"),
         simulation_result=(
             f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/final_iteration_simulation_results.tudat"
         ),
@@ -236,6 +236,6 @@ use rule rsw_parameter_sweep_fit as rsw_toy_parameter_sweep_fit with:
         f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/rsw_sweep.pdf",
     params:
         folder=TOY_PARAMETER_SWEEP_FOLDER,
-        figure_config="conf/chapter_3/fig_rsw_sweep_fit.yaml",
+        config_name="chapter_3/fig_rsw_sweep_fit",
     log:
         f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/rsw_sweep.log",

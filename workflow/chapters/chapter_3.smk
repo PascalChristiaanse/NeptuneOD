@@ -66,8 +66,8 @@ rule rsw_prop_two_poles:
     shell:
         """
         {PYTHON} scripts/plot_simulation_figure.py \
+            --config-name chapter_3/fig_rsw_prop_two_poles \
             hydra.run.dir={POLE_FOLDER} \
-            figure_config=conf/chapter_3/fig_rsw_prop_two_poles.yaml \
             +simulation_results=[{params.results}] \
             > {log} 2>&1
         """
@@ -100,8 +100,8 @@ rule keplerian_prop_two_poles:
     shell:
         """
         {PYTHON} scripts/plot_simulation_figure.py \
+            --config-name chapter_3/fig_keplerian_prop_two_poles \
             hydra.run.dir={POLE_FOLDER} \
-            figure_config=conf/chapter_3/fig_keplerian_prop_two_poles.yaml \
             +simulation_results=[{params.results}] \
             > {log} 2>&1
         """
@@ -136,8 +136,8 @@ rule equinoctial_prop_two_poles:
     shell:
         """
         {PYTHON} scripts/plot_simulation_figure.py \
+            --config-name chapter_3/fig_equinoctial_prop_two_poles \
             hydra.run.dir={POLE_FOLDER} \
-            figure_config=conf/chapter_3/fig_equinoctial_prop_two_poles.yaml \
             +simulation_results=[{params.results}] \
             > {log} 2>&1
         """
@@ -170,8 +170,8 @@ rule rsw_between_pole_models:
     shell:
         """
         {PYTHON} scripts/plot_simulation_figure.py \
+            --config-name chapter_3/fig_rsw_between_pole_models \
             hydra.run.dir={POLE_FOLDER} \
-            figure_config=conf/chapter_3/fig_rsw_between_pole_models.yaml \
             simulation_result={params.reference} \
             +simulation_results=[{params.comparisons}] \
             > {log} 2>&1
@@ -280,8 +280,8 @@ rule rsw_initial_state_two_poles:
     shell:
         """
         {PYTHON} scripts/plot_simulation_figure.py \
+            --config-name chapter_3/fig_rsw_initial_state_two_poles \
             hydra.run.dir={INITIAL_ESTIMATION_FOLDER} \
-            figure_config=conf/chapter_3/fig_rsw_initial_state_two_poles.yaml \
             +simulation_results=[{params.results}] \
             > {log} 2>&1
         """
@@ -296,10 +296,11 @@ rule rsw_correlations:
 
     input:
         python_dependencies("scripts/plot_estimation_figure.py"),
-        hydra_dependencies("conf/chapter_3/fig_rsw_correlations.yaml"),
-        # The figure config is named by a plain key rather than a defaults
-        # entry, so hydra_dependencies() above does not see it.
-        lambda wildcards: f"conf/chapter_3/fig_rsw_correlations_{wildcards.pole_model}.yaml",
+        # The figure config is the root config, so hydra_dependencies() sees the
+        # experiment it composes as well as the figure's own keys.
+        lambda wildcards: hydra_dependencies(
+            f"conf/chapter_3/fig_rsw_correlations_{wildcards.pole_model}.yaml"
+        ),
         estimation_output=f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/estimation_output.tudat",
 
     output:
@@ -314,9 +315,8 @@ rule rsw_correlations:
     shell:
         """
         {PYTHON} scripts/plot_estimation_figure.py \
-            --config-name chapter_3/fig_rsw_correlations \
+            --config-name chapter_3/fig_rsw_correlations_{wildcards.pole_model} \
             hydra.run.dir={INITIAL_ESTIMATION_FOLDER} \
-            figure_config=conf/chapter_3/fig_rsw_correlations_{wildcards.pole_model}.yaml \
             estimation_output={input.estimation_output} \
             bodies_to_create.Neptune.rotation_model.type={wildcards.pole_model} \
             > {log} 2>&1
@@ -567,8 +567,8 @@ rule rsw_gm_sweep:
     shell:
         """
         {PYTHON} scripts/plot_simulation_figure.py \
+            --config-name chapter_3/fig_rsw_gm_sweep \
             hydra.run.dir={GM_SWEEP_FOLDER} \
-            figure_config=conf/chapter_3/fig_rsw_gm_sweep.yaml \
             simulation_result={input.simulation_result} \
             +simulation_results=[{params.results}] \
             > {log} 2>&1
@@ -586,10 +586,11 @@ rule rsw_correlations_gm_sweep:
 
     input:
         python_dependencies("scripts/plot_estimation_figure.py"),
-        hydra_dependencies("conf/chapter_3/fig_rsw_correlations_gm_sweep.yaml"),
-        # The figure config is named by a plain key rather than a defaults
-        # entry, so hydra_dependencies() above does not see it.
-        lambda wildcards: f"conf/chapter_3/fig_rsw_correlations_gm_sweep_{wildcards.gm_set}.yaml",
+        # The figure config is the root config, so hydra_dependencies() sees the
+        # experiment it composes as well as the figure's own keys.
+        lambda wildcards: hydra_dependencies(
+            f"conf/chapter_3/fig_rsw_correlations_gm_sweep_{wildcards.gm_set}.yaml"
+        ),
         estimation_output=f"{GM_SWEEP_FOLDER}/{{gm_set}}/estimation_output.tudat",
 
     output:
@@ -604,9 +605,8 @@ rule rsw_correlations_gm_sweep:
     shell:
         """
         {PYTHON} scripts/plot_estimation_figure.py \
-            --config-name chapter_3/fig_rsw_correlations_gm_sweep \
+            --config-name chapter_3/fig_rsw_correlations_gm_sweep_{wildcards.gm_set} \
             hydra.run.dir={GM_SWEEP_FOLDER} \
-            figure_config=conf/chapter_3/fig_rsw_correlations_gm_sweep_{wildcards.gm_set}.yaml \
             estimation_output={input.estimation_output} \
             parameters={wildcards.gm_set} \
             > {log} 2>&1
@@ -773,8 +773,9 @@ rule plot_parameter_sweep:
 
     input:
         python_dependencies("scripts/plot_sweep_figure.py"),
-        hydra_dependencies("conf/plot_sweep_figure.yaml"),
-        lambda wildcards: f"conf/chapter_3/fig_specification_curve_{wildcards.sweep_group}.yaml",
+        lambda wildcards: hydra_dependencies(
+            f"conf/chapter_3/fig_specification_curve_{wildcards.sweep_group}.yaml"
+        ),
         sweep_table=f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_group}}_sweep_comparison.csv",
 
     output:
@@ -787,8 +788,8 @@ rule plot_parameter_sweep:
         # Everything the shell needs is a param, so the toy pipeline can reuse
         # this rule with ``use rule ... as ... with:`` instead of duplicating it.
         folder=PARAMETER_SWEEP_FOLDER,
-        figure_config=lambda wildcards: (
-            f"conf/chapter_3/fig_specification_curve_{wildcards.sweep_group}.yaml"
+        config_name=lambda wildcards: (
+            f"chapter_3/fig_specification_curve_{wildcards.sweep_group}"
         ),
 
     log:
@@ -797,8 +798,8 @@ rule plot_parameter_sweep:
     shell:
         """
         {PYTHON} scripts/plot_sweep_figure.py \
+            --config-name {params.config_name} \
             hydra.run.dir={params.folder}/{wildcards.sweep_group} \
-            figure_config={params.figure_config} \
             sweep_table={input.sweep_table} \
             > {log} 2>&1
         """
@@ -819,10 +820,9 @@ rule rsw_correlations_parameter_sweep:
 
     input:
         python_dependencies("scripts/plot_estimation_figure.py"),
-        hydra_dependencies("conf/chapter_3/fig_rsw_correlations_parameter_sweep.yaml"),
-        # The figure config is named by a plain key rather than a defaults
-        # entry, so hydra_dependencies() above does not see it.
-        lambda wildcards: (
+        # The figure config is the root config, so hydra_dependencies() sees the
+        # experiment it composes as well as the figure's own keys.
+        lambda wildcards: hydra_dependencies(
             f"conf/chapter_3/fig_rsw_correlations_sweep_{wildcards.sweep_group}.yaml"
         ),
         estimation_output=(
@@ -840,8 +840,8 @@ rule rsw_correlations_parameter_sweep:
         # Everything the shell needs is a param, so the toy pipeline can reuse
         # this rule with ``use rule ... as ... with:`` instead of duplicating it.
         folder=PARAMETER_SWEEP_FOLDER,
-        figure_config=lambda wildcards: (
-            f"conf/chapter_3/fig_rsw_correlations_sweep_{wildcards.sweep_group}.yaml"
+        config_name=lambda wildcards: (
+            f"chapter_3/fig_rsw_correlations_sweep_{wildcards.sweep_group}"
         ),
 
     log:
@@ -850,9 +850,8 @@ rule rsw_correlations_parameter_sweep:
     shell:
         """
         {PYTHON} scripts/plot_estimation_figure.py \
-            --config-name chapter_3/fig_rsw_correlations_parameter_sweep \
+            --config-name {params.config_name} \
             hydra.run.dir={params.folder}/{wildcards.sweep_group}/{wildcards.sweep_spec} \
-            figure_config={params.figure_config} \
             estimation_output={input.estimation_output} \
             > {log} 2>&1
         """
@@ -872,8 +871,11 @@ rule rsw_parameter_sweep:
 
     input:
         python_dependencies("scripts/plot_simulation_figure.py"),
-        hydra_dependencies("conf/chapter_3/fig_rsw_parameter_sweep.yaml"),
-        lambda wildcards: f"conf/chapter_3/fig_rsw_sweep_{wildcards.sweep_group}.yaml",
+        # The figure config is the root config, so hydra_dependencies() sees the
+        # experiment it composes as well as the figure's own keys.
+        lambda wildcards: hydra_dependencies(
+            f"conf/chapter_3/fig_rsw_sweep_{wildcards.sweep_group}.yaml"
+        ),
         lambda wildcards: f"conf/sweeps/{wildcards.sweep_group}.csv",
         simulation_results=lambda wildcards: expand(
             f"{PARAMETER_SWEEP_FOLDER}/{wildcards.sweep_group}/{{sweep_spec}}/final_iteration_simulation_results.tudat",
@@ -888,7 +890,7 @@ rule rsw_parameter_sweep:
 
     params:
         folder=PARAMETER_SWEEP_FOLDER,
-        figure_config=lambda wildcards: f"conf/chapter_3/fig_rsw_sweep_{wildcards.sweep_group}.yaml",
+        config_name=lambda wildcards: f"chapter_3/fig_rsw_sweep_{wildcards.sweep_group}",
         results=lambda wildcards: ",".join(
             f"{PARAMETER_SWEEP_FOLDER}/{wildcards.sweep_group}/{spec}/final_iteration_simulation_results.tudat"
             for spec in SWEEP_PARAMSPACES[wildcards.sweep_group].instance_patterns
@@ -910,10 +912,10 @@ rule rsw_parameter_sweep:
     shell:
         """
         {PYTHON} scripts/plot_simulation_figure.py \
+            --config-name {params.config_name} \
             hydra.run.dir={params.folder}/{wildcards.sweep_group} \
-            figure_config={params.figure_config} \
             +simulation_results=[{params.results}] \
-            '+figure_overrides.labels={params.labels}' \
+            '+labels={params.labels}' \
             > {log} 2>&1
         """
 
@@ -928,8 +930,7 @@ rule rsw_parameter_sweep_fit:
 
     input:
         python_dependencies("scripts/plot_simulation_figure.py"),
-        hydra_dependencies("conf/chapter_3/fig_rsw_parameter_sweep.yaml"),
-        "conf/chapter_3/fig_rsw_sweep_fit.yaml",
+        hydra_dependencies("conf/chapter_3/fig_rsw_sweep_fit.yaml"),
         simulation_result=(
             f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/final_iteration_simulation_results.tudat"
         ),
@@ -943,7 +944,7 @@ rule rsw_parameter_sweep_fit:
 
     params:
         folder=PARAMETER_SWEEP_FOLDER,
-        figure_config="conf/chapter_3/fig_rsw_sweep_fit.yaml",
+        config_name="chapter_3/fig_rsw_sweep_fit",
 
     log:
         f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/rsw_sweep.log",
@@ -951,8 +952,8 @@ rule rsw_parameter_sweep_fit:
     shell:
         """
         {PYTHON} scripts/plot_simulation_figure.py \
+            --config-name {params.config_name} \
             hydra.run.dir={params.folder}/{wildcards.sweep_group}/{wildcards.sweep_spec} \
-            figure_config={params.figure_config} \
             simulation_result={input.simulation_result} \
             > {log} 2>&1
         """

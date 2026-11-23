@@ -1,0 +1,17 @@
+# @package _global_
+
+# Base for the estimation figures drawn by ``scripts/plot_estimation_figure.py``.
+#
+# Every estimation figure reads one serialized ``EstimationOutput``.  The
+# default points at the chapter 3 initial state fit, so a figure runs with no
+# arguments; the rules override it with the path of their input.
+#
+# Figures that rotate the covariance into the RSW frame compose an experiment
+# config instead of this base, because they need the system of bodies the fit
+# used - and that experiment already supplies logging and the seed.
+
+defaults:
+  - /figures/_base
+  - _self_
+
+estimation_output: "results/chapter_3/estimation_output.tudat"

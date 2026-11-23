@@ -1,3 +1,15 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rules select it with
+# ``--config-name figures/postfit_residuals_scan``.  The base supplies logging, the
+# seed and the artifact defaults; the keys below describe this figure.
+
+defaults:
+  - /figures/_residuals
+  - _self_
+
 plotter: "ResidualsScan"
 output_file: "postfit_residuals_scan.pdf"
 figure:

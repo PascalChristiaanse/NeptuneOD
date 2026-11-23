@@ -1,3 +1,15 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_simulation_figure.py``.
+#
+# This file is a Hydra root config: the rules select it with
+# ``--config-name chapter_3/fig_rsw_prop_two_poles``.
+#
+# The plotter resolves body radii from the kernel pool, so it needs the kernels.
+
+defaults:
+  - /figures/_simulation
+  - _self_
 plotter: "RSWDistanceComparison"
 dependent_variable_index: 2
 output_file: "rsw_prop_two_poles.pdf"

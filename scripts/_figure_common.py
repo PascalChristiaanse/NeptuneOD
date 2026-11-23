@@ -4,9 +4,13 @@ Each ``plot_*_figure.py`` script draws exactly one figure per process from a
 saved artifact.  They all share the same skeleton:
 
 * pick a matplotlib backend (interactive when a display exists, else WebAgg),
-* load the figure's own config file and merge it into ``cfg.figures.<name>``,
 * load the artifact(s) the figure needs,
 * build the plotter and publish it.
+
+The figure's own config *is* the run config: each figure file under
+``conf/figures/`` (or ``conf/chapter_*/fig_*.yaml``) is a Hydra root config, so
+the rules select it with ``--config-name`` and its keys arrive at the top level.
+There is no second layer to merge and no ``cfg.figures`` namespace.
 
 This module holds the parts that do not depend on the artifact type.  The
 artifact loading and the figure registry stay in each script, because they are
@@ -18,11 +22,12 @@ from __future__ import annotations
 import logging
 import os
 import sys
+from pathlib import Path
 
 import matplotlib
 import matplotlib.pyplot as plt
 from hydra.core.hydra_config import HydraConfig
-from omegaconf import DictConfig, OmegaConf
+from omegaconf import DictConfig
 
 logger = logging.getLogger(__name__)
 
@@ -81,34 +86,20 @@ def apply_figure_style(cfg: DictConfig, figure_cfg: DictConfig | None = None) ->
     return apply_style(style)
 
 
-def attach_figure_config(cfg: DictConfig, figure_name: str) -> DictConfig:
-    """Merge the figure's own config file into ``cfg.figures.<figure_name>``.
+def figure_name() -> str:
+    """Return the stem of the figure config this run was started with.
 
-    The plotters read their styling from the figure's own config block.  Rather
-    than compose every figure config into one experiment file, each figure rule
-    passes the path of the single file it needs and it is merged in here.  That
-    keeps a figure's styling next to the rule that draws it, and means editing
-    one figure cannot invalidate another.
-
-    A rule may also pass ``figure_overrides``, a mapping merged over the file.
-    That is how a family of figures sharing one config file (one per fit of a
-    sweep) gets its own ``output_file`` and legend ``labels`` without a config
-    file per instance.
+    The figure's name is the stem of its config file, so a rule only has to name
+    the file.  Hydra records the composed config name, which is the path under
+    ``conf/`` without the ``.yaml`` suffix.
     """
-    path = cfg.figure_config
-    logger.info("Loading figure config from %s", path)
-
-    figure_cfg = OmegaConf.load(path)
-    overrides = cfg.get("figure_overrides")
-    if overrides:
-        logger.info("Applying figure overrides: %s", list(overrides))
-        figure_cfg = OmegaConf.merge(figure_cfg, overrides)
-
-    OmegaConf.set_struct(cfg, False)
-    cfg.figures = {figure_name: figure_cfg}
-    OmegaConf.set_struct(cfg, True)
-
-    return cfg
+    config_name = HydraConfig.get().job.config_name
+    if not config_name:
+        raise RuntimeError(
+            "Hydra did not record a config name, so the figure cannot be named. "
+            "Run the script through its @hydra.main entry point."
+        )
+    return Path(config_name).stem
 
 
 def resolve_builder(registry: dict, figure_cfg):
@@ -196,7 +187,7 @@ def output_dir() -> str:
 
 __all__ = [
     "apply_figure_style",
-    "attach_figure_config",
+    "figure_name",
     "output_dir",
     "resolve_builder",
     "running_under_snakemake",

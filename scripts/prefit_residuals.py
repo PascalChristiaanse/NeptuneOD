@@ -66,7 +66,11 @@ import hydra
 import numpy as np
 from hydra.core.hydra_config import HydraConfig
 from omegaconf import DictConfig, OmegaConf
-from tudatpy.astro.time_representation import iso_string_to_epoch_time_object
+from tudatpy.astro.time_representation import (
+    DateTime,
+    Time,
+    iso_string_to_epoch_time_object,
+)
 from tudatpy.dynamics import environment_setup as env_setup
 from tudatpy.dynamics import propagation as prop
 from tudatpy.estimation import observations as obs
@@ -213,6 +217,47 @@ def _install_propagated_ephemeris(
     return body, central_body, len(state_history)
 
 
+def _iso(epoch: float) -> str:
+    """Format a seconds-since-J2000 epoch as an ISO string for messages."""
+    return DateTime.from_epoch_time_object(Time(epoch)).iso_string()
+
+
+def _check_epochs_within_window(ctx: RuntimeContext, collection) -> None:
+    """Fail early when an observation lies outside the environment's window.
+
+    The environment tabulates the observed body's interpolated SPICE ephemeris
+    over ``[start_date, end_date]`` only.  Outside that window the interpolator
+    does not raise: it extrapolates, and for a body as far out as Triton the
+    extrapolated state is wrong by orders of magnitude.  The light-time solver
+    then propagates that error into the transmission epoch, which lands far
+    outside the tabulated data and finally surfaces as a NaN deep inside the
+    ephemeris - an error that names neither the offending observation nor the
+    config key that is too narrow.
+
+    Checking the collection's epochs against the window here turns that into a
+    message that says which epochs are out of range and by how much.
+    """
+    epochs = np.asarray(collection.concatenated_times, dtype=float)
+    if epochs.size == 0:
+        return
+
+    start = float(ctx.start_epoch)
+    end = float(ctx.end_epoch)
+    outside = (epochs < start) | (epochs > end)
+    if not outside.any():
+        return
+
+    first = float(epochs[outside].min())
+    last = float(epochs[outside].max())
+    raise ValueError(
+        f"{int(outside.sum())} of {epochs.size} observation epoch(s) fall outside the "
+        f"environment window [{_iso(start)}, {_iso(end)}] (start_date/end_date). "
+        f"Out-of-range epochs span [{_iso(first)}, {_iso(last)}]. The observed "
+        "body's interpolated SPICE ephemeris is tabulated over this window only, so "
+        "widen start_date/end_date to bracket the whole collection."
+    )
+
+
 def _furnish_link_ends(cfg: DictConfig, bodies, collection) -> list[str]:
     """Add every ground station the collection's link ends refer to.
 
@@ -282,6 +327,7 @@ def main(cfg: DictConfig):
         len(observations.concatenated_times),
         len(observations.get_single_observation_sets()),
     )
+    _check_epochs_within_window(ctx, observations)
 
     # The collection carries the observable types, link ends and epochs, but not
     # the model settings - those are not serializable.  Rebuilding them from the

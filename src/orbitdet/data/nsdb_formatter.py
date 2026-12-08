@@ -82,7 +82,6 @@ from orbitdet.preprocessing.columns import (
 )
 from orbitdet.preprocessing.observatories import normalize_observatory_code
 from orbitdet.preprocessing.schema import (
-    DECLARED_CENTER_OVERRIDES,
     NOT_GIVEN,
     CoordinateKind,
     DataSource,
@@ -209,10 +208,13 @@ _RECEPTOR_LABELS: tuple[tuple[re.Pattern[str], ReceptorType], ...] = (
     (re.compile(r"vidicon"), ReceptorType.VIDICON),
 )
 
-#: Frame-centre labels.  NSDB writes the British spelling ``topocentre``.
+#: Frame-centre labels.  NSDB writes the British spelling ``topocentre``, and
+#: ``geoocentre`` is a typo for ``geocentre`` in nm0077.  Without the typo the
+#: label falls through to UNKNOWN, which takes the ground-station path and adds
+#: a station offset to data that is already geocentric.
 _FRAME_CENTER_LABELS: tuple[tuple[re.Pattern[str], FrameCenter], ...] = (
     (re.compile(r"topocent"), FrameCenter.TOPOCENTRIC),
-    (re.compile(r"geocent"), FrameCenter.GEOCENTRIC),
+    (re.compile(r"geo+cent"), FrameCenter.GEOCENTRIC),
     (re.compile(r"barycent"), FrameCenter.BARYCENTRIC),
     (re.compile(r"heliocent"), FrameCenter.HELIOCENTRIC),
     (re.compile(r"spacecraft|space craft|satellite"), FrameCenter.SPACECRAFT),
@@ -438,12 +440,6 @@ def normalize_receptor(receptor: object) -> ReceptorType:
             return receptor_type
     logger.warning("Unrecognised NSDB receptor label %r; recording UNKNOWN.", receptor)
     return ReceptorType.UNKNOWN
-
-
-#: Datasets whose declared frame centre contradicts their own data.  The table
-#: lives in :mod:`orbitdet.preprocessing.schema` so the parser can apply it to
-#: the generated configs as well as the formatter to the frame.
-_DECLARED_CENTER_OVERRIDES = DECLARED_CENTER_OVERRIDES
 
 
 def normalize_frame_center(center_of_frame: object) -> FrameCenter:
@@ -1248,9 +1244,7 @@ class NSDBFormatter:
         observatory_codes = self.resolve_observatory_codes(record, len(epoch_tdb))
 
         frame_center_label = parameters.get("centre_of_frame") or parameters.get("center_of_frame")
-        frame_center = _DECLARED_CENTER_OVERRIDES.get(
-            record.identifier, normalize_frame_center(frame_center_label)
-        )
+        frame_center = normalize_frame_center(frame_center_label)
 
         records = self._build_rows(
             record,

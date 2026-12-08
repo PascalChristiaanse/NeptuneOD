@@ -129,9 +129,17 @@ class TestObservatoryPredicate:
         # referenced it, and the lookup would fail.
         assert receiver_needs_observatory(FrameCenter.UNKNOWN) is True
 
-        link_ends = build_link_ends(relative_config(centre_of_frame="geoocentre"), "689")
+        link_ends = build_link_ends(relative_config(centre_of_frame="somewhere else"), "689")
 
         assert link_ends[TUDAT_REQUIRED.links.receiver].reference_point == "689"
+
+    def test_the_geoocentre_typo_is_geocentric_not_a_station(self):
+        # nm0077 writes "geoocentre" for "geocentre".  Read as unrecognised it
+        # would take the ground-station branch and add a station offset to data
+        # that is already geocentric.
+        link_ends = build_link_ends(relative_config(centre_of_frame="geoocentre"), "689")
+
+        assert link_ends[TUDAT_REQUIRED.links.receiver].reference_point == ""
 
     def test_the_predicate_matches_the_link_end_for_every_member(self):
         # The invariant, stated once: the predicate and the link end are two

@@ -82,6 +82,7 @@ from orbitdet.preprocessing.columns import (
 )
 from orbitdet.preprocessing.observatories import normalize_observatory_code
 from orbitdet.preprocessing.schema import (
+    DECLARED_CENTER_OVERRIDES,
     NOT_GIVEN,
     CoordinateKind,
     DataSource,
@@ -437,6 +438,12 @@ def normalize_receptor(receptor: object) -> ReceptorType:
             return receptor_type
     logger.warning("Unrecognised NSDB receptor label %r; recording UNKNOWN.", receptor)
     return ReceptorType.UNKNOWN
+
+
+#: Datasets whose declared frame centre contradicts their own data.  The table
+#: lives in :mod:`orbitdet.preprocessing.schema` so the parser can apply it to
+#: the generated configs as well as the formatter to the frame.
+_DECLARED_CENTER_OVERRIDES = DECLARED_CENTER_OVERRIDES
 
 
 def normalize_frame_center(center_of_frame: object) -> FrameCenter:
@@ -1241,7 +1248,9 @@ class NSDBFormatter:
         observatory_codes = self.resolve_observatory_codes(record, len(epoch_tdb))
 
         frame_center_label = parameters.get("centre_of_frame") or parameters.get("center_of_frame")
-        frame_center = normalize_frame_center(frame_center_label)
+        frame_center = _DECLARED_CENTER_OVERRIDES.get(
+            record.identifier, normalize_frame_center(frame_center_label)
+        )
 
         records = self._build_rows(
             record,

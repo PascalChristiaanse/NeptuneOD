@@ -50,6 +50,8 @@ from typing import Any
 import bs4
 import pyparsing as pp
 
+from orbitdet.preprocessing.schema import DECLARED_CENTER_OVERRIDES
+
 logger = logging.getLogger(__name__)
 
 __all__ = [
@@ -323,8 +325,14 @@ class NSDBRecord:
         if self.telescopes is not None:
             config["telescope"] = self.telescopes
 
-        # Both spellings are emitted so a consumer may use either.
-        if "centre_of_frame" in self.parameters:
+        # Both spellings are emitted so a consumer may use either.  A dataset
+        # whose declared centre contradicts its data is written with the
+        # corrected centre, so the config agrees with the frame it describes.
+        corrected = DECLARED_CENTER_OVERRIDES.get(self.identifier)
+        if corrected is not None:
+            config["centre_of_frame"] = corrected.value
+            config["center_of_frame"] = corrected.value
+        elif "centre_of_frame" in self.parameters:
             config["center_of_frame"] = self.parameters["centre_of_frame"]
         elif "center_of_frame" in self.parameters:
             config["center_of_frame"] = self.parameters["center_of_frame"]

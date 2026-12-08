@@ -36,6 +36,7 @@ from orbitdet.data.nsdb_formatter import (
     set_relative_position_columns,
 )
 from orbitdet.data.nsdb_parser import NSDBRecord
+from orbitdet.preprocessing.schema import FrameCenter
 
 
 class TestDeclaredSentinel:
@@ -784,3 +785,62 @@ def test_group_rows_by_observatory_normalises_codes():
     clusters = group_rows_by_observatory(dataframe, codes)
 
     assert [code for code, _ in clusters] == ["083", "188"]
+
+
+class TestDeclaredCenterOverrides:
+    """A dataset whose declared frame centre contradicts its own data.
+
+    ``nm0077`` and ``nm0078`` declare ``geoocentre`` but are FASTT observations
+    from Flagstaff, a ground station.  Read as geocentric, the receiver sits at
+    Earth's centre instead of 6,380 km away, which biases every position by the
+    diurnal parallax - 0.28 arcsec at Neptune's distance.
+    """
+
+    def test_the_override_table_names_the_two_datasets(self):
+        from orbitdet.preprocessing.schema import DECLARED_CENTER_OVERRIDES
+
+        assert DECLARED_CENTER_OVERRIDES == {
+            "nm0077": FrameCenter.TOPOCENTRIC,
+            "nm0078": FrameCenter.TOPOCENTRIC,
+        }
+
+    def test_the_formatter_uses_the_override(self):
+        from orbitdet.data.nsdb_formatter import _DECLARED_CENTER_OVERRIDES
+
+        assert _DECLARED_CENTER_OVERRIDES["nm0077"] is FrameCenter.TOPOCENTRIC
+
+    def test_the_parser_writes_the_corrected_centre(self):
+        from orbitdet.data.nsdb_parser import NSDBParser
+
+        html = (
+            "<PRE>Contents.\n"
+            "      planet: 8 - Neptune\n"
+            "  satellites: N1-Triton : 1\n"
+            "total number: 1\n"
+            "        type: absolute\n"
+            "       dates: 2000-2000\n"
+            " observatory: 689 - Flagstaff\n"
+            "\nInformations.\n"
+            "         relative to: absolute\n"
+            "     reference frame: astrometric\n"
+            "     centre of frame: geoocentre\n"
+            "    epoch of equinox: J2000\n"
+            "          time scale: UTC\n"
+            "         coordinates: absolute\n"
+            "\nFormat.\n"
+            "  1. Year of the moment of observation\n"
+            "  2. Month of the moment of observation\n"
+            "  3. Day of the moment of observation\n"
+            "  4. Hour of right ascension (alpha, h)\n"
+            "  5. Minute of right ascension (alpha, m)\n"
+            "  6. Second of right ascension (alpha, s)\n"
+            "  7. Degree of declination (delta, deg)\n"
+            "  8. Minute of declination (delta, ' )\n"
+            "  9. Second of declination (delta, '' )\n"
+            "</PRE>"
+        )
+        record = NSDBParser().parse(html, "nm0077")
+        config = record.to_config()
+
+        assert config["centre_of_frame"] == "topocentric"
+        assert config["center_of_frame"] == "topocentric"

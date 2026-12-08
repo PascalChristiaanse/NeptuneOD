@@ -97,6 +97,7 @@ __all__ = [
     "ObservationType",
     "CoordinateKind",
     "FrameCenter",
+    "DECLARED_CENTER_OVERRIDES",
     "ReferenceFrame",
     "ReceptorType",
     "ReductionCatalogue",
@@ -208,6 +209,23 @@ class FrameCenter(StrEnum):
     BARYCENTRIC = "barycentric"
     HELIOCENTRIC = "heliocentric"
     UNKNOWN = "unknown"
+
+
+#: Datasets whose declared frame centre contradicts their own data.
+#:
+#: ``nm0077`` and ``nm0078`` declare ``geoocentre`` but are FASTT observations
+#: from Flagstaff, a ground station.  Read as geocentric, the receiver sits at
+#: Earth's centre instead of 6,380 km away, which biases every position by the
+#: diurnal parallax - 0.28 arcsec at Neptune's distance, and it does not average
+#: out because the station's offset is systematic over a night's observing.
+#:
+#: The table lives here rather than in the formatter because the parser writes
+#: the same field into the generated dataset configs, and a config that still
+#: said ``geoocentre`` would disagree with the frame it describes.
+DECLARED_CENTER_OVERRIDES: dict[str, FrameCenter] = {
+    "nm0077": FrameCenter.TOPOCENTRIC,
+    "nm0078": FrameCenter.TOPOCENTRIC,
+}
 
 
 class ReferenceFrame(StrEnum):

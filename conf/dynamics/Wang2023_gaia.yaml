@@ -1,0 +1,22 @@
+# @package _global_
+
+# Wang et al. (2023) dynamics plus Gaia's tabulated ephemeris.
+#
+# Gaia is a spacecraft, so the observation model needs it as a body to resolve
+# the receiver link end.  Its ephemeris is tabulated from the archived state
+# vectors, which is what every other Gaia config in the repository does.
+#
+# Gaia contributes no acceleration, so the trajectory is unchanged by this
+# composition; only the observation geometry gains the spacecraft.
+
+defaults:
+  - /dynamics/Wang2023
+  - _self_
+
+bodies_to_create:
+  Gaia:
+    ephemeris:
+      type: "tabulated_from_gaia"
+      source_ids: [-4293959295]
+      geocentric: True
+      filter_outcomes: false

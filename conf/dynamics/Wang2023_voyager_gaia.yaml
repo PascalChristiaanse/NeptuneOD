@@ -1,0 +1,28 @@
+# @package _global_
+
+# Wang et al. (2023) dynamics plus the two spacecraft the final ephemeris fits.
+#
+# ``Wang2023`` models the planetary system only: it has no ``Voyager 2`` and no
+# ``Gaia`` body, because neither contributes an acceleration.  Both are needed
+# here as *receiver* link ends, so the observation models can resolve where the
+# measurement was taken from.  This file adds them exactly as
+# ``jacobson2009_voyager_gaia`` adds them to ``jacobson2009``.
+#
+# Neither body contributes an acceleration, so the trajectory is unchanged by
+# this composition; only the observation geometry gains the two spacecraft.
+
+defaults:
+  - /dynamics/Wang2023
+  - _self_
+
+bodies_to_create:
+  Gaia:
+    ephemeris:
+      type: "tabulated_from_gaia"
+      source_ids: [-4293959295]
+      geocentric: True
+      filter_outcomes: false
+  Voyager 2:
+    ephemeris:
+      relative_to: "Neptune Barycenter"
+      type: "tabulated_from_ancillary_file"

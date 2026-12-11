@@ -1,0 +1,52 @@
+# @package _global_
+
+# Jacobson (2009) Neptune model with the inner moons interior to Triton
+# folded into an augmented J2/J4 quadrupole instead of being modelled as
+# point masses.
+#
+# Method from Emel'yanov, N.V., Kanter, A.A. Orbits of new outer planetary
+# satellites based on observations. Sol Syst Res 39, 112-123 (2005).
+# Moon values from Brozovic et al. (2020) Table 5, converted to SI.
+
+defaults:
+  - /dynamics/jacobson2009
+  - _self_
+
+bodies_to_create:
+  Neptune:
+    ephemeris:
+      type: "direct_spice"
+    gravity:
+      type: "spherical_harmonic_augmented"
+      gravitational_parameter:  6835097.612e9
+      terms:
+        # Values from Jacobson (2009)
+        J2: 3408.428530717952e-6
+        J4: -33.398917590066e-6
+      reference_radius: 25225000 # m Value from Jacobson (2009)
+      # Method from Emel’yanov, N.V., Kanter, A.A. Orbits of new outer planetary satellites based on observations.
+      # Sol Syst Res 39, 112–123 (2005). https://doi.org/10.1007/s11208-005-0027-0
+      # Values from Orbits and resonances of the regular moons of Neptune Brozovic et al. (2020) Table 5. Fitted GM
+      # Converted to SI: semimajor axis in m, GM in m**3*s**-2
+      perturbing_bodies:
+        Naiad:
+          semimajor_axis: 48228000
+          gravitational_parameter: 8e+06
+        Thalassa:
+          semimajor_axis: 50075000
+          gravitational_parameter: 2.36e+07
+        Despina:
+          semimajor_axis: 52526000
+          gravitational_parameter: 1.179e+08
+        Galatea:
+          semimajor_axis: 61953000
+          gravitational_parameter: 1.905e+08
+        Larissa:
+          semimajor_axis: 73548000
+          gravitational_parameter: 2.551e+08
+        Hippocamp:
+          semimajor_axis: 105283000
+          gravitational_parameter: 1.4e+06
+        Proteus:
+          semimajor_axis: 117647000
+          gravitational_parameter: 2.5886e+09

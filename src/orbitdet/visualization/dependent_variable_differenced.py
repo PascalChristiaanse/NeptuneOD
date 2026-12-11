@@ -322,6 +322,30 @@ class DifferencedDependentVariables(SimulationPlot):
         return fig, axes
 
 
+def _resample_difference(difference: dict, target_epochs: np.ndarray) -> dict:
+    """Resample a per-epoch difference dict onto *target_epochs*.
+
+    The components are interpolated linearly in time.  This is only used to put
+    results with different integration cadences on a common grid; the
+    underlying trajectories are sampled far more densely than the differenced
+    elements vary, so linear interpolation is adequate.
+    """
+    source_epochs = np.asarray(list(difference.keys()), dtype=float)
+    if len(source_epochs) == len(target_epochs) and np.allclose(
+        source_epochs, target_epochs, rtol=0.0, atol=1e-6
+    ):
+        return difference
+
+    values = np.array([np.atleast_1d(difference[epoch]) for epoch in source_epochs])
+    resampled = np.column_stack(
+        [
+            np.interp(target_epochs, source_epochs, values[:, column])
+            for column in range(values.shape[1])
+        ]
+    )
+    return {epoch: resampled[i] for i, epoch in enumerate(target_epochs)}
+
+
 class DifferencedDependentVariablesPerResult(SimulationPlot):
     """Difference two dependent variables *within* each result, one line per result.
 
@@ -369,7 +393,10 @@ class DifferencedDependentVariablesPerResult(SimulationPlot):
         reference_index = int(_cfg_get(plot_cfg, "dependent_variable_index", default=0))
         comparison_index = int(_cfg_get(plot_cfg, "comparison_dependent_variable_index", default=1))
 
-        # Difference the two variables inside every result, up front.
+        # Difference the two variables inside every result, up front, then
+        # resample each onto the first result's epoch grid.  The results need
+        # not share a cadence: the integrator differs per dynamics model, so a
+        # result can have far more epochs than the first one.
         differences = []
         for result in self.results:
             dv_dict = create_dependent_variable_dictionary(result)
@@ -384,7 +411,11 @@ class DifferencedDependentVariablesPerResult(SimulationPlot):
             )
 
         time_history = create_dependent_variable_dictionary(self.results[0]).time_history
-        number_of_plots = np.atleast_1d(differences[0][time_history[0]]).size
+        target_epochs = np.asarray(list(time_history), dtype=float)
+        differences = [
+            _resample_difference(difference, target_epochs) for difference in differences
+        ]
+        number_of_plots = np.atleast_1d(differences[0][target_epochs[0]]).size
 
         # The configured size is the size of the *whole* figure, so the panels
         # share one page rather than each getting a page of its own.  This is

@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 
 from orbitdet.visualization.base import _make_hover_formatter
+from orbitdet.visualization.RSW_distance import length_unit, to_length_unit
 from orbitdet.visualization.simulation_base import ArrayPlot, _cfg_get
 
 
@@ -31,8 +32,10 @@ class PropagatedFormalErrorsRSW(ArrayPlot):
     epochs : np.ndarray
         Epochs in seconds since J2000.
     formal_errors_rsw : np.ndarray
-        Shape ``(N, >=3)`` array of formal errors in RSW frame;
-        columns 0, 1, 2 = Radial, Along-track, Cross-track.
+        Shape ``(N, >=3)`` array of formal errors in RSW frame, in metres;
+        columns 0, 1, 2 = Radial, Along-track, Cross-track.  ``axes.unit``
+        selects the display unit (``"m"`` or ``"km"``); the array itself is
+        always metres.
     observation_windows : list[tuple[float, float]], optional
         List of ``(start_epoch, end_epoch)`` pairs in seconds since J2000,
         marking observation windows with vertical dashed lines.
@@ -59,11 +62,16 @@ class PropagatedFormalErrorsRSW(ArrayPlot):
 
         times = _seconds_since_j2000_to_datetimes(epochs)
 
+        # The archive stores metres (TudatPy's SI base unit); ``axes.unit`` only
+        # affects what is drawn and labelled, matching RSWDistance.
+        unit = length_unit(plot_cfg)
+        errors = to_length_unit(formal_errors_rsw, unit)
+
         fig, ax = plt.subplots(figsize=(fig_w, fig_h))
 
-        ax.plot(times, formal_errors_rsw[:, 0], label="Radial", alpha=0.8)
-        ax.plot(times, formal_errors_rsw[:, 1], label="Along-track", alpha=0.8)
-        ax.plot(times, formal_errors_rsw[:, 2], label="Cross-track", alpha=0.8)
+        ax.plot(times, errors[:, 0], label="Radial", alpha=0.8)
+        ax.plot(times, errors[:, 1], label="Along-track", alpha=0.8)
+        ax.plot(times, errors[:, 2], label="Cross-track", alpha=0.8)
 
         if observation_windows is not None:
             for win_start, win_end in observation_windows:
@@ -74,7 +82,7 @@ class PropagatedFormalErrorsRSW(ArrayPlot):
 
         title = _cfg_get(plot_cfg, "titles", "title", default="Propagated Formal Errors - RSW")
         x_label = _cfg_get(plot_cfg, "axes", "x_label", default="Epoch")
-        y_label = _cfg_get(plot_cfg, "axes", "y_label", default="Formal Error [m]")
+        y_label = _cfg_get(plot_cfg, "axes", "y_label", default=f"Formal Error [{unit}]")
         hover_x_label = _cfg_get(plot_cfg, "axes", "hover_x_label", default=x_label)
         hover_y_label = _cfg_get(plot_cfg, "axes", "hover_y_label", default=y_label)
 

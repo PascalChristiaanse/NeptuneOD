@@ -10,6 +10,7 @@ from .estimation_base import EstimationPlot
 from .gaia_transit_errors import GaiaTransitErrorComponents
 from .palettes import DEFAULT_PALETTE, PALETTES, palette
 from .parameter_correlation_heatmap import ParameterCorrelationHeatmap
+from .parameter_history_comparison import ParameterHistoryComparison
 from .parameter_history_per_iteration import ParameterHistoryPerIteration
 from .propagated_formal_errors_cartesian import PropagatedFormalErrorsCartesian
 from .propagated_formal_errors_rsw import PropagatedFormalErrorsRSW
@@ -64,6 +65,7 @@ __all__ = [
     "InterpolatorConvergence",
     "InterpolatorFamilyComparison",
     "ParameterCorrelationHeatmap",
+    "ParameterHistoryComparison",
     "ParameterHistoryPerIteration",
     "PropagatedFormalErrorsCartesian",
     "PropagatedFormalErrorsRSW",

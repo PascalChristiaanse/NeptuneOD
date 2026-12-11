@@ -1,10 +1,11 @@
 """Tests for the parameter-combination sweep comparison table.
 
-The sweep's specifications are declared by the chapter 3 Snakefile, not by the
-library, so these tests pin the generic machinery: the convergence reading (a
-fit that hit the iteration limit is not converged), the truth-table extraction
-from a specification mapping, and the table's row order and missing-fit
-handling.  The enumeration itself is exercised end-to-end by the toy pipeline.
+The sweep's specifications are declared by the parameter-sweeps Snakefile, not
+by the library, so these tests pin the generic machinery: the convergence
+reading (a fit's residual trajectory, not its termination message), the
+truth-table extraction from a specification mapping, and the table's row order
+and missing-fit handling.  The enumeration itself is exercised end-to-end by the
+toy pipeline.
 """
 
 from __future__ import annotations
@@ -25,7 +26,9 @@ from orbitdet.analysis.tables import (
     summarise_fit,
 )
 
-#: A fit the convergence checker stopped: no iteration-cap line.
+#: A fit that stopped without printing the iteration cap.  The only stop
+#: condition that can produce this is ``minimum_residual_change``, which is
+#: direct evidence that the residual had stopped moving.
 _CONVERGED_LOG = """Calculating residuals and partials 108
 Current residual: 34576.3
 Calculating residuals and partials 108
@@ -35,14 +38,46 @@ Rms residual from best iteration: 34576.2
 Cost function from best iteration: 1.38865e-07
 """
 
-#: A fit that ran out of iterations, so the parameters were still moving.
+#: A fit that hit the iteration cap while the residual was still falling by more
+#: than a percent per iteration: the parameters were still moving, so it did not
+#: converge, however small its residual.
 _ITERATION_LIMIT_LOG = """Calculating residuals and partials 108
 Current residual: 760544
 Calculating residuals and partials 108
 Current residual: 76098.5
+Calculating residuals and partials 108
+Current residual: 20000.0
+Calculating residuals and partials 108
+Current residual: 5000.0
+Calculating residuals and partials 108
+Current residual: 900.0
 Maximum number of iterations reached
-Best iteration: 4 out of 4
-Rms residual from best iteration: 76098.5
+Best iteration: 5 out of 5
+Rms residual from best iteration: 900.0
+"""
+
+#: A fit that hit the iteration cap *after* its residual plateaued.  This is the
+#: common case for a sweep and the one the cap cannot judge: the best iteration
+#: is reached early and every later iteration wanders around it.  The fit is
+#: converged; the cap line is an artifact of the checker's stop conditions, two
+#: of which cannot fire at all and one of which is an absolute threshold.
+_PLATEAU_AT_CAP_LOG = """Calculating residuals and partials 108
+Current residual: 1.24834e7
+Calculating residuals and partials 108
+Current residual: 38503.5
+Calculating residuals and partials 108
+Current residual: 542.897
+Calculating residuals and partials 108
+Current residual: 237.068
+Calculating residuals and partials 108
+Current residual: 253.81
+Calculating residuals and partials 108
+Current residual: 259.341
+Calculating residuals and partials 108
+Current residual: 478.145
+Maximum number of iterations reached
+Best iteration: 3 out of 7
+Rms residual from best iteration: 237.068
 """
 
 #: A fit the checker stopped, but whose best iteration is no better than its
@@ -137,14 +172,53 @@ class TestSpecificationCells:
         assert specification_columns(specifications) == ("x",)
 
 
+def _log(residuals, *, capped: bool = True) -> str:
+    """Build a solver log from a per-iteration residual trajectory.
+
+    The best iteration and its residual are derived the way the estimator
+    derives them: the first residual is the starting one, and the best is the
+    smallest.  Keeping the fixture in sync with the trajectory means a test
+    states the behaviour it wants and nothing else.
+    """
+    best_index = int(np.argmin(residuals))
+    lines = ["Calculating residuals and partials 108"]
+    for value in residuals:
+        lines.append(f"Current residual: {value!r}")
+    if capped:
+        lines.append("Maximum number of iterations reached")
+    lines.append(f"Best iteration: {best_index} out of {len(residuals) - 1}")
+    lines.append(f"Rms residual from best iteration: {min(residuals)!r}")
+    return "\n".join(lines) + "\n"
+
+
 class TestReadConvergence:
+    """The verdict reads the residual trajectory, not the termination message.
+
+    The termination message cannot be used as the verdict: of the four stop
+    conditions of Tudat's ``EstimationConvergenceChecker``,
+    ``number_of_iterations_without_improvement`` is dead code (a signed/unsigned
+    underflow in its criterion) and ``minimum_residual`` defaults to an absolute
+    ``1e-20`` that a kilometres-scale observable can never reach.  That leaves
+    ``minimum_residual_change``, which is absolute too, so it cannot be set to
+    work for every specification of a sweep.  A converged fit therefore
+    routinely ends on the iteration cap.  These tests pin that reading.
+    """
+
     def test_checker_stopped_fit_is_converged(self):
+        # No cap line: ``minimum_residual_change`` stopped it, which is direct
+        # evidence that the residual had stopped moving.
         assert read_convergence(_CONVERGED_LOG) == (True, 4, 4)
 
-    def test_iteration_limit_is_not_converged(self):
-        # The residual is small, but the solver stopped on the cap, so the
-        # parameters were still moving.
-        assert read_convergence(_ITERATION_LIMIT_LOG) == (False, 4, 4)
+    def test_iteration_limit_with_falling_residual_is_not_converged(self):
+        # The cap ended it while the residual was still falling by more than a
+        # percent per iteration, so the parameters were still moving.
+        assert read_convergence(_ITERATION_LIMIT_LOG) == (False, 5, 5)
+
+    def test_iteration_limit_after_a_plateau_is_converged(self):
+        # The case that matters: the best iteration was reached early and every
+        # later iteration wanders around it.  The cap fired, but the fit had
+        # converged, and reporting it as not converged is the bug this fixes.
+        assert read_convergence(_PLATEAU_AT_CAP_LOG) == (True, 3, 7)
 
     def test_unreadable_log_is_not_converged(self):
         assert read_convergence("") == (False, None, None)
@@ -160,6 +234,36 @@ class TestReadConvergence:
     def test_log_without_a_best_residual_is_not_converged(self):
         log = "Current residual: 100.0\nBest iteration: 2 out of 2\n"
         assert read_convergence(log) == (False, 2, 2)
+
+    def test_plateau_window_is_configurable(self):
+        # Each iteration gains 1% of the previous one.  A one-step window sees
+        # 1% and calls it plateaued; the default three-step window compounds it
+        # to ~3% and calls it still falling.
+        log = _log([1.0 * 0.99**exponent for exponent in range(5)])
+        assert read_convergence(log, plateau_window=1)[0] is True
+        assert read_convergence(log)[0] is False
+
+    @pytest.mark.parametrize(
+        "step, expected",
+        [
+            # Each further iteration gains 0.5%: inside the 2% tolerance, so the
+            # fit has stopped materially improving and is converged.  0.5% of a
+            # 1e2 residual is 0.5, and 0.5% of a 1e7 residual is 5e4 -- the same
+            # verdict, because the criterion is fractional.
+            (0.005, True),
+            # Each further iteration gains 3%: outside the tolerance, so the fit
+            # is still falling and has not converged.
+            (0.03, False),
+        ],
+    )
+    @pytest.mark.parametrize("scale", [1e2, 1e7])
+    def test_plateau_is_scale_free(self, scale, step, expected):
+        # The same fractional trajectory must reach the same verdict at the
+        # residual scale of a converged pole fit (~1e2) and of a fit whose
+        # observable is in metres (~1e7).  An absolute tolerance cannot do this,
+        # which is the whole reason the criterion is fractional.
+        residuals = [scale * (1.0 - step) ** exponent for exponent in range(5)]
+        assert read_convergence(_log(residuals))[0] is expected
 
 
 class TestSummariseFit:
@@ -234,13 +338,13 @@ class TestBuildSweepFrame:
         assert table.name == "sweep_comparison"
 
 
-# -- The chapter 3 sweep CSVs ----------------------------------------------
+# -- The parameter-sweep CSVs ----------------------------------------------
 #
 # The sweep is a CSV per group: a row per fit, a column per parameter.  These
 # tests pin the row count and the mutual exclusion of the libration orders,
 # which is the one invariant a hand-written CSV can break.
 
-_SWEEPS = Path(__file__).resolve().parents[1] / "conf" / "sweeps"
+_SWEEPS = Path(__file__).resolve().parents[1] / "conf" / "parameter_sweeps"
 
 
 class TestSweepCsv:

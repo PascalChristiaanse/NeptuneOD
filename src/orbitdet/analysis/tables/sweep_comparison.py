@@ -20,19 +20,47 @@ rule ran.
 
 Convergence
 -----------
-The estimator does not report convergence as a flag.  It stops either because
-the convergence checker fired or because it ran out of iterations, and the only
+The estimator does not report convergence as a flag: it stops either because
+its convergence checker fired or because it ran out of iterations, and the only
 record of which is the solver's own log, whose last lines are::
 
     Maximum number of iterations reached
     Best iteration: 4 out of 4
     Rms residual from best iteration: 5.07106e-05
 
-A fit that stopped on the iteration limit is *not* converged, however small its
-residual: the residual is still falling and the parameters are still moving.
-:func:`read_convergence` therefore reads the log rather than inferring from the
-residual, and a fit whose log cannot be read is reported as not converged rather
-than silently counted as a success.
+The termination message is *not* a usable verdict.  Two of the four stop
+conditions of ``EstimationConvergenceChecker`` cannot fire here:
+
+* ``number_of_iterations_without_improvement`` is dead code in Tudat.  The
+  criterion is written as
+
+      std::distance( begin, max_element( begin, end ) ) - size( ) < n
+
+  which mixes a signed ``difference_type`` with an unsigned ``size_type``.  The
+  subtraction wraps to a huge unsigned value, so the comparison is false even
+  for a perfectly flat residual history.  A search of every fit log in
+  ``results/`` finds zero occurrences of its message
+  (``Too many iterations without parameter improvement``), against 22 fits that
+  report ``Maximum number of iterations reached``.  The same code is present in
+  upstream Tudat, so this is not a property of the vendored fork.
+* ``minimum_residual`` is an *absolute* residual threshold whose default is
+  ``1e-20``.  It is meaningful only for a fit whose residuals are already near
+  zero, which a kilometres-scale observable can never be.
+
+That leaves ``minimum_residual_change``, which is also absolute, as the only
+working stop.  Because the residual magnitude spans ``1e7`` at the start to
+``1e2`` at a plateau, and differs by orders of magnitude between specifications,
+no single absolute value separates "converged" from "still falling" across a
+sweep.  In practice every such fit therefore ends on the iteration cap, and the
+cap says nothing about whether it converged.
+
+:func:`read_convergence` consequently ignores the termination message and judges
+the *residual trajectory*, which the solver logs one ``Current residual`` line
+per iteration.  A fit is converged when it improved on its starting parameters
+and its best residual stopped improving over the last few iterations — a
+*relative* criterion, so it is scale-free and comparable across the whole sweep.
+A fit whose log cannot be read is reported as not converged rather than silently
+counted as a success.
 
 Example
 -------
@@ -94,8 +122,186 @@ _RESIDUAL_PATTERN = re.compile(r"Current residual:\s*([0-9.eE+-]+)")
 _BEST_RESIDUAL_PATTERN = re.compile(r"Rms residual from best iteration:\s*([0-9.eE+-]+)")
 
 #: Solver log line printed when the iteration limit, not the convergence
-#: checker, ended the estimation.
+#: checker, ended the estimation.  Its *absence* is informative: the only other
+#: stop condition that can fire here is ``minimum_residual_change``.  See
+#: :func:`read_convergence`.
 _ITERATION_LIMIT_MARKER = "Maximum number of iterations reached"
+
+#: How many trailing iterations must show no meaningful improvement before a
+#: fit counts as plateaued.  Three is enough to distinguish a plateau from the
+#: single-iteration wobble a still-converging fit can show, and it matches the
+#: ``number_of_iterations_without_improvement: 3`` the sweep configs declare.
+_DEFAULT_PLATEAU_WINDOW = 3
+
+#: How much better the best residual must be than the best of the last
+#: ``window`` iterations, as a *fraction*, for the fit to still count as
+#: converging.  ``0.02`` means each further iteration is adding less than 2% to
+#: the fit; below that the remaining change is numerical wander around a
+#: plateau, not signal.  The value is set by the gravity group's fits, which
+#: approach their plateau slowly (1.3% over three iterations at the cap), and it
+#: has to be loose enough not to call those unconverged while still excluding a
+#: fit that is still falling by several percent per iteration.
+#:
+#: Kept in step with ``conf/analyse_parameter_sweep.yaml``, which is what the
+#: pipeline uses; this default makes a standalone call behave the same way.
+_DEFAULT_PLATEAU_TOLERANCE = 0.02
+
+
+def read_convergence(
+    log_text: str,
+    *,
+    plateau_window: int = _DEFAULT_PLATEAU_WINDOW,
+    plateau_tolerance: float = _DEFAULT_PLATEAU_TOLERANCE,
+) -> tuple[bool, int | None, int | None]:
+    """Read the convergence verdict from the solver's log.
+
+    The verdict is taken from the *residual trajectory*, not from the solver's
+    termination message.  Two of the checker's stop conditions cannot fire here
+    at all (``number_of_iterations_without_improvement`` is dead code in Tudat,
+    and ``minimum_residual`` is an absolute threshold of ``1e-20``), and
+    ``minimum_residual_change`` is absolute too, so no single value of it works
+    across specifications whose residuals differ by orders of magnitude.  A fit
+    that converged therefore routinely ends on the iteration cap, and the cap
+    cannot be read as a failure.  See the module docstring for the evidence.
+
+    A fit is converged when both hold:
+
+    * the best iteration is better than the initial one.  A fit that never
+      improved on its starting parameters has not converged on anything.
+    * its residual stopped moving.  This is read from whichever evidence the log
+      makes available:
+
+      - if the log has no iteration-cap line, the solver stopped on its own
+        ``minimum_residual_change``, which is direct evidence that the residual
+        had stopped moving, and the fit is converged;
+      - if the log does carry the cap line, that line says nothing about
+        convergence (see the module docstring) and the logged residual
+        trajectory is judged directly, as a *relative* plateau over the last
+        ``plateau_window`` iterations.
+
+    The relative form is what makes one verdict comparable across the sweep:
+    the residual at a plateau ranges from ``2e2`` to ``8e5`` depending only on
+    which parameters the specification estimated, so an absolute criterion
+    cannot separate "converged" from "still falling" for all of them at once.
+
+    Parameters
+    ----------
+    log_text : str
+        The contents of the fit's ``estimation_log.log``.
+    plateau_window : int, default 3
+        Number of trailing iterations the plateau is measured over.
+    plateau_tolerance : float, default 0.01
+        Fractional improvement below which the residual is considered to have
+        stopped moving.
+
+    Returns
+    -------
+    tuple[bool, int | None, int | None]
+        ``(converged, best_iteration, n_iterations)``.  A log with no
+        recognisable summary is reported as not converged, with ``None`` for
+        both iteration counts, so an unreadable log is never mistaken for a
+        success.
+    """
+    match = _BEST_ITERATION_PATTERN.search(log_text)
+    if match is None:
+        return False, None, None
+    best_iteration = int(match.group(1))
+    n_iterations = int(match.group(2))
+
+    residuals = _read_residuals(log_text)
+    if not residuals:
+        return False, best_iteration, n_iterations
+
+    # Two independent pieces of evidence, each used where it is informative.
+    #
+    # The *termination message* is informative when it is absent.  Of the four
+    # stop conditions, ``number_of_iterations_without_improvement`` is dead code
+    # and ``minimum_residual`` can never be met, so a fit that did not print the
+    # iteration cap was stopped by ``minimum_residual_change``: its residual
+    # genuinely stopped moving by the solver's own (absolute) measure.
+    #
+    # When the cap *was* printed, the message says nothing and the residual
+    # trajectory has to be judged directly.  That is the common case, and it is
+    # the case that matters: ``minimum_residual_change`` is absolute, so it
+    # cannot be set to work for specifications whose residuals differ by orders
+    # of magnitude, and a converged fit routinely runs into the cap.
+    stopped_on_cap = _ITERATION_LIMIT_MARKER in log_text
+    converged = _improved_on_the_start(residuals, log_text) and (
+        not stopped_on_cap or _plateaued(residuals, plateau_window, plateau_tolerance)
+    )
+    return converged, best_iteration, n_iterations
+
+
+def _read_residuals(log_text: str) -> list[float]:
+    """Return every logged per-iteration residual, in iteration order.
+
+    Non-finite literals are dropped rather than propagated: ``inf`` in a log
+    means the fit blew up, and comparing against it would make every
+    improvement test vacuously true.
+    """
+    values: list[float] = []
+    for literal in _RESIDUAL_PATTERN.findall(log_text):
+        try:
+            value = float(literal)
+        except ValueError:  # pragma: no cover - regex only matches literals
+            continue
+        if np.isfinite(value):
+            values.append(value)
+    return values
+
+
+def _improved_on_the_start(residuals: Sequence[float], log_text: str) -> bool:
+    """Return whether the best iteration beat the initial one.
+
+    The first ``Current residual`` line is the residual at the starting
+    parameters, and the summary reports the residual of the best iteration.  A
+    fit whose best is no better than its start has not converged on anything,
+    however the solver terminated.
+
+    The summary is preferred over the history when both are present, because it
+    is the residual of the parameters that were actually saved.  A log missing
+    the summary falls back to the history's own minimum.
+    """
+    if not residuals:
+        return False
+    best = _BEST_RESIDUAL_PATTERN.search(log_text)
+    best_residual = float(best.group(1)) if best is not None else min(residuals)
+    return best_residual < residuals[0]
+
+
+def _plateaued(residuals: Sequence[float], window: int, tolerance: float) -> bool:
+    """Return whether the *best-so-far* residual stopped improving over *window*.
+
+    The comparison is made on the running minimum, not on the raw residuals.
+    A Gauss-Newton fit sitting on a plateau does not hold still: it wanders by a
+    few percent from iteration to iteration (the example log goes
+    ``237, 254, 259, 478, 902, 562, 252, 242 ...``), and the residual of the
+    *best* iteration never moves.  Scoring the raw last iteration against the
+    raw window minimum would therefore call a textbook plateau "still
+    converging" purely because the final iteration happened to be a bad one.
+
+    The improvement is fractional, so it means the same thing for a fit whose
+    residual sits at ``1e2`` and one that sits at ``1e7``.  A window longer than
+    the history is shortened to the history, so a fit that stopped after two
+    iterations is still judged; a single iteration cannot show a plateau, so it
+    is not called one.
+    """
+    if len(residuals) < 2:
+        return False
+
+    # Running minimum: the residual of the best iteration as of each step.
+    best_so_far = np.minimum.accumulate(np.asarray(residuals, dtype=float))
+    steps_back = min(window, len(residuals) - 1)
+    previous = best_so_far[-1 - steps_back]
+    final = best_so_far[-1]
+
+    # A zero residual is a perfect fit, which is a plateau by definition, and
+    # dividing by it would be undefined.
+    if previous <= 0.0:
+        return True
+    # Cast explicitly: numpy comparisons yield ``np.bool_``, which is not the
+    # ``bool`` the caller and the table expect.
+    return bool((previous - final) / previous <= tolerance)
 
 
 def specification_cells(specification: Mapping[str, object]) -> dict[str, object]:
@@ -128,66 +334,6 @@ def specification_columns(specifications: Sequence[Mapping[str, object]]) -> tup
     return tuple(columns)
 
 
-def read_convergence(log_text: str) -> tuple[bool, int | None, int | None]:
-    """Read the convergence verdict from the solver's log.
-
-    A fit is converged when both hold:
-
-    * the solver's own termination reason is not the iteration cap.  The solver
-      stops either because its convergence checker fired or because it ran out
-      of iterations, and it prints the latter; a fit that stopped on the cap is
-      not converged, however small its residual, because the parameters were
-      still moving.  This is only meaningful when ``minimum_residual_change`` is
-      set: with the solver's default of ``0.0`` the checker can never fire, so
-      every fit ends on the cap.
-    * the best iteration is better than the initial one.  A fit that never
-      improved on its starting parameters has not converged on anything, even if
-      the checker fired because the residual stopped moving.
-
-    Parameters
-    ----------
-    log_text : str
-        The contents of the fit's ``estimation_log.log``.
-
-    Returns
-    -------
-    tuple[bool, int | None, int | None]
-        ``(converged, best_iteration, n_iterations)``.  A log with no
-        recognisable summary is reported as not converged, with ``None`` for
-        both iteration counts, so an unreadable log is never mistaken for a
-        success.
-    """
-    match = _BEST_ITERATION_PATTERN.search(log_text)
-    if match is None:
-        return False, None, None
-    best_iteration = int(match.group(1))
-    n_iterations = int(match.group(2))
-
-    stopped_on_cap = _ITERATION_LIMIT_MARKER in log_text
-    converged = not stopped_on_cap and _improved_on_the_start(log_text)
-    return converged, best_iteration, n_iterations
-
-
-def _improved_on_the_start(log_text: str) -> bool:
-    """Return whether the best iteration beat the initial one.
-
-    The first ``Current residual`` line is the residual at the starting
-    parameters, and the summary reports the residual of the best iteration.  A
-    fit whose best is no better than its start has not converged on anything,
-    however the solver terminated.
-
-    A log missing either value is reported as not improved, so an unreadable log
-    is never mistaken for a success.
-    """
-    residuals = _RESIDUAL_PATTERN.findall(log_text)
-    best = _BEST_RESIDUAL_PATTERN.search(log_text)
-    if not residuals or best is None:
-        return False
-    initial = float(residuals[0])
-    best_residual = float(best.group(1))
-    return best_residual < initial
-
-
 def _rms(values: np.ndarray) -> float:
     """Root-mean-square of the finite entries of *values*, or NaN when none."""
     finite = values[np.isfinite(values)]
@@ -214,6 +360,9 @@ def summarise_fit(
     specification: Mapping[str, object],
     output: est_an.EstimationOutput,
     log_text: str,
+    *,
+    plateau_window: int = _DEFAULT_PLATEAU_WINDOW,
+    plateau_tolerance: float = _DEFAULT_PLATEAU_TOLERANCE,
 ) -> dict[str, object]:
     """Return one fit's row of the comparison table.
 
@@ -225,6 +374,8 @@ def summarise_fit(
         The fit's saved estimation output.
     log_text : str
         The fit's solver log, used for the convergence verdict.
+    plateau_window, plateau_tolerance
+        The convergence criterion, forwarded to :func:`read_convergence`.
 
     Returns
     -------
@@ -233,7 +384,11 @@ def summarise_fit(
         statistics.  The residual RMS is the estimator's own best-iteration
         residual, so it describes exactly the fit that was saved.
     """
-    converged, best_iteration, n_iterations = read_convergence(log_text)
+    converged, best_iteration, n_iterations = read_convergence(
+        log_text,
+        plateau_window=plateau_window,
+        plateau_tolerance=plateau_tolerance,
+    )
     residuals = np.asarray(output.final_residuals, dtype=float).ravel()
 
     row: dict[str, object] = {

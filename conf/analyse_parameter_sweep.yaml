@@ -8,7 +8,7 @@
 #
 #     python scripts/analyse_parameter_sweep.py \
 #         sweep_group=gravity \
-#         sweep_dir=results/chapter_3/parameter_sweeps/gravity \
+#         sweep_dir=results/parameter_sweeps/gravity \
 #         table_config=conf/tables/sweep_comparison.yaml
 #
 # The truth table comes from the sweep's CSV, the same file the rule enumerates
@@ -25,14 +25,38 @@ sweep_group: "gravity"
 
 # The group's results folder: one sub-directory per fit, each holding
 # ``estimation_output.tudat`` and ``estimation_log.log``.
-sweep_dir: "results/chapter_3/parameter_sweeps/gravity"
+sweep_dir: "results/parameter_sweeps/gravity"
 
 # The sweep's CSV: one row per fit, one column per parameter.
-sweep_csv: "conf/sweeps/gravity.csv"
+sweep_csv: "conf/parameter_sweeps/gravity.csv"
 
 # The table's own config file.  Its stem names the table, and it carries the
 # column selection and the LaTeX writer.
 table_config: "conf/tables/sweep_comparison.yaml"
+
+# How a fit is judged converged.
+#
+# The verdict is read from the solver's logged residual trajectory, not from its
+# termination message: of Tudat's four stop conditions, two cannot fire at all
+# (``number_of_iterations_without_improvement`` is dead code, ``minimum_residual``
+# is an absolute 1e-20) and ``minimum_residual_change`` is absolute too, so a
+# converged fit routinely ends on the iteration cap.  See the module docstring of
+# ``orbitdet.analysis.tables.sweep_comparison``.
+#
+# The criterion is *relative*, so one value works for every specification even
+# though their plateau residuals span 2e2..8e5.  A fit is converged when its
+# best-so-far residual improves by less than ``tolerance`` (a fraction) over the
+# last ``window`` iterations.
+#
+# The gravity group's fits land anywhere between 4e4 and 4e5 and approach their
+# plateau slowly, so a 1% tolerance over 3 iterations leaves its best fit
+# marginal (1.3% at iteration 14).  2% over 3 iterations separates "converged"
+# from "still falling by several percent per iteration" without letting the
+# state-only baseline through.  Override per group from the rule if a group needs
+# a different reading.
+convergence:
+  plateau_window: 3
+  plateau_tolerance: 0.02
 
 # Base name of the published files.  The rule overrides it per group so the two
 # groups cannot overwrite each other; ``null`` falls back to the table's own

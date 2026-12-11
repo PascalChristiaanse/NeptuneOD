@@ -4,10 +4,14 @@
 # reads as the truth table: the toggle columns say which parameters the fit
 # estimated, and the remaining columns say what came out.
 #
-# ``converged`` is read from the solver's own log, not inferred from the
-# residual: a fit that stopped on the iteration limit is not converged however
-# small its residual.  ``rms`` is the estimator's best-iteration residual RMS, so
-# it describes exactly the fit that was saved.
+# ``converged`` is read from the solver's own log, but from the logged residual
+# trajectory rather than from its termination message: a converged fit routinely
+# ends on the iteration cap, because two of Tudat's four stop conditions cannot
+# fire at all and the third is an absolute threshold.  See the module docstring
+# of ``orbitdet.analysis.tables.sweep_comparison`` and the ``convergence`` block
+# of ``conf/analyse_parameter_sweep.yaml``, which sets the criterion.
+# ``rms`` is the estimator's best-iteration residual RMS, so it describes exactly
+# the fit that was saved.
 #
 # The table is written once per group (``gravity`` and ``pole``); the rule
 # overrides ``output_name`` so the two files cannot overwrite each other.

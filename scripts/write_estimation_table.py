@@ -9,7 +9,7 @@ Runnable standalone::
 
     python scripts/write_estimation_table.py \\
         table_config=conf/tables/parameter_change.yaml \\
-        estimation_output=results/chapter_3/initial_state_estimation/IAU2015/estimation_output.tudat
+        estimation_output=results/initial_state_estimation/IAU2015/jacobson2009/estimation_output.tudat
 
 or as a Snakemake rule, which passes the same overrides.
 
@@ -44,11 +44,13 @@ import logging
 from pathlib import Path
 
 import hydra
+import pandas as pd
 from hydra.core.hydra_config import HydraConfig
 from omegaconf import DictConfig
 from tudatpy.estimation import estimation_analysis as est_an
 
 from orbitdet.analysis.tables import (
+    PARAMETER_COLUMNS,
     EstimationParameterTable,
     GoodnessOfFitTable,
     TableView,
@@ -56,6 +58,7 @@ from orbitdet.analysis.tables import (
     build_writers,
     resolve_table_builder,
 )
+from orbitdet.estimation import read_divergence_report
 from orbitdet.reproducibility import enforce_initialization, initialize
 from orbitdet.utility import load_tudat_object
 
@@ -80,21 +83,55 @@ _TABLE_KEYS = ("table", "output_file", "writer", "columns")
 
 
 def _load_estimation_output(cfg: DictConfig) -> est_an.EstimationOutput:
-    """Load the serialized estimation output named by ``cfg.estimation_output``."""
+    """Load the serialized estimation output named by ``cfg.estimation_output``.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the fit diverged.  A diverged fit has no parameters to tabulate, and
+        a table of NaNs would be worse than no table, so the stage fails with
+        the reason rather than publishing one.
+    """
     path = cfg.estimation_output
+    report = read_divergence_report(Path(str(path)).parent)
+    if report is not None:
+        raise FileNotFoundError(
+            f"The fit at {path} diverged, so there is no estimation output to "
+            f"tabulate: {_divergence_reason(report)}"
+        )
     logger.info("Loading estimation output from %s", path)
     return load_tudat_object(est_an.EstimationOutput, path)
 
 
 def _load_estimation_outputs(cfg: DictConfig) -> dict[str, est_an.EstimationOutput]:
-    """Load every fit named by ``cfg.estimation_outputs``, keeping the labels."""
+    """Load every fit named by ``cfg.estimation_outputs``, keeping the labels.
+
+    A diverged fit is skipped with a warning: a comparison table is still
+    meaningful without it, and the sweep comparison table is where a diverged
+    fit is reported as such.
+    """
     outputs: dict[str, est_an.EstimationOutput] = {}
     for label, path in cfg.estimation_outputs.items():
+        report = read_divergence_report(Path(str(path)).parent)
+        if report is not None:
+            logger.warning(
+                "Skipping diverged fit '%s' at %s: %s",
+                label,
+                path,
+                _divergence_reason(report),
+            )
+            continue
         logger.info("Loading estimation output '%s' from %s", label, path)
         outputs[str(label)] = load_tudat_object(est_an.EstimationOutput, str(path))
     if not outputs:
-        raise ValueError("cfg.estimation_outputs is empty; nothing to compare.")
+        raise ValueError("Every fit named by cfg.estimation_outputs diverged; nothing to compare.")
     return outputs
+
+
+def _divergence_reason(report: dict) -> str:
+    """Return a one-line description of a divergence sidecar."""
+    exception = report.get("exception") or {}
+    return f"{exception.get('type', 'unknown error')}: {exception.get('message', '')}".strip()
 
 
 def _load_observations(cfg: DictConfig):
@@ -159,8 +196,21 @@ def main(cfg: DictConfig):
             **options,
         )._build()
     else:
-        logger.info("Building the estimation parameter frame...")
-        frame = builder(_load_estimation_output(cfg), **options)._build()
+        report = read_divergence_report(Path(str(cfg.estimation_output)).parent)
+        if report is not None:
+            # A diverged fit has no parameters to tabulate.  The rule still
+            # declares the table files, so an empty table is published: the
+            # LaTeX writers render it as a comment, which compiles, and the
+            # reason is in the log and in the divergence sidecar.
+            logger.warning(
+                "The fit at %s diverged (%s); publishing an empty table.",
+                cfg.estimation_output,
+                _divergence_reason(report),
+            )
+            frame = pd.DataFrame(columns=list(PARAMETER_COLUMNS))
+        else:
+            logger.info("Building the estimation parameter frame...")
+            frame = builder(_load_estimation_output(cfg), **options)._build()
 
     logger.info("Writing table '%s'...", table_name)
     TableView(

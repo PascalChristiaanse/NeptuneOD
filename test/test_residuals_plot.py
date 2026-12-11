@@ -8,6 +8,7 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
 import pytest  # noqa: E402
 import tudatpy.estimation.observable_models_setup as settings  # noqa: E402
 import tudatpy.estimation.observations as obs  # noqa: E402
@@ -17,6 +18,10 @@ from tudatpy.estimation.observable_models_setup import links  # noqa: E402
 from orbitdet.analysis import ObservationAccess  # noqa: E402
 from orbitdet.preprocessing.schema import OBSERVATION_SET_INDEX_COLUMN, build_frame  # noqa: E402
 from orbitdet.visualization import Residuals  # noqa: E402
+from orbitdet.visualization.residual_base import (  # noqa: E402
+    _epoch_markers,
+    _observatory_label,
+)
 
 
 def _record(station: str, epoch: float) -> dict:
@@ -82,9 +87,48 @@ class TestResidualsGrouping:
         # Two observatories -> two scatter series on each axis.
         assert len(axs[0].collections) == 2
         assert len(axs[1].collections) == 2
-        labels = [t.get_text() for t in axs[0].get_legend().get_texts()]
+        labels = [t.get_text() for t in fig.legends[0].get_texts()]
         assert any("673" in label for label in labels)
         assert any("689" in label for label in labels)
+        plt.close(fig)
+
+    def test_panels_side_by_side_share_y_axis(self):
+        plot = Residuals(_cfg(), _access())
+        fig, axs = plot._make_figure()
+        assert len(axs) == 2
+        # Side by side: same vertical extent, different horizontal extent.
+        left, right = axs[0].get_position(), axs[1].get_position()
+        assert left.y0 == pytest.approx(right.y0)
+        assert left.y1 == pytest.approx(right.y1)
+        assert left.x1 < right.x0
+        # One shared y axis, two independent x axes.
+        assert axs[0].get_shared_y_axes().joined(axs[0], axs[1])
+        assert not axs[0].get_shared_x_axes().joined(axs[0], axs[1])
+        plt.close(fig)
+
+    def test_single_figure_legend(self):
+        plot = Residuals(_cfg(), _access())
+        fig, axs = plot._make_figure()
+        assert len(fig.legends) == 1
+        assert axs[0].get_legend() is None
+        assert axs[1].get_legend() is None
+        plt.close(fig)
+
+    def test_legend_names_observatory(self):
+        """An ``observatory_code`` cluster is labelled ``Name (code)``."""
+        plot = Residuals(_cfg(), _access())
+        fig, axs = plot._make_figure()
+        labels = [t.get_text() for t in fig.legends[0].get_texts()]
+        assert any("Table Mountain Observatory, Wrightwood (673)" in label for label in labels)
+        plt.close(fig)
+
+    def test_legend_has_no_rms(self):
+        """The legend names the series only; the RMS is not part of the label."""
+        plot = Residuals(_cfg(), _access())
+        fig, axs = plot._make_figure()
+        labels = [t.get_text() for t in fig.legends[0].get_texts()]
+        assert labels
+        assert not any("RMS" in label for label in labels)
         plt.close(fig)
 
     def test_group_by_set_id(self):
@@ -148,9 +192,107 @@ class TestResidualsGrouping:
         assert len(axs[0].collections) == 2
         plt.close(fig)
 
-    def test_legend_reports_rms(self):
-        plot = Residuals(_cfg(), _access())
+    def test_legend_honours_ncols(self):
+        """``legend.ncols`` must reach the figure legend."""
+        plot = Residuals(_cfg(legend={"ncols": 1}), _access())
         fig, axs = plot._make_figure()
-        labels = [t.get_text() for t in axs[0].get_legend().get_texts()]
-        assert any("RMS:" in label and "arcsec" in label for label in labels)
+        assert fig.legends[0]._ncols == 1
         plt.close(fig)
+
+    def test_legend_fits_the_figure_width(self):
+        """A wide legend is narrowed until it fits the page.
+
+        Observatory names are long, so the configured column count can produce a
+        legend wider than the figure.  The column count is an upper bound and is
+        reduced until the measured legend fits.
+        """
+        plot = Residuals(_cfg(legend={"ncols": 6}), _access())
+        fig, ax = plt.subplots(figsize=(4.0, 3.0), layout="constrained")
+        for index in range(9):
+            ax.scatter([index], [index], label=f"Observatory With A Long Name ({index:03d})")
+        plot._figure_legend(fig, ax)
+        fig.canvas.draw()
+        assert fig.legends[0]._ncols < 6
+        assert fig.legends[0].get_window_extent().width <= fig.bbox.width
+        plt.close(fig)
+
+
+class TestEpochMarkers:
+    """Vertical event lines, e.g. Voyager 2's Triton encounter."""
+
+    def test_no_markers_by_default(self):
+        assert _epoch_markers(_cfg()) == []
+
+    def test_single_mapping_is_accepted(self):
+        """A one-marker figure need not write a list."""
+        markers = _epoch_markers(_cfg(epoch_markers={"epoch": "1989-08-25T09:10:56"}))
+        assert len(markers) == 1
+        assert markers[0]["epoch"] == pd.Timestamp("1989-08-25T09:10:56")
+
+    def test_defaults_are_filled_in(self):
+        markers = _epoch_markers(_cfg(epoch_markers=[{"epoch": "1989-08-25T09:10:56"}]))
+        assert markers[0]["color"] == "red"
+        assert markers[0]["linestyle"] == "--"
+        assert markers[0]["linewidth"] == pytest.approx(1.5)
+        assert markers[0]["label"] is None
+
+    def test_entry_without_epoch_is_skipped(self):
+        markers = _epoch_markers(_cfg(epoch_markers=[{"label": "no epoch"}]))
+        assert markers == []
+
+    def test_line_is_drawn_on_both_panels(self):
+        """The panels share an x axis, so a line on one alone would mislead."""
+        plot = Residuals(
+            _cfg(epoch_markers=[{"epoch": "1989-08-25T09:10:56", "label": "Encounter"}]),
+            _access(),
+        )
+        fig, axs = plot._make_figure()
+        for ax in axs:
+            vertical = [line for line in ax.lines if line.get_xdata()[0] == line.get_xdata()[1]]
+            assert len(vertical) == 1
+            # matplotlib keeps the Timestamp and converts it at draw time.
+            assert pd.Timestamp(vertical[0].get_xdata()[0]) == pd.Timestamp("1989-08-25T09:10:56")
+        plt.close(fig)
+
+    def test_labelled_marker_enters_the_legend(self):
+        plot = Residuals(
+            _cfg(epoch_markers=[{"epoch": "1989-08-25T09:10:56", "label": "Encounter"}]),
+            _access(),
+        )
+        fig, axs = plot._make_figure()
+        labels = [t.get_text() for t in fig.legends[0].get_texts()]
+        assert "Encounter" in labels
+        # The series labels survive alongside the marker.
+        assert any("Table Mountain" in label for label in labels)
+        plt.close(fig)
+
+    def test_unlabelled_marker_stays_out_of_the_legend(self):
+        plot = Residuals(_cfg(epoch_markers=[{"epoch": "1989-08-25T09:10:56"}]), _access())
+        fig, axs = plot._make_figure()
+        labels = [t.get_text() for t in fig.legends[0].get_texts()]
+        assert not any("Encounter" in label for label in labels)
+        plt.close(fig)
+
+    def test_marker_does_not_add_a_second_legend(self):
+        plot = Residuals(
+            _cfg(epoch_markers=[{"epoch": "1989-08-25T09:10:56", "label": "Encounter"}]),
+            _access(),
+        )
+        fig, axs = plot._make_figure()
+        assert len(fig.legends) == 1
+        plt.close(fig)
+
+
+class TestObservatoryLabel:
+    def test_known_code_is_named(self):
+        assert _observatory_label("673") == "Table Mountain Observatory, Wrightwood (673)"
+
+    def test_code_is_zero_padded(self):
+        assert _observatory_label(83) == "Holosiivskyi district-Kyiv (083)"
+
+    def test_unknown_code_is_returned_unchanged(self):
+        # Spacecraft carry a body name rather than an MPC code.
+        assert _observatory_label("Gaia") == "Gaia"
+
+    def test_missing_catalogue_entry_is_returned_unchanged(self):
+        assert _observatory_label("ZZZ") == "ZZZ"

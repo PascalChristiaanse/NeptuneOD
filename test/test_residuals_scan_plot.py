@@ -124,14 +124,68 @@ class TestResidualsScan:
         with pytest.raises(ValueError, match="scan_angle"):
             plot._make_figure()
 
-    def test_legend_reports_rms(self):
+    def test_legend_has_no_rms(self):
         epochs = [1.0, 2.0]
         residuals = np.array([[1e-6, 2e-6], [3e-6, -4e-6]])
         access = _access(epochs, residuals, psi=[0.0, 0.0])
         plot = ResidualsScan(_cfg(), access)
         fig, axs = plot._make_figure()
-        labels = [t.get_text() for t in axs[0].get_legend().get_texts()]
-        assert any("RMS:" in label and "arcsec" in label for label in labels)
+        labels = [t.get_text() for t in fig.legends[0].get_texts()]
+        assert labels
+        assert not any("RMS" in label for label in labels)
+        plt.close(fig)
+
+    def test_panels_side_by_side_share_y_axis(self):
+        epochs = [1.0, 2.0]
+        residuals = np.array([[1e-6, 2e-6], [3e-6, -4e-6]])
+        access = _access(epochs, residuals, psi=[0.0, 0.0])
+        plot = ResidualsScan(_cfg(), access)
+        fig, axs = plot._make_figure()
+        left, right = axs[0].get_position(), axs[1].get_position()
+        assert left.y0 == pytest.approx(right.y0)
+        assert left.y1 == pytest.approx(right.y1)
+        assert left.x1 < right.x0
+        assert axs[0].get_shared_y_axes().joined(axs[0], axs[1])
+        assert not axs[0].get_shared_x_axes().joined(axs[0], axs[1])
+        assert len(fig.legends) == 1
+        plt.close(fig)
+
+    def test_share_y_can_be_disabled(self):
+        """``axes.share_y: false`` gives each panel its own scale."""
+        epochs = [1.0, 2.0]
+        residuals = np.array([[1e-6, 2e-6], [3e-6, -4e-6]])
+        access = _access(epochs, residuals, psi=[0.0, 0.0])
+        plot = ResidualsScan(_cfg(axes={"share_y": False}), access)
+        fig, axs = plot._make_figure()
+        assert not axs[0].get_shared_y_axes().joined(axs[0], axs[1])
+        # The panels still sit side by side and share one legend.
+        assert axs[0].get_position().x1 < axs[1].get_position().x0
+        assert len(fig.legends) == 1
+        plt.close(fig)
+
+    def test_share_y_defaults_to_true(self):
+        epochs = [1.0, 2.0]
+        residuals = np.array([[1e-6, 2e-6], [3e-6, -4e-6]])
+        access = _access(epochs, residuals, psi=[0.0, 0.0])
+        plot = ResidualsScan(_cfg(), access)
+        fig, axs = plot._make_figure()
+        assert axs[0].get_shared_y_axes().joined(axs[0], axs[1])
+        plt.close(fig)
+
+    def test_unshared_y_axes_scale_independently(self):
+        """With the axis unshared each panel fits its own data range."""
+        epochs = [1.0, 2.0]
+        # At psi = 0 the rotation puts the second residual component along-scan
+        # and the first across-scan, so this makes along-scan two orders of
+        # magnitude tighter than across-scan.
+        residuals = np.array([[2e-6, 1e-8], [-4e-6, 3e-8]])
+        access = _access(epochs, residuals, psi=[0.0, 0.0])
+        plot = ResidualsScan(_cfg(axes={"share_y": False}), access)
+        fig, axs = plot._make_figure()
+        fig.canvas.draw()
+        along_span = np.ptp(axs[0].get_ylim())
+        across_span = np.ptp(axs[1].get_ylim())
+        assert across_span > 10.0 * along_span
         plt.close(fig)
 
     def test_mas_unit(self):

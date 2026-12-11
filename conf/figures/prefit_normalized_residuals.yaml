@@ -34,6 +34,3 @@ styling:
   marker_size: 30
 legend:
   ncols: 2
-  bbox_to_anchor:
-    x: 0.5
-    y: -0.15

@@ -89,8 +89,12 @@ class TestResidualScatter:
         fig, ax = plot._make_figure()
         # Two observatories -> two scatter series.
         assert len(ax.collections) == 2
-        labels = [t.get_text() for t in ax.get_legend().get_texts()]
-        assert "673" in labels and "689" in labels
+        # The legend is figure-level, below the axes.
+        assert len(fig.legends) == 1
+        labels = [t.get_text() for t in fig.legends[0].get_texts()]
+        # An observatory cluster is labelled "Name (code)" from the MPC catalogue.
+        assert any("(673)" in label for label in labels)
+        assert any("(689)" in label for label in labels)
         plt.close(fig)
 
     def test_group_by_argument_overrides_default(self):
@@ -169,3 +173,15 @@ class TestResidualScatter:
             plt.close(fig)
         finally:
             matplotlib.rcParams.update(saved)
+
+    def test_colourbar_ticks_are_dates(self):
+        """The colour axis carries seconds since J2000, not a matplotlib date.
+
+        Formatting it as a date therefore needs the J2000 offset applied; without
+        it every tick renders as a year far outside the mission.
+        """
+        from orbitdet.visualization.residual_scatter import _format_colorbar_tick
+
+        # 2020-01-01T12:00:00 TDB is 7305.0 days after J2000.
+        seconds_since_j2000 = 7305.0 * 86400.0
+        assert _format_colorbar_tick(seconds_since_j2000) == "2020-01"

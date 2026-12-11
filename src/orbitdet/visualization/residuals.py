@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 from tudatpy.estimation import observations as obs
 
-from orbitdet.analysis import Whitening, rms
+from orbitdet.analysis import Whitening
 from orbitdet.visualization.base import _make_hover_formatter
 from orbitdet.visualization.residual_base import ResidualPlot, _cfg_get
 
@@ -287,9 +287,12 @@ class Residuals(ResidualPlot):
     one scatter series per cluster of a chosen column.  By default the clustering is
     ``observatory_code``, so the same plot covers "per observatory", "per set
     id", "per source", "per coordinate kind" or any other standard-frame column
-    without new code: set ``group_by`` in the figure config.  Each cluster's
-    legend entry reports its per-component RMS, read from
-    :func:`orbitdet.analysis.statistics.rms`.
+    without new code: set ``group_by`` in the figure config.  The two panels
+    (first and second residual component) sit side by side and share one y axis
+    unless ``axes.share_y`` is false, and the figure carries a single legend
+    below both panels.  An
+    ``observatory_code`` cluster is named from the MPC catalogue as
+    ``Name (code)``.
 
     Parameters
     ----------
@@ -303,7 +306,9 @@ class Residuals(ResidualPlot):
     def _make_figure(self):
         plot_cfg = self.cfg
         fig_w, fig_h = self._figure_size()
-        fig, axs = plt.subplots(2, 1, figsize=(fig_w, fig_h), sharex=True)
+        fig, axs = plt.subplots(
+            1, 2, figsize=(fig_w, fig_h), sharey=self.share_y, layout="constrained"
+        )
 
         unit = self.unit
 
@@ -339,7 +344,7 @@ class Residuals(ResidualPlot):
                 s=marker_size,
                 color=color,
                 alpha=0.5,
-                label=self._rms_label(label, rms(first), unit),
+                label=label,
             )
             axs[1].scatter(
                 epochs,
@@ -348,14 +353,13 @@ class Residuals(ResidualPlot):
                 s=marker_size,
                 color=color,
                 alpha=0.5,
-                label=self._rms_label(label, rms(second), unit),
+                label=label,
             )
 
         axs[0].set_title(_cfg_get(plot_cfg, "titles", "ra", default="Right Ascension"))
         axs[1].set_title(_cfg_get(plot_cfg, "titles", "dec", default="Declination"))
         y_label = _cfg_get(plot_cfg, "axes", "y_label", default=f"Residual [{unit}]")
         axs[0].set_ylabel(y_label)
-        axs[1].set_ylabel(y_label)
         x_label = _cfg_get(plot_cfg, "axes", "x_label", default="Epoch")
         axs[0].set_xlabel(x_label)
         axs[1].set_xlabel(x_label)
@@ -368,10 +372,11 @@ class Residuals(ResidualPlot):
         axs[0].format_coord = fmt
         axs[1].format_coord = fmt
 
-        self._legend(axs[0])
-        self._legend(axs[1])
-        fig.suptitle(self._suptitle(frame, "suptitle", "Residuals for {target_name}"))
-        fig.set_tight_layout(True)
+        # Event markers (e.g. Voyager 2's closest approach) are drawn on both
+        # panels and enter the legend through the proxies, so they sit alongside
+        # the series rather than replacing them.
+        self._figure_legend(fig, axs[0], extra=self._draw_epoch_markers(axs))
+        fig.suptitle(self._suptitle(frame, "suptitle", ""))
 
         return fig, axs
 
@@ -391,7 +396,10 @@ class ResidualsScan(ResidualPlot):
     Only scanning-instrument rows carry a scan angle; frames without one cannot
     be plotted in the scan frame and raise a :class:`ValueError`.  Rows grouped by
     ``group_by`` (default ``"observatory_code"``), one scatter series per cluster,
-    with each cluster's RMS in the legend, exactly like :class:`Residuals`.
+    exactly like :class:`Residuals`.  The AL and AC panels sit side by side and
+    share one figure legend; they share a y axis unless ``axes.share_y`` is
+    false, which is what a figure wants when the two components differ by orders
+    of magnitude.
 
     Parameters
     ----------
@@ -405,7 +413,9 @@ class ResidualsScan(ResidualPlot):
     def _make_figure(self):
         plot_cfg = self.cfg
         fig_w, fig_h = self._figure_size()
-        fig, axs = plt.subplots(1, 2, figsize=(fig_w, fig_h), sharex=True)
+        fig, axs = plt.subplots(
+            1, 2, figsize=(fig_w, fig_h), sharey=self.share_y, layout="constrained"
+        )
 
         unit = self.unit
 
@@ -444,7 +454,7 @@ class ResidualsScan(ResidualPlot):
                 s=marker_size,
                 color=color,
                 alpha=0.5,
-                label=self._rms_label(label, rms(along), unit),
+                label=label,
             )
             axs[1].scatter(
                 epochs,
@@ -453,14 +463,13 @@ class ResidualsScan(ResidualPlot):
                 s=marker_size,
                 color=color,
                 alpha=0.5,
-                label=self._rms_label(label, rms(across), unit),
+                label=label,
             )
 
         axs[0].set_title(_cfg_get(plot_cfg, "titles", "al", default="Along-scan"))
         axs[1].set_title(_cfg_get(plot_cfg, "titles", "ac", default="Across-scan"))
         y_label = _cfg_get(plot_cfg, "axes", "y_label", default=f"Residual [{unit}]")
         axs[0].set_ylabel(y_label)
-        axs[1].set_ylabel(y_label)
         x_label = _cfg_get(plot_cfg, "axes", "x_label", default="Epoch")
         axs[0].set_xlabel(x_label)
         axs[1].set_xlabel(x_label)
@@ -473,10 +482,8 @@ class ResidualsScan(ResidualPlot):
         axs[0].format_coord = fmt
         axs[1].format_coord = fmt
 
-        self._legend(axs[0])
-        self._legend(axs[1])
-        fig.suptitle(self._suptitle(frame, "suptitle_scan", "Scan Residuals for {target_name}"))
-        fig.set_tight_layout(True)
+        self._figure_legend(fig, axs[0], extra=self._draw_epoch_markers(axs))
+        fig.suptitle(self._suptitle(frame, "suptitle_scan", ""))
 
         return fig, axs
 
@@ -494,7 +501,8 @@ class NormalizedResiduals(ResidualPlot):
 
     A well-calibrated solution has ``RMS(z) ~ 1``; reference lines are drawn at 0
     and ±1.  Rows are grouped by ``group_by`` (default ``"observatory_code"``), one
-    scatter series per cluster, with each cluster's ``RMS(z)`` in the legend.
+    scatter series per cluster.  The two panels sit side by side and share one
+    figure legend; they share a y axis unless ``axes.share_y`` is false.
 
     The normalization is the *applied-weight* sigma (the ``sigma_*_rad`` columns
     the access layer fills).  For a full (off-diagonal) weight matrix this is the
@@ -514,7 +522,9 @@ class NormalizedResiduals(ResidualPlot):
     def _make_figure(self):
         plot_cfg = self.cfg
         fig_w, fig_h = self._figure_size()
-        fig, axs = plt.subplots(2, 1, figsize=(fig_w, fig_h), sharex=True)
+        fig, axs = plt.subplots(
+            1, 2, figsize=(fig_w, fig_h), sharey=self.share_y, layout="constrained"
+        )
 
         # The normalized columns come from the analysis frame.
         frame = self._frame(unit=None, scan=False, normalized=True)
@@ -554,7 +564,7 @@ class NormalizedResiduals(ResidualPlot):
                 s=marker_size,
                 color=color,
                 alpha=0.5,
-                label=self._rms_label(label, rms(z_first)),
+                label=label,
             )
             axs[1].scatter(
                 epochs,
@@ -563,7 +573,7 @@ class NormalizedResiduals(ResidualPlot):
                 s=marker_size,
                 color=color,
                 alpha=0.5,
-                label=self._rms_label(label, rms(z_second)),
+                label=label,
             )
 
         # Reference lines at 0 and +/-1 sigma.
@@ -576,7 +586,6 @@ class NormalizedResiduals(ResidualPlot):
         axs[1].set_title(_cfg_get(plot_cfg, "titles", "dec", default="Declination"))
         y_label = _cfg_get(plot_cfg, "axes", "y_label", default="Normalized residual [$\\sigma$]")
         axs[0].set_ylabel(y_label)
-        axs[1].set_ylabel(y_label)
         x_label = _cfg_get(plot_cfg, "axes", "x_label", default="Epoch")
         axs[0].set_xlabel(x_label)
         axs[1].set_xlabel(x_label)
@@ -591,10 +600,8 @@ class NormalizedResiduals(ResidualPlot):
         axs[0].format_coord = fmt
         axs[1].format_coord = fmt
 
-        self._legend(axs[0])
-        self._legend(axs[1])
-        fig.suptitle(self._suptitle(frame, "suptitle", "Normalized Residuals for {target_name}"))
-        fig.set_tight_layout(True)
+        self._figure_legend(fig, axs[0])
+        fig.suptitle(self._suptitle(frame, "suptitle", ""))
 
         return fig, axs
 
@@ -683,7 +690,9 @@ class NormalizedResidualScan(ResidualPlot):
     def _make_figure(self):
         plot_cfg = self.cfg
         fig_w, fig_h = self._figure_size()
-        fig, axs = plt.subplots(2, 1, figsize=(fig_w, fig_h), sharex=True)
+        fig, axs = plt.subplots(
+            1, 2, figsize=(fig_w, fig_h), sharey=self.share_y, layout="constrained"
+        )
 
         # Scan-frame residuals live in the analysis frame; whitening needs the
         # set weight matrix, so the residue columns are read per set below.
@@ -750,7 +759,7 @@ class NormalizedResidualScan(ResidualPlot):
                 s=marker_size,
                 color=color,
                 alpha=0.5,
-                label=self._rms_label(label, rms(z_al)),
+                label=label,
             )
             axs[1].scatter(
                 epochs,
@@ -759,7 +768,7 @@ class NormalizedResidualScan(ResidualPlot):
                 s=marker_size,
                 color=color,
                 alpha=0.5,
-                label=self._rms_label(label, rms(z_ac)),
+                label=label,
             )
 
         # Reference lines at 0 and +/-1 sigma.
@@ -772,7 +781,6 @@ class NormalizedResidualScan(ResidualPlot):
         axs[1].set_title(_cfg_get(plot_cfg, "titles", "ac", default="Across-scan"))
         y_label = _cfg_get(plot_cfg, "axes", "y_label", default="Normalized residual [$\\sigma$]")
         axs[0].set_ylabel(y_label)
-        axs[1].set_ylabel(y_label)
         x_label = _cfg_get(plot_cfg, "axes", "x_label", default="Epoch")
         axs[0].set_xlabel(x_label)
         axs[1].set_xlabel(x_label)
@@ -787,11 +795,7 @@ class NormalizedResidualScan(ResidualPlot):
         axs[0].format_coord = fmt
         axs[1].format_coord = fmt
 
-        self._legend(axs[0])
-        self._legend(axs[1])
-        fig.suptitle(
-            self._suptitle(frame, "suptitle_scan", "Normalized Scan Residuals for {target_name}")
-        )
-        fig.set_tight_layout(True)
+        self._figure_legend(fig, axs[0])
+        fig.suptitle(self._suptitle(frame, "suptitle_scan", ""))
 
         return fig, axs

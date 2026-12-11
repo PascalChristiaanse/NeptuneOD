@@ -6,6 +6,11 @@ estimatable parameters named by the config and saves the resulting
 no post-fit trajectory and draws no figures, so a change to a figure title or a
 post-fit diagnostic never re-runs it.
 
+Outlier rejection and weighting are applied here, before the estimator runs,
+whenever the config enables them.  Both engines need the residuals, so the
+pre-fit residuals are computed first, against the a priori ephemeris.  A config
+that enables neither gets the collection back untouched.
+
 The observations it consumes are the artifacts of the collection stage, not the
 dataset config: ``observations`` and ``standard_frame`` name the
 ``observations.tudat`` / ``standard_frame.parquet`` pair written by
@@ -57,19 +62,24 @@ The stage is self-contained: it furnishes SPICE itself, because kernel state is
 process-local and cannot be handed to another process.
 """
 
+import json
 import logging
 import os
 from pathlib import Path
 
 import hydra
+import numpy as np
+import pandas as pd
 from hydra.core.hydra_config import HydraConfig
-from omegaconf import DictConfig
+from omegaconf import DictConfig, OmegaConf
 from tudatpy.astro.time_representation import iso_string_to_epoch_time_object
 from tudatpy.dynamics import propagation_setup as prop_setup
 from tudatpy.estimation import estimation_analysis as est_an
 from tudatpy.estimation import observations as obs
+from tudatpy.estimation.observations_setup import observations_simulation_settings as obs_sim_setup
 from tudatpy.util import redirect_std
 
+from orbitdet.analysis import ObservationAccess
 from orbitdet.data import KernelManager
 from orbitdet.estimation import (
     divergence_report_path,
@@ -78,7 +88,8 @@ from orbitdet.estimation import (
     is_divergence,
     write_divergence_report,
 )
-from orbitdet.observations import rebuild_observation_models
+from orbitdet.observations import OutlierEngine, WeightEngine, rebuild_observation_models
+from orbitdet.observations.helpers import add_observatory_to_SOB
 from orbitdet.reproducibility import RuntimeContext, enforce_initialization, initialize
 from orbitdet.simulation import (
     get_dynamical_model,
@@ -87,8 +98,213 @@ from orbitdet.simulation import (
     get_propagator_settings,
 )
 from orbitdet.utility import load_tudat_object, save_tudat_object
+from tudatpy import constants
 
 logger = logging.getLogger(__name__)
+
+
+#: The simulation window must extend at least this far beyond the observation
+#: window on each side.  The propagated body's ephemeris is a high-order
+#: Lagrange interpolation of the state history, and a polynomial of that order
+#: diverges near the edges of its tabulation (Runge's phenomenon).  Observations
+#: that reach the edge of the simulated arc therefore see an artefact rather
+#: than the trajectory, so the arc is padded by a year on each side.
+#:
+#: 365 days rather than a Julian year: a calendar year between two 1 January
+#: epochs is 365 or 366 days, so requiring 365.25 would reject a config that
+#: pads by exactly one calendar year.
+MIN_SIMULATION_MARGIN = 365.0 * constants.JULIAN_DAY
+
+
+def _check_observation_window(cfg: DictConfig, observations) -> None:
+    """Fail if the observations reach the edge of the simulated arc.
+
+    The propagated body's ephemeris is a Lagrange interpolation of the state
+    history.  Near the ends of that tabulation the polynomial is ill-conditioned
+    and diverges, so an observation at the very edge of the arc is compared
+    against an artefact.  This guard makes that a loud failure instead of a fit
+    that silently never converges.
+
+    Parameters
+    ----------
+    cfg : DictConfig
+        The resolved experiment configuration; ``start_date`` / ``end_date``
+        define the simulated arc.
+    observations : obs.ObservationCollection
+        The collection the fit consumes.
+
+    Raises
+    ------
+    ValueError
+        If any observation falls outside the simulated arc, or within
+        :data:`MIN_SIMULATION_MARGIN` of either end of it.
+    """
+    # ``concatenated_times`` yields plain floats (seconds since J2000) on some
+    # TudatPy builds and ``Time`` objects on others, so accept both.
+    observation_times = np.array(
+        [
+            t.to_float() if hasattr(t, "to_float") else float(t)
+            for t in observations.concatenated_times
+        ]
+    )
+    if observation_times.size == 0:
+        raise ValueError("The observation collection is empty; nothing to fit.")
+
+    simulation_start = iso_string_to_epoch_time_object(cfg.start_date).to_float()
+    simulation_end = iso_string_to_epoch_time_object(cfg.end_date).to_float()
+
+    first_observation = observation_times.min()
+    last_observation = observation_times.max()
+
+    if first_observation < simulation_start or last_observation > simulation_end:
+        raise ValueError(
+            "Observations fall outside the simulated arc, so the propagated "
+            "ephemeris would be extrapolated.\n"
+            f"  observations: {first_observation:.6e} .. {last_observation:.6e} s since J2000\n"
+            f"  simulation:   {simulation_start:.6e} .. {simulation_end:.6e} s since J2000\n"
+            "Widen start_date / end_date, or narrow the observation period."
+        )
+
+    if first_observation - simulation_start < MIN_SIMULATION_MARGIN:
+        raise ValueError(
+            "The simulated arc starts less than one year before the first "
+            "observation.  The propagated ephemeris is a high-order Lagrange "
+            "interpolation, which diverges near the edge of its tabulation, so "
+            "observations this close to the start would see an artefact.\n"
+            f"  first observation: {first_observation:.6e} s since J2000\n"
+            f"  simulation start:  {simulation_start:.6e} s since J2000\n"
+            f"  margin:            "
+            f"{(first_observation - simulation_start) / constants.JULIAN_DAY:.1f} d "
+            f"(need >= {MIN_SIMULATION_MARGIN / constants.JULIAN_DAY:.0f} d)"
+        )
+
+    if simulation_end - last_observation < MIN_SIMULATION_MARGIN:
+        raise ValueError(
+            "The simulated arc ends less than one year after the last "
+            "observation.  The propagated ephemeris is a high-order Lagrange "
+            "interpolation, which diverges near the edge of its tabulation, so "
+            "observations this close to the end would see an artefact.\n"
+            f"  last observation: {last_observation:.6e} s since J2000\n"
+            f"  simulation end:   {simulation_end:.6e} s since J2000\n"
+            f"  margin:           "
+            f"{(simulation_end - last_observation) / constants.JULIAN_DAY:.1f} d "
+            f"(need >= {MIN_SIMULATION_MARGIN / constants.JULIAN_DAY:.0f} d)"
+        )
+
+    logger.info(
+        "Observation window is inside the simulated arc with at least %.0f d margin on both sides.",
+        MIN_SIMULATION_MARGIN / constants.JULIAN_DAY,
+    )
+
+
+def _preprocess_observations(
+    cfg: DictConfig,
+    observations,
+    bodies,
+    output_dir: Path,
+):
+    """Apply the configured outlier rejection and weighting to a collection.
+
+    Both engines need the residuals: outlier rejection thresholds them and every
+    weighting strategy derives its sigmas from them.  The residuals are therefore
+    computed here, against the a priori ephemeris, before either engine runs.
+
+    The stage is a no-op when neither ``outlier_rejection`` nor ``weighting`` is
+    enabled, so a config that names neither behaves exactly as before.
+
+    Parameters
+    ----------
+    cfg : DictConfig
+        The resolved experiment configuration.  ``standard_frame`` names the
+        frame the collection was built from; it is required only when an engine
+        is enabled, because the engines read standard-frame columns (notably
+        ``scan_angle``) through an :class:`~orbitdet.analysis.ObservationAccess`.
+    observations : obs.ObservationCollection
+        The collection to preprocess.  Not modified in place.
+    bodies : env.SystemOfBodies
+        The system of bodies, used to evaluate the observation models.
+    output_dir : Path
+        The Hydra run directory.  The per-observation weights and the rejection
+        report are written here.
+
+    Returns
+    -------
+    tuple[obs.ObservationCollection, ObservationAccess | None]
+        The preprocessed collection, and the access layer built for it (``None``
+        when no engine ran).
+    """
+    outlier_cfg = OmegaConf.select(cfg, "outlier_rejection")
+    weighting_cfg = OmegaConf.select(cfg, "weighting")
+    reject_enabled = outlier_cfg is not None and outlier_cfg.get("enabled", False)
+    weight_enabled = weighting_cfg is not None and weighting_cfg.get("enabled", False)
+
+    if not reject_enabled and not weight_enabled:
+        logger.info("Outlier rejection and weighting are both disabled.")
+        return observations, None
+
+    standard_frame_path = cfg.get("standard_frame")
+    if standard_frame_path is None:
+        raise ValueError(
+            "Outlier rejection and/or weighting is enabled, but the config names no "
+            "standard_frame.  Both engines read standard-frame columns, so the frame "
+            "the collection was built from must be passed alongside it."
+        )
+
+    logger.info("Computing pre-fit residuals for outlier rejection and weighting...")
+    # The environment is rebuilt from the dynamics config, which knows nothing
+    # about the observatories the collection was built with - those were added
+    # while the collection was created.  A station missing from the environment
+    # cannot be resolved when the observation models are rebuilt, so the names
+    # are read back off the collection and added here.
+    stations = list(observations.get_reference_points_in_link_ends())
+    for station in stations:
+        add_observatory_to_SOB(cfg, bodies, station)
+    if stations:
+        logger.info("Added %d ground station(s) from the collection.", len(stations))
+
+    models = rebuild_observation_models(observations)
+    simulators = obs_sim_setup.create_observation_simulators(models, bodies)
+    obs.compute_residuals_and_dependent_variables(observations, simulators, bodies)
+
+    # Save the collection *with* its pre-fit residuals, before rejection removes
+    # any of them.  The rejected rows only carry residuals here: once a set is
+    # filtered, ``ObservationAccess.refresh`` can no longer read a residual for
+    # the rows it no longer holds, so the post-rejection collection has NaN
+    # residuals exactly where the outlier figure needs them.
+    residuals_path = save_tudat_object(
+        observations, os.path.join(output_dir, "prefit_residuals_observations")
+    )
+    logger.info("Pre-fit residual collection saved to %s", residuals_path)
+
+    access = ObservationAccess.build(observations, pd.read_parquet(standard_frame_path))
+    logger.info("Pre-fit residuals computed for %d observation(s).", len(access.frame))
+
+    if reject_enabled:
+        logger.info("Applying outlier rejection...")
+        outlier_engine = OutlierEngine.from_config(outlier_cfg)
+        observations, rejection_metadata = outlier_engine.apply(observations, bodies, access=access)
+        logger.info(
+            "Outlier rejection complete: %d accepted, %d rejected out of %d",
+            rejection_metadata["n_accepted"],
+            rejection_metadata["n_rejected"],
+            rejection_metadata["n_total_observations"],
+        )
+        rejection_path = output_dir / "outlier_rejection_metadata.json"
+        with open(rejection_path, "w") as handle:
+            json.dump(rejection_metadata, handle, indent=2, default=str)
+        logger.info("Outlier rejection metadata saved to %s", rejection_path)
+
+    if weight_enabled:
+        logger.info("Applying weighting...")
+        weight_engine = WeightEngine.from_config(
+            weighting_cfg, default_clustering=OmegaConf.select(cfg, "clustering")
+        )
+        observations, weights_df = weight_engine.apply(
+            observations, bodies, output_dir=output_dir, access=access
+        )
+        logger.info("Weighting complete: %d observation(s) weighted.", len(weights_df))
+
+    return observations, access
 
 
 def _build_estimation_input(
@@ -223,6 +439,23 @@ def main(cfg: DictConfig):
         len(observations.concatenated_times),
         len(observations.get_single_observation_sets()),
     )
+
+    _check_observation_window(cfg, observations)
+
+    # Outlier rejection and weighting both need the residuals, so they run here,
+    # before the estimator sees the collection.  A config that enables neither
+    # gets the collection back untouched.
+    observations, _ = _preprocess_observations(cfg, observations, bodies, output_dir)
+
+    # Save the preprocessed collection.  The estimator only ever sees the
+    # accepted observations, so without this artifact the rejected rows exist
+    # nowhere on disk: the collection stage's output is the *pre*-rejection
+    # collection, and the estimation output carries no observation set.  The
+    # outlier-rejection figure needs both halves, so it reads this file.
+    filtered_path = save_tudat_object(
+        observations, os.path.join(output_dir, "filtered_observations")
+    )
+    logger.info("Preprocessed observation collection saved to %s", filtered_path)
 
     # The collection carries the observable types, link ends and epochs, but not
     # the model settings - those are not serializable.  Rebuilding them from the

@@ -14,7 +14,7 @@
 # It is small on purpose: the light pre-fit dynamical model and the classical
 # kernel set.  It exists to make the stage debuggable in seconds, not to
 # reproduce a thesis result - the experiments that do that live under
-# ``conf/chapter_3/`` and ``conf/experiment/``.
+# ``conf/parameter_sweeps/`` and ``conf/experiment/``.
 
 defaults:
   - /dynamics: prefit
@@ -30,6 +30,12 @@ seed: 42
 # path of the rule's input.  The observation models are rebuilt from the
 # collection, so no dataset config is needed here.
 observations: "results/prefit_residuals_toy/generate_observation_collection/observations.tudat"
+
+# The standard frame the collection was built from.  Only read when
+# ``outlier_rejection`` or ``weighting`` is enabled: both engines read
+# standard-frame columns through an ``ObservationAccess``.  Snakemake overrides
+# it with the path of the rule's input.
+standard_frame: "results/prefit_residuals_toy/generate_observation_collection/standard_frame.parquet"
 
 # The estimator's propagator does not need its integrated result: the state
 # transition matrices the estimator asks for are produced during the estimation's

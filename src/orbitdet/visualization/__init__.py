@@ -6,6 +6,7 @@ from .dependent_variable_differenced import (
     DifferencedDependentVariables,
     DifferencedDependentVariablesPerResult,
 )
+from .error_ratio import TrueToFormalErrorRatio
 from .estimation_base import EstimationPlot
 from .gaia_transit_errors import GaiaTransitErrorComponents
 from .palettes import DEFAULT_PALETTE, PALETTES, palette
@@ -57,6 +58,7 @@ __all__ = [
     "DependentVariable",
     "DifferencedDependentVariables",
     "DifferencedDependentVariablesPerResult",
+    "TrueToFormalErrorRatio",
     "GaiaTransitErrorComponents",
     "IntegratorConvergence",
     "IntegratorErrorVsTime",

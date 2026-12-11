@@ -1,0 +1,73 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_simulation_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name final_ephemeris/fig_error_ratio``.  The base supplies logging,
+# the seed, the kernel set and the artifact defaults; the keys below describe
+# this figure.
+#
+# ``TrueToFormalErrorRatio`` is an array plotter: it reads the ``.npz`` archive
+# named by ``formal_errors`` rather than a simulation result.  The archive is
+# written by ``scripts/propagate_covariance.py`` and carries both halves of the
+# ratio:
+#
+#   ``rsw_components``  the fitted trajectory minus NEP097, in RSW - the true error
+#   ``rsw_sigma``       the propagated 1-sigma formal errors in RSW
+#
+# A ratio near one means the covariance describes the real error; a ratio well
+# above one means the fit is worse than its own uncertainty budget claims.  The
+# dashed reference line at 1 marks that boundary.
+#
+# The kernel set is overridden because ``/figures/_simulation`` composes
+# ``/kernels: classical``, which turns ``use_default_kernels`` on.  The fit ran
+# against ``nep097_gaia``, so the figure must resolve the same ephemerides.
+
+defaults:
+  - /figures/_simulation
+  - override /kernels: nep097_gaia
+  - _self_
+
+plotter: "TrueToFormalErrorRatio"
+output_file: "error_ratio.pdf"
+formal_errors: "results/final_ephemeris/estimation/propagated_formal_errors.npz"
+figure:
+  paper_size: half_height
+titles:
+  r: "Radial (R)"
+  s: "Transverse (S)"
+  w: "Cross-track (W)"
+  norm: "L2 Norm of RSW"
+  suptitle: "True-to-Formal Error Ratio of the Final Triton Ephemeris"
+axes:
+  x_label: "Epoch [Date TDB]"
+  y_label: "True / Formal Error"
+  hover_x_label: "Epoch [Date TDB]"
+  hover_y_label: "True / Formal Error"
+styling:
+  line_color: "black"
+  linewidth: 0.8
+  # Plot |true / formal| instead of the signed ratio.  The signed form keeps the
+  # side of the reference ephemeris the fit falls on; the absolute form is
+  # easier to read when the sign flips often.
+  absolute: true
+  # Logarithmic y axis.  The ratio spans several decades here - the fitted
+  # trajectory departs from NEP097 by hundreds of thousands of kilometres at the
+  # arc edges while the formal error stays at a few kilometres - so a linear axis
+  # compresses the region where the ratio is of order one into a flat line.
+  # Requires ``absolute: true``, because a signed ratio has no logarithm.
+  log_scale: false
+  # Horizontal reference lines.  1 is the boundary between "within its own
+  # 1-sigma uncertainty" and "worse than it claims"; the negative edge is drawn
+  # automatically for a signed ratio.
+  reference_levels: [1.0]
+  reference_color: "C3"
+  reference_style: "--"
+  reference_alpha: 0.7
+  # Reduce each window to its min/max envelope, in days.  The radial and
+  # cross-track ratios oscillate once per Triton orbit (5.877 d), which is ~6200
+  # cycles over this hundred-year arc - more than ten per pixel, so the raw line
+  # is a solid band.  A 30-day window keeps the envelope of that oscillation,
+  # which is what a reader can actually use.  Set to null to plot every sample.
+  envelope_days: 30.0
+  envelope_alpha: 0.35

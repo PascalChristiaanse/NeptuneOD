@@ -874,6 +874,78 @@ class ObservationAccess:
             return self.frame.iloc[0:0]
         return self.frame.loc[self.frame[REJECTED_COLUMN]]
 
+    def mark_rejected_against(self, filtered: ObservationAccess) -> ObservationAccess:
+        """Flag the rows a filtered collection no longer holds as rejected.
+
+        :meth:`refresh` can only mark a row rejected when the collection it reads
+        still *contains* the set the row belongs to.  A collection saved after
+        outlier rejection has already dropped the rejected observations, so
+        refreshing against it leaves every row accepted and gives the rejected
+        ones no residual at all.
+
+        This method takes the complementary pair instead: ``self`` built from the
+        collection *with* its pre-fit residuals (so every row has one), and
+        ``filtered`` built from the post-rejection collection.  A row is rejected
+        when the filtered collection no longer holds its epoch in its set.
+
+        Parameters
+        ----------
+        filtered : ObservationAccess
+            The access layer built from the post-rejection collection.
+
+        Returns
+        -------
+        ObservationAccess
+            This instance, with :data:`REJECTED_COLUMN` updated in place.
+        """
+        frame = self.frame
+        if REJECTED_COLUMN not in frame.columns:
+            return self
+        if OBSERVATION_SET_INDEX_COLUMN not in frame.columns:
+            return self
+
+        frame[REJECTED_COLUMN] = False
+
+        frame_epochs = pd.to_numeric(frame["epoch_tdb"], errors="coerce").to_numpy("float64")
+        set_index_values = pd.to_numeric(
+            frame[OBSERVATION_SET_INDEX_COLUMN], errors="coerce"
+        ).to_numpy("float64")
+
+        filtered_sets = filtered.collection.get_single_observation_sets()
+        for set_index, observation_set in enumerate(self.collection.get_single_observation_sets()):
+            positions = np.flatnonzero(set_index_values == float(set_index))
+            if positions.size == 0:
+                continue
+
+            # A set the filtered collection no longer has at this index was
+            # dropped entirely; every row it built is rejected.
+            if set_index >= len(filtered_sets):
+                frame.loc[frame.index[positions], REJECTED_COLUMN] = True
+                continue
+
+            kept_epochs = [float(t) for t in filtered_sets[set_index].observation_times]
+            if not kept_epochs:
+                frame.loc[frame.index[positions], REJECTED_COLUMN] = True
+                continue
+
+            kept_rows = _match_rows_by_epoch(frame_epochs, positions, kept_epochs)
+            if kept_rows is None:
+                # The filtered set cannot be matched back onto the frame, so the
+                # diff is unreliable; leave the rows accepted rather than
+                # rejecting all of them.
+                logger.warning(
+                    "Filtered observation set %d could not be matched back onto the "
+                    "frame; its rows are left accepted.",
+                    set_index,
+                )
+                continue
+
+            rejected_labels = frame.index[positions].difference(frame.index[kept_rows])
+            if rejected_labels.size:
+                frame.loc[rejected_labels, REJECTED_COLUMN] = True
+
+        return self
+
 
 def _with_empty_join_columns(frame: pd.DataFrame) -> pd.DataFrame:
     """Add the derived columns to a frame that has no set index, all null."""

@@ -193,7 +193,13 @@ class KernelManager:
             )
 
         for kernel in self._get_all_kernel_names():
-            self._load_kernel(kernel)
+            self._load_kernel(kernel, folder=self._cfg.kernel_folder)
+
+        # Local kernels are shipped with the repository rather than downloaded,
+        # so they are loaded last: an FK that adds a name/ID mapping must come
+        # after the SPK it describes.
+        for kernel in getattr(self._cfg, "local_kernels", None) or []:
+            self._load_kernel(kernel, folder=None)
 
     def _get_all_kernel_names(self) -> list[str]:
         """Return every kernel file that should be loaded, in order.
@@ -203,21 +209,31 @@ class KernelManager:
         """
         return list(self._cfg.kernels.keys())
 
-    def _load_kernel(self, kernel_name: str):
-        """Load a single kernel by *kernel_name*, guarding against duplicates."""
-        path = Path(self._cfg.kernel_folder, kernel_name)
+    def _load_kernel(self, kernel_name: str, folder: str | None = None):
+        """Load a single kernel by *kernel_name*, guarding against duplicates.
+
+        Parameters
+        ----------
+        kernel_name:
+            File name of the kernel.  When *folder* is ``None`` this may also be
+            a path relative to the repository root.
+        folder:
+            Directory the kernel lives in.  Defaults to ``cfg.kernel_folder``;
+            pass ``None`` to treat *kernel_name* as a path.
+        """
+        path = Path(kernel_name) if folder is None else Path(folder, kernel_name)
         loaded_kernels = self.get_current_kernels()[0]
-        if kernel_name in loaded_kernels:
-            logger.warning("Kernel %s already loaded, skipping", kernel_name)
+        if path.name in loaded_kernels:
+            logger.warning("Kernel %s already loaded, skipping", path.name)
             return
         loaded_files = self.get_current_kernels()[1]
         if str(path.resolve()) in loaded_files:
-            logger.error("Kernel %s already loaded from %s!", kernel_name, path)
-            raise RuntimeError(f"Kernel {kernel_name} already loaded from {path}!")
+            logger.error("Kernel %s already loaded from %s!", path.name, path)
+            raise RuntimeError(f"Kernel {path.name} already loaded from {path}!")
 
         if not path.exists():
-            raise FileNotFoundError(f"Required kernel {kernel_name} not found at {path}")
-        logger.info("Loading kernel %s from %s", kernel_name, path)
+            raise FileNotFoundError(f"Required kernel {path.name} not found at {path}")
+        logger.info("Loading kernel %s from %s", path.name, path)
         spice.load_kernel(str(path.resolve()))
         # spiceypy.furnsh(str(path.resolve())) spice and spiceypy share the same kernel pool,
         # so loading with one library makes the kernels available to the other

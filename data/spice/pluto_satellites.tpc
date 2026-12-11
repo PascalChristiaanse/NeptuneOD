@@ -1,0 +1,30 @@
+KPL/PCK
+
+Physical constants for the Plutonian satellites that the generic planetary
+constants kernel does not carry.  pck00010.tpc has radii for Pluto and Charon
+only, and the environment builder needs a radius for every body it constructs.
+
+Radii are mean radii from the JPL satellite physical parameters table.  Styx
+has no measured GM, so a zero is written rather than leaving the kernel silent:
+the example drops the gravity field for any body without one.
+
+\begindata
+
+   BODY902_RADII = ( 24.0  24.0  24.0 )
+   BODY903_RADII = ( 22.0  22.0  22.0 )
+   BODY904_RADII = ( 10.0  10.0  10.0 )
+   BODY905_RADII = ( 8.0   8.0   8.0  )
+
+   BODY905_GM = ( 0.0 )
+
+\begintext
+
+The Hubble Space Telescope, which several datasets are measured from.  It is
+not a natural body, so no planetary-constants kernel carries it, but the
+environment builder needs a radius to construct it.
+
+\begindata
+
+   BODY-48_RADII = ( 7.0  7.0  7.0 )
+
+\begintext

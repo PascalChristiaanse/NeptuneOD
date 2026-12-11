@@ -1,5 +1,6 @@
 """Tests for equinox parsing and precession."""
 
+import erfa
 import numpy as np
 import pytest
 from astropy import units as u
@@ -34,6 +35,22 @@ def angular_difference(a, b) -> np.ndarray:
     2*pi error for angles near the boundary.
     """
     return np.abs((np.asarray(a) - np.asarray(b) + np.pi) % (2.0 * np.pi) - np.pi)
+
+
+def great_circle_arcsec(ra_a, dec_a, ra_b, dec_b) -> np.ndarray:
+    """Great-circle separation between two sets of (ra, dec), in arcsec.
+
+    Comparing right ascension directly is misleading near the pole, where a
+    sub-milliarcsecond angular difference maps to a large RA difference through
+    the ``1/cos(dec)`` factor.  The great-circle separation is the physically
+    meaningful quantity, and ``atan2`` keeps it well conditioned at small angles
+    where ``arccos`` would floor out at ~0.003 arcsec.
+    """
+    a = np.column_stack([np.cos(dec_a) * np.cos(ra_a), np.cos(dec_a) * np.sin(ra_a), np.sin(dec_a)])
+    b = np.column_stack([np.cos(dec_b) * np.cos(ra_b), np.cos(dec_b) * np.sin(ra_b), np.sin(dec_b)])
+    cross = np.linalg.norm(np.cross(a, b), axis=1)
+    dot = (a * b).sum(axis=1)
+    return np.degrees(np.arctan2(cross, dot)) * 3600.0
 
 
 def random_sky(n: int = 25, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
@@ -190,15 +207,20 @@ class TestPrecessionIdentity:
         assert np.allclose(out_dec, dec, atol=1e-15)
 
     def test_of_date_at_j2000_is_the_identity(self):
-        # The mean equinox of 2000-01-01 12:00 IS J2000.
+        # The mean equinox of 2000-01-01 12:00 is J2000, but the of-date
+        # conversion is built from ERFA's ICRS-based precession matrix, which
+        # carries the ~17 mas FK5/ICRS frame bias.  The pipeline's J2000 *is*
+        # ICRS (see ICRS_FRAME_NAMES in frames.py), so that bias is the correct
+        # convention rather than an error; the residual is therefore the frame
+        # bias, not zero.
         ra, dec = random_sky()
 
         out_ra, out_dec = precess_radec(
             ra, dec, from_equinox="date", to_equinox="J2000", epoch_tdb=J2000_EPOCH
         )
 
-        assert np.all(angular_difference(out_ra, ra) < 1e-9)
-        assert np.allclose(out_dec, dec, atol=1e-9)
+        displacement = great_circle_arcsec(out_ra, out_dec, ra, dec)
+        assert displacement.max() < 0.03
 
 
 class TestPrecessionRoundTrip:
@@ -318,6 +340,11 @@ class TestPrecessionAgainstAstropy:
         assert np.allclose(out_dec, reference.dec.to(u.rad).value, atol=1e-14)
 
     def test_of_date_matches_direct_astropy(self):
+        # Astropy's FK5 frame is FK5-based, while the module's of-date path uses
+        # ERFA's ICRS-based precession matrix.  The two differ by the ~17 mas
+        # FK5/ICRS frame bias, which the pipeline resolves in favour of ICRS
+        # (its J2000 *is* ICRS).  So agreement is expected to the frame bias,
+        # not to machine precision.
         ra, dec = random_sky()
         epochs = np.linspace(0.0, 5e8, ra.size)
 
@@ -330,8 +357,10 @@ class TestPrecessionAgainstAstropy:
             FK5(equinox=obstimes)
         )
 
-        assert np.all(angular_difference(out_ra, reference.ra.to(u.rad).value) < 1e-13)
-        assert np.allclose(out_dec, reference.dec.to(u.rad).value, atol=1e-13)
+        displacement = great_circle_arcsec(
+            out_ra, out_dec, reference.ra.to(u.rad).value, reference.dec.to(u.rad).value
+        )
+        assert displacement.max() < 0.03
 
 
 class TestFk4Convention:
@@ -452,6 +481,126 @@ class TestOfDateEpochHandling:
             / ARCSEC
         )
         assert 0.01 < displacement < 60.0
+
+
+class TestOfDateIsAPureRotation:
+    """The of-date families must rotate the axes and nothing else.
+
+    Astropy's ``TETE`` frame is documented as *apparent place*, and reaching it
+    from ICRS/FK5 routes through ``GCRS``, whose transform applies annual
+    aberration (~20 arcsec) and gravitational deflection.  Using it for "true of
+    date" therefore folded aberration into a frame the rest of the pipeline
+    treats as astrometric, double-counting it wherever
+    ``correct_to_astrometric`` is also applied.  These tests pin the contract:
+    an of-date conversion must reproduce the corresponding ERFA rotation matrix
+    to numerical precision, with no aberration.
+    """
+
+    @staticmethod
+    def _unit_vectors(ra: np.ndarray, dec: np.ndarray) -> np.ndarray:
+        return np.column_stack([np.cos(dec) * np.cos(ra), np.cos(dec) * np.sin(ra), np.sin(dec)])
+
+    @staticmethod
+    def _apply(matrix: np.ndarray, vectors: np.ndarray) -> np.ndarray:
+        """Apply one ``(3, 3)`` or ``(n, 3, 3)`` matrix to ``(n, 3)`` vectors."""
+        return np.einsum("nij,nj->ni", matrix, vectors)
+
+    @staticmethod
+    def _angle_between(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+        """Angle between unit vectors, in arcsec.
+
+        Uses ``atan2(|a x b|, a . b)`` rather than ``arccos(a . b)``: the latter
+        is ill-conditioned near zero angle, where a float64 dot product limits
+        the resolution to ~sqrt(2*eps) rad, i.e. ~0.003 arcsec.  That floor is
+        the same order as the effect under test, so it must not be used here.
+        """
+        cross = np.linalg.norm(np.cross(a, b), axis=1)
+        dot = (a * b).sum(axis=1)
+        return np.degrees(np.arctan2(cross, dot)) * 3600.0
+
+    @pytest.mark.parametrize(
+        ("label", "matrix_builder"),
+        [
+            ("date", erfa.pmat06),
+            ("true of date", erfa.pnm06a),
+        ],
+    )
+    def test_matches_erfa_rotation_matrix(self, label, matrix_builder):
+        # A residual of ~20 arcsec here is the aberration signature: it means the
+        # conversion went through Astropy's apparent-place TETE frame.
+        ra, dec = random_sky(200, seed=7)
+        epoch = np.full(ra.shape, 3.3e8)  # ~2010
+
+        out_ra, out_dec = precess_radec(
+            ra, dec, from_equinox="J2000", to_equinox=label, epoch_tdb=epoch
+        )
+
+        jd = epoch / SECONDS_PER_DAY + JD_J2000
+        jd1, jd2 = np.floor(jd), jd - np.floor(jd)
+        expected = self._apply(matrix_builder(jd1, jd2), self._unit_vectors(ra, dec))
+        actual = self._unit_vectors(out_ra, out_dec)
+
+        assert self._angle_between(actual, expected).max() < 1e-6
+
+    def test_true_of_date_contains_no_aberration(self):
+        # Annual aberration is ~20 arcsec and correlates with sin(theta) about
+        # the Earth's velocity vector.  If it leaked in, the residual against the
+        # pure precession-nutation matrix would be of that order.
+        ra, dec = random_sky(200, seed=7)
+        epoch = np.full(ra.shape, 3.3e8)
+
+        out_ra, out_dec = precess_radec(
+            ra, dec, from_equinox="J2000", to_equinox="true of date", epoch_tdb=epoch
+        )
+
+        jd = epoch / SECONDS_PER_DAY + JD_J2000
+        jd1, jd2 = np.floor(jd), jd - np.floor(jd)
+        expected = self._apply(erfa.pnm06a(jd1, jd2), self._unit_vectors(ra, dec))
+        residual = self._angle_between(self._unit_vectors(out_ra, out_dec), expected)
+
+        assert residual.max() < 1e-6, (
+            f"true-of-date conversion deviates from the pure precession-nutation "
+            f"rotation by {residual.max():.3f} arcsec; ~20 arcsec indicates "
+            f"aberration leaked in through Astropy's TETE frame"
+        )
+
+    def test_of_date_round_trip_is_reversible(self):
+        ra, dec = random_sky(100, seed=3)
+        epoch = np.linspace(-3e8, 6e8, ra.size)
+
+        for label in ("date", "true of date"):
+            there_ra, there_dec = precess_radec(
+                ra, dec, from_equinox="J2000", to_equinox=label, epoch_tdb=epoch
+            )
+            back_ra, back_dec = precess_radec(
+                there_ra, there_dec, from_equinox=label, to_equinox="J2000", epoch_tdb=epoch
+            )
+
+            residual = self._angle_between(
+                self._unit_vectors(ra, dec), self._unit_vectors(back_ra, back_dec)
+            )
+            assert residual.max() < 0.05
+
+    def test_fk4_to_of_date_does_not_raise(self):
+        # A fixed Besselian equinox paired with an of-date one must route the
+        # FK4 leg through Astropy (frame bias + E-terms) and the of-date leg
+        # through ERFA, rather than failing or silently dropping the E-terms.
+        ra, dec = random_sky(50, seed=5)
+        epoch = np.full(ra.shape, 1e8)
+
+        out_ra, out_dec = precess_radec(
+            ra, dec, from_equinox="B1950", to_equinox="true of date", epoch_tdb=epoch
+        )
+
+        assert np.all(np.isfinite(out_ra))
+        assert np.all(np.isfinite(out_dec))
+
+    def test_astropy_frame_rejects_of_date_equinox(self):
+        # The of-date families must never be handed to Astropy's frame graph.
+        from orbitdet.preprocessing.precession import _astropy_frame
+
+        with pytest.raises(ValueError, match="of-date"):
+            _astropy_frame(parse_equinox("true of date"), np.zeros(3))
 
 
 class TestInputHandling:

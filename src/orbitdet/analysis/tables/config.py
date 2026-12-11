@@ -41,6 +41,7 @@ Example
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 from omegaconf import DictConfig, OmegaConf
 
@@ -72,6 +73,18 @@ DEFAULT_STYLE = "booktabs"
 def attach_table_config(cfg: DictConfig, table_name: str) -> DictConfig:
     """Merge the table's own config file into ``cfg.tables.<table_name>``.
 
+    A table config may compose shared fragments through a ``defaults`` list, the
+    way a Hydra config does::
+
+        defaults:
+          - _source_labels
+          - _self_
+
+    ``OmegaConf.load`` does not resolve ``defaults``, so the list is walked here:
+    each entry is loaded from the same directory and merged in order, with the
+    table's own keys last so they win.  A fragment is a plain YAML file, not a
+    Hydra config group, so no ``@package`` directive is involved.
+
     Parameters
     ----------
     cfg : DictConfig
@@ -86,15 +99,55 @@ def attach_table_config(cfg: DictConfig, table_name: str) -> DictConfig:
         The same configuration, with ``cfg.tables`` replaced by the single
         table block.
     """
-    path = cfg.table_config
+    path = Path(str(cfg.table_config))
     logger.info("Loading table config from %s", path)
 
-    table_cfg = OmegaConf.load(path)
+    table_cfg = _load_with_defaults(path)
     OmegaConf.set_struct(cfg, False)
     cfg.tables = {table_name: table_cfg}
     OmegaConf.set_struct(cfg, True)
 
     return cfg
+
+
+def _load_with_defaults(path: Path) -> DictConfig:
+    """Load a table config, resolving its ``defaults`` list against its folder.
+
+    Parameters
+    ----------
+    path : Path
+        The table config file.
+
+    Returns
+    -------
+    DictConfig
+        The merged configuration: every fragment in ``defaults`` order, then the
+        file's own keys.
+
+    Raises
+    ------
+    FileNotFoundError
+        If a fragment named by ``defaults`` does not exist next to the config.
+    """
+    raw = OmegaConf.load(path)
+    defaults = raw.pop("defaults", None)
+    if not defaults:
+        return raw
+
+    merged = OmegaConf.create({})
+    for entry in defaults:
+        name = str(entry)
+        if name == "_self_":
+            continue
+        fragment_path = path.parent / f"{name}.yaml"
+        if not fragment_path.is_file():
+            raise FileNotFoundError(
+                f"Table config '{path}' names the fragment '{name}', but "
+                f"{fragment_path} does not exist."
+            )
+        merged = OmegaConf.merge(merged, OmegaConf.load(fragment_path))
+
+    return OmegaConf.merge(merged, raw)
 
 
 def build_writers(writer_cfg: DictConfig | None) -> dict[str, LatexTableWriter]:
@@ -133,9 +186,7 @@ def build_writers(writer_cfg: DictConfig | None) -> dict[str, LatexTableWriter]:
     for style in styles:
         writer_class = WRITER_STYLES.get(style)
         if writer_class is None:
-            raise ValueError(
-                f"Unknown table style '{style}'. Available: {sorted(WRITER_STYLES)}."
-            )
+            raise ValueError(f"Unknown table style '{style}'. Available: {sorted(WRITER_STYLES)}.")
         per_style = dict(options)
         per_style.update(style_options.get(style) or {})
         writers[style] = writer_class(**per_style)

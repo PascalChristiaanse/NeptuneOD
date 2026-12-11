@@ -1,0 +1,46 @@
+# @package _global_
+
+# Displayed source names, keyed by ``source_set_id``.
+#
+# Shared by every table that names a source, so the pre-fit residual summary and
+# the outlier-rejection summary cannot drift apart.  A table composes this file
+# through its ``defaults`` list and reads ``source_labels`` from the merged
+# config.
+#
+# Every entry carries a publication year.  The years come from the frame's
+# ``reference`` record where it states one; the ones that do not are taken from
+# the dataset config's ``dates`` block or the article id:
+#   nm0079  Table Mountain, transmitted 2001-2012 -> 2012
+#   nm0084  Icarus 372, 114728 (2021)
+#   nm0088  Icarus 343, 113662 (2020)
+#   nm0091  Icarus, in preparation -> the observation span ends 2024
+#   nm0016  "Communication from the observers", observed 1990
+#
+# The ``\\&`` is LaTeX: a table that emits these verbatim (``raw: [source]``)
+# renders it as an ampersand, and one that escapes them would double it.
+
+source_labels:
+  nm0003: "Veiga et al. (1996)"
+  nm0004: "Veiga \\& Vieira Martins (1998)"
+  nm0007: "Stone (2000)"
+  nm0008: "Walker \\& Harrington (1988)"
+  nm0009: "Walker et al. (1978)"
+  nm0010: "Harrington \\& Walker (1984)"
+  nm0013: "Vieira Martins et al. (2004)"
+  nm0015: "Qiao et al. (2007)"
+  nm0016: "Observers (1990)"
+  nm0017: "Chanturia \\& Kisseleva (2006)"
+  nm0019: "Qiao et al. (2014)"
+  nm0077: "Stone \\& Harris (2000)"
+  nm0078: "Stone \\& Harris (2000)"
+  nm0079: "Table Mountain Obs. (2012)"
+  nm0081: "Wang et al. (2017)"
+  nm0082: "Yu et al. (2019)"
+  nm0083: "Yizhakevych et al. (2016)"
+  nm0084: "Yan et al. (2021)"
+  nm0085: "Zhang et al. (2021)"
+  nm0086: "Zhang et al. (2022)"
+  nm0088: "Yan et al. (2020)"
+  nm0091: "Yan et al. (2024)"
+  gaia_triton: "Gaia Collaboration (2018)"
+  voyager_triton: "Voyager 2 (1989)"

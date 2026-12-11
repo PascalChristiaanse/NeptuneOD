@@ -21,7 +21,9 @@ from __future__ import annotations
 
 import logging
 import os
+import pickle
 import sys
+import textwrap
 from pathlib import Path
 
 import matplotlib
@@ -185,10 +187,96 @@ def output_dir() -> str:
     return HydraConfig.get().runtime.output_dir
 
 
+def figure_output_stem(cfg: DictConfig) -> str:
+    """Return the stem the figure's files are written under.
+
+    A figure config names its output with ``output_file``, which is what the
+    plotters use.  A config that names none falls back to the config's own stem,
+    which is what :func:`figure_name` returns.
+    """
+    output_file = cfg.get("output_file")
+    if output_file:
+        return Path(str(output_file)).stem
+    return figure_name()
+
+
+def publish_divergence_notice(cfg: DictConfig, report: dict) -> Path:
+    """Write a placeholder figure explaining that the fit diverged.
+
+    A diverged fit leaves no artifact, so there is nothing to plot.  The rule
+    still declares a PDF, and a zero-byte file would be a lie, so this writes a
+    real one-page figure carrying the reason instead.  The figure is a valid PDF
+    that can be opened and read, and it says why it is empty.
+
+    Parameters
+    ----------
+    cfg : DictConfig
+        The figure's own config, used for the output stem.
+    report : dict
+        The divergence sidecar, as returned by
+        :func:`orbitdet.estimation.divergence.read_divergence_report`.
+
+    Returns
+    -------
+    Path
+        The PDF that was written.
+    """
+    stem = figure_output_stem(cfg)
+    directory = Path(output_dir())
+    directory.mkdir(parents=True, exist_ok=True)
+
+    exception = report.get("exception") or {}
+    solver_log = report.get("solver_log") or {}
+    lines = [
+        "Estimation diverged",
+        "",
+        f"{exception.get('type', 'unknown error')}",
+        _wrap(str(exception.get("message", "")), 78),
+        "",
+        f"Iterations completed: {solver_log.get('n_iterations', 'unknown')}",
+        f"Last residual: {solver_log.get('last_residual', 'unknown')}",
+        "",
+        "The estimated parameters are not separately observable from these",
+        "observations, so the least-squares step diverged and the resulting",
+        "parameters could not be propagated.  There is no fit to plot.",
+    ]
+
+    fig = plt.figure(figsize=(8.27, 5.85))
+    fig.text(
+        0.5,
+        0.5,
+        "\n".join(lines),
+        ha="center",
+        va="center",
+        family="monospace",
+        fontsize=9,
+        wrap=True,
+    )
+    fig.tight_layout()
+
+    pdf_path = directory / f"{stem}.pdf"
+    fig.savefig(pdf_path)
+    with (directory / f"{stem}.fig").open("wb") as handle:
+        pickle.dump(fig, handle, protocol=pickle.HIGHEST_PROTOCOL)
+    plt.close(fig)
+
+    logger.warning("Fit diverged; wrote a placeholder figure to %s", pdf_path)
+    return pdf_path
+
+
+def _wrap(text: str, width: int) -> str:
+    """Wrap *text* to *width* characters, preserving existing line breaks."""
+    return "\n".join(
+        textwrap.fill(line, width) if line.strip() else line for line in text.splitlines()
+    )
+
+
 __all__ = [
     "apply_figure_style",
     "figure_name",
+    "figure_output_stem",
     "output_dir",
+    "publish_divergence_notice",
     "resolve_builder",
     "running_under_snakemake",
     "select_matplotlib_backend",

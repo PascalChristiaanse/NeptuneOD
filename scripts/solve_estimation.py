@@ -2,9 +2,8 @@
 
 This stage does one thing: it solves the least-squares estimator problem for the
 estimatable parameters named by the config and saves the resulting
-:class:`~tudatpy.estimation.estimation_analysis.EstimationOutput`.  It computes
-no residuals, applies no outlier rejection or weighting, propagates no
-post-fit trajectory and draws no figures, so a change to a figure title or a
+:class:`~tudatpy.estimation.estimation_analysis.EstimationOutput`.  It propagates
+no post-fit trajectory and draws no figures, so a change to a figure title or a
 post-fit diagnostic never re-runs it.
 
 The observations it consumes are the artifacts of the collection stage, not the
@@ -23,7 +22,8 @@ Runnable in three ways:
 
 * standalone, against a different config::
 
-      python scripts/solve_estimation.py --config-name=chapter_3/estimation_pole_models
+      python scripts/solve_estimation.py \\
+          --config-name=initial_state_estimation/estimation_pole_models
 
 * as a Snakemake rule, which additionally pins the input and output paths::
 
@@ -43,6 +43,15 @@ Artifacts written into the Hydra run directory:
     The estimator's own iteration-by-iteration output, captured verbatim.  It is
     the solver's log, not this stage's - this stage's logging goes to the
     console.
+``estimation_diverged.json``
+    Written *instead of* the two artifacts above when the estimator raises.  A
+    fit whose parameters are not separately observable diverges: the normal
+    matrix is singular, the Gauss-Newton step explodes, and propagating the
+    resulting parameters produces a non-finite state, which TudatPy reports as
+    an exception from inside the estimator.  That is a property of the problem,
+    not a bug, so it is recorded as a result rather than failing the stage.  The
+    sidecar carries the exception and the last iteration the solver reached; see
+    :mod:`orbitdet.estimation.divergence`.
 
 The stage is self-contained: it furnishes SPICE itself, because kernel state is
 process-local and cannot be handed to another process.
@@ -62,7 +71,13 @@ from tudatpy.estimation import observations as obs
 from tudatpy.util import redirect_std
 
 from orbitdet.data import KernelManager
-from orbitdet.estimation import get_apriori_covariance_matrix, get_estimatable_parameters
+from orbitdet.estimation import (
+    divergence_report_path,
+    get_apriori_covariance_matrix,
+    get_estimatable_parameters,
+    is_divergence,
+    write_divergence_report,
+)
 from orbitdet.observations import rebuild_observation_models
 from orbitdet.reproducibility import RuntimeContext, enforce_initialization, initialize
 from orbitdet.simulation import (
@@ -231,8 +246,36 @@ def main(cfg: DictConfig):
     # -- Solve ---------------------------------------------------------
     estimation_log_path = output_dir / "estimation_log.log"
     logger.info("Starting estimation...")
-    with redirect_std(str(estimation_log_path)):
-        estimation_output = estimator.perform_estimation(estimation_input)
+    try:
+        with redirect_std(str(estimation_log_path)):
+            estimation_output = estimator.perform_estimation(estimation_input)
+    except Exception as error:
+        # A fit whose parameters are not separately observable diverges: the
+        # normal matrix is singular, the Gauss-Newton step explodes, and the
+        # resulting parameters cannot be propagated.  That is a property of the
+        # problem, not a bug, so it is recorded as a result and the stage
+        # succeeds.  The sidecar is what tells the analysis the fit diverged;
+        # the artifacts are deliberately not written.
+        #
+        # Anything else - a missing kernel, a malformed observation model - is a
+        # genuine error and is re-raised, so it still fails the stage loudly.
+        log_text = (
+            estimation_log_path.read_text(errors="replace") if estimation_log_path.is_file() else ""
+        )
+        if not is_divergence(error, log_text):
+            raise
+
+        logger.warning(
+            "Estimation diverged (%s: %s). Recording the divergence in %s.",
+            type(error).__name__,
+            error,
+            divergence_report_path(output_dir),
+        )
+        report_path = write_divergence_report(output_dir, error, log_text=log_text)
+        logger.warning("Divergence recorded in %s; no estimation output written.", report_path)
+        logger.info("solve_estimation stage completed (fit diverged).")
+        return
+
     logger.info("Estimation completed. Solver output logged to %s", estimation_log_path)
 
     # -- Artifact ------------------------------------------------------

@@ -196,6 +196,85 @@ class TestEmptyParameterTable:
         assert (tmp_path / "parameter_change_aa.tex").is_file()
 
 
+class TestOverlaySkipsDivergedFits:
+    """An overlay drops the diverged fits and their labels, and draws the rest."""
+
+    @staticmethod
+    def _module():
+        """Import ``scripts/plot_simulation_figure.py`` without running Hydra."""
+        import importlib.util
+        import sys
+
+        scripts = Path(__file__).resolve().parents[1] / "scripts"
+        # The script imports its sibling ``_figure_common`` by bare name, which
+        # is how Snakemake runs it; put the scripts directory on the path so the
+        # import resolves here too.  It is removed again afterwards, because a
+        # lingering ``scripts/`` entry changes how other modules resolve their
+        # own entry points.
+        added = str(scripts) not in sys.path
+        if added:
+            sys.path.insert(0, str(scripts))
+        try:
+            spec = importlib.util.spec_from_file_location(
+                "plot_simulation_figure", scripts / "plot_simulation_figure.py"
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+        finally:
+            if added:
+                sys.path.remove(str(scripts))
+        return module
+
+    def test_diverged_indices_finds_the_sidecar(self, tmp_path):
+        module = self._module()
+        good = tmp_path / "good"
+        bad = tmp_path / "bad"
+        good.mkdir()
+        bad.mkdir()
+        write_divergence_report(bad, _DIVERGED_ERROR, log_text=_DIVERGED_LOG)
+
+        paths = [str(good / "final_iteration_simulation_results.tudat"),
+                 str(bad / "final_iteration_simulation_results.tudat")]
+
+        assert module._diverged_indices(paths) == {1}
+
+    def test_labels_are_filtered_with_the_results(self, tmp_path, monkeypatch):
+        """A dropped fit must drop its label too, or the curves are mislabelled."""
+        from omegaconf import OmegaConf
+
+        module = self._module()
+        good = tmp_path / "good"
+        bad = tmp_path / "bad"
+        good.mkdir()
+        bad.mkdir()
+        write_divergence_report(bad, _DIVERGED_ERROR, log_text=_DIVERGED_LOG)
+
+        paths = [str(good / "r.tudat"), str(bad / "r.tudat"), str(good / "r2.tudat")]
+        cfg = OmegaConf.create({"simulation_results": paths, "labels": ["a", "b", "c"]})
+
+        # The loader is exercised separately; here only the label bookkeeping
+        # matters, so the results are stubbed out.
+        monkeypatch.setattr(module, "_load_results", lambda _cfg: ["result-a", "result-c"])
+
+        results, labels = module._load_results_with_labels(cfg)
+
+        assert results == ["result-a", "result-c"]
+        assert labels == ["a", "c"]
+
+    def test_no_labels_stays_none(self, tmp_path, monkeypatch):
+        from omegaconf import OmegaConf
+
+        module = self._module()
+        cfg = OmegaConf.create({"simulation_results": [str(tmp_path / "r.tudat")]})
+        monkeypatch.setattr(module, "_load_results", lambda _cfg: ["result"])
+
+        results, labels = module._load_results_with_labels(cfg)
+
+        assert results == ["result"]
+        assert labels is None
+
+
+
 class TestDivergenceNoticeFigure:
     """A diverged fit still has to produce the PDF its rule declares."""
 

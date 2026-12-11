@@ -8,7 +8,7 @@ Runnable standalone::
 
     python scripts/plot_estimation_figure.py \\
         --config-name figures/parameter_correlation_heatmap \\
-        estimation_output=results/chapter_3/estimation_output.tudat
+        estimation_output=results/initial_state_estimation/IAU2015/jacobson2009/estimation_output.tudat
 
 Each figure config under ``conf/figures/`` is a Hydra root config, so selecting
 it with ``--config-name`` is all a rule has to do.
@@ -22,12 +22,14 @@ config, exactly as the propagation stages do.
 """
 
 import logging
+from pathlib import Path
 
 import hydra
 from _figure_common import (
     apply_figure_style,
     figure_name,
     output_dir,
+    publish_divergence_notice,
     resolve_builder,
     select_matplotlib_backend,
     show_or_serve,
@@ -37,6 +39,7 @@ from tudatpy.astro.time_representation import iso_string_to_epoch_time_object
 from tudatpy.estimation import estimation_analysis as est_an
 
 from orbitdet.data import KernelManager
+from orbitdet.estimation import read_divergence_report
 from orbitdet.reproducibility import enforce_initialization, initialize
 from orbitdet.simulation import get_environment
 from orbitdet.utility import load_tudat_object
@@ -122,6 +125,14 @@ def main(cfg: DictConfig):
     # ``initialize`` writes the run metadata and freezes the config, so it runs
     # after the figure config has been merged in.
     ctx = initialize(cfg)
+
+    # A diverged fit leaves no artifact, only a sidecar saying so.  The rule
+    # still declares a PDF, so a placeholder figure carrying the reason is
+    # written instead of failing the stage.
+    report = read_divergence_report(Path(cfg.estimation_output).parent)
+    if report is not None:
+        publish_divergence_notice(cfg, report)
+        return
 
     estimation_output = _load_estimation_output(cfg)
 

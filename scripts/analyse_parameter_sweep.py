@@ -13,8 +13,8 @@ Runnable standalone::
 
     python scripts/analyse_parameter_sweep.py \\
         sweep_group=gravity \\
-        sweep_dir=results/chapter_3/parameter_sweeps/gravity \\
-        sweep_csv=conf/sweeps/gravity.csv
+        sweep_dir=results/parameter_sweeps/gravity \\
+        sweep_csv=conf/parameter_sweeps/gravity.csv
 
 or as a Snakemake rule, which passes the same overrides.
 
@@ -42,6 +42,7 @@ from orbitdet.analysis.tables import (
     build_writers,
     summarise_fit,
 )
+from orbitdet.estimation import read_divergence_report
 from orbitdet.reproducibility import enforce_initialization, initialize
 from orbitdet.utility import load_tudat_object
 
@@ -73,9 +74,22 @@ def _load_fit(sweep_dir: Path, slug: str):
     tuple[est_an.EstimationOutput, str] | None
         The output and the log text, or ``None`` when the fit produced no
         output.  A missing log is not fatal: the fit is then reported as not
-        converged, which is the conservative reading.
+        converged, which is the conservative reading.  A diverged fit also
+        returns ``None``: it has no parameters to summarise, and the comparison
+        table lists it as not converged because it has no row.
     """
     output_path = sweep_dir / slug / "estimation_output.tudat"
+    report = read_divergence_report(sweep_dir / slug)
+    if report is not None:
+        exception = report.get("exception") or {}
+        logger.warning(
+            "Fit '%s' diverged (%s: %s); reporting it as not converged.",
+            slug,
+            exception.get("type", "unknown error"),
+            exception.get("message", ""),
+        )
+        return None
+
     if not output_path.exists():
         logger.warning("No estimation output for '%s' at %s", slug, output_path)
         return None
@@ -113,13 +127,21 @@ def main(cfg: DictConfig):
     initialize(cfg)
 
     specifications = _read_specifications(Path(str(cfg.sweep_csv)))
+    convergence_cfg = cfg.get("convergence") or {}
+    plateau_window = convergence_cfg.get("plateau_window")
+    plateau_tolerance = convergence_cfg.get("plateau_tolerance")
     rows = []
     for specification in specifications:
         loaded = _load_fit(sweep_dir, specification["directory"])
         if loaded is None:
             continue
         output, log_text = loaded
-        row = summarise_fit(specification, output, log_text)
+        options = {}
+        if plateau_window is not None:
+            options["plateau_window"] = int(plateau_window)
+        if plateau_tolerance is not None:
+            options["plateau_tolerance"] = float(plateau_tolerance)
+        row = summarise_fit(specification, output, log_text, **options)
         logger.info(
             "%s: converged=%s rms=%.4e",
             specification["slug"],

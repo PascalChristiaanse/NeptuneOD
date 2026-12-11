@@ -31,7 +31,6 @@ from joblib.memory import expires_after
 from platformdirs import user_cache_dir
 from tudatpy.astro.time_representation import DateTime
 from tudatpy.data.gaia import GaiaAstrometry
-from tudatpy.data.gaia.gaia import _ASTROMETRY_CATALOG
 from tudatpy.dynamics.environment import SystemOfBodies
 from tudatpy.estimation import observations
 
@@ -77,6 +76,10 @@ GAIA_ERROR_COLUMNS = (
     "dec_error_systematic",
     "ra_dec_correlation_systematic",
 )
+
+#: Gaia DR4 astrometry table.  Overrides the DR3 table TudatPy defaults to;
+#: the Triton rows this pipeline needs are only in DR4.
+_ASTROMETRY_CATALOG = "gaiadr4.sso_observation"
 
 
 def _register_gaia_errors(epochs: np.ndarray | list[float], errors: np.ndarray) -> None:

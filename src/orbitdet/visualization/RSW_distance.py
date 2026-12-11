@@ -14,6 +14,10 @@ from orbitdet.visualization.base import _make_hover_formatter
 from orbitdet.visualization.palettes import palette
 from orbitdet.visualization.simulation_base import SimulationPlot, _cfg_get
 
+#: Unix timestamp of J2000 (2000-01-01T12:00:00), used to convert a
+#: ``DatetimeIndex`` back to seconds since J2000.
+_J2000_UNIX_SECONDS = 946728000.0
+
 
 def _seconds_since_j2000_to_datetimes(seconds_since_j2000):
     return pd.to_datetime(
@@ -311,6 +315,49 @@ def compute_rsw_components(
     return times, rsw_components, rsw_norm
 
 
+def _resample_rsw(decomposed, target_epochs: np.ndarray):
+    """Resample an RSW decomposition onto *target_epochs*.
+
+    The components are interpolated linearly in time.  This is only used to put
+    results with different integration cadences on a common grid for
+    differencing; the underlying trajectories are sampled far more densely than
+    the RSW components vary, so linear interpolation is adequate.
+
+    Parameters
+    ----------
+    decomposed : tuple
+        ``(times, rsw_components, rsw_norm)`` as returned by
+        :func:`compute_rsw_components`.
+    target_epochs : np.ndarray
+        Epochs [s since J2000] to resample onto.
+
+    Returns
+    -------
+    tuple
+        ``(times, rsw_components, rsw_norm)`` on the target grid.
+    """
+    times, components, norm = decomposed
+    # ``times`` is a DatetimeIndex; convert to seconds since J2000 to match the
+    # target grid.
+    # ``DatetimeIndex.view("int64")`` yields seconds since the Unix epoch for
+    # this index's resolution, so no nanosecond scaling is applied.
+    source_epochs = np.asarray(times.view("int64"), dtype=float) - _J2000_UNIX_SECONDS
+
+    if len(source_epochs) == len(target_epochs) and np.allclose(
+        source_epochs, target_epochs, rtol=0.0, atol=1e-6
+    ):
+        return decomposed
+
+    resampled = np.column_stack(
+        [
+            np.interp(target_epochs, source_epochs, components[:, column])
+            for column in range(components.shape[1])
+        ]
+    )
+    resampled_norm = np.linalg.norm(resampled, axis=1)
+    return _seconds_since_j2000_to_datetimes(target_epochs), resampled, resampled_norm
+
+
 class RSWDistance(SimulationPlot):
     """Decompose the relative position vector between two bodies into its Radial (R),
     Transverse (S), and Cross-track (W) components in the RSW frame.
@@ -394,7 +441,7 @@ class RSWDistance(SimulationPlot):
             ax.format_coord = _make_hover_formatter(hover_x_label, hover_y_label)
 
         for ax in axes[::2]:
-            ax.set_ylabel("test")
+            ax.set_ylabel(y_label)
 
         for ax in axes[2:]:
             _configure_datetime_axis(ax)
@@ -503,6 +550,12 @@ class RSWDistanceComparison(SimulationPlot):
 
         colors = color_collection(plot_cfg)
 
+        # Overlaid series often sit on top of each other, so the line style is
+        # configurable: a lower alpha and a thinner line let every series show
+        # through.  ``styling.alpha`` and ``styling.linewidth`` set them.
+        alpha = float(_cfg_get(plot_cfg, "styling", "alpha", default=1.0))
+        linewidth = float(_cfg_get(plot_cfg, "styling", "linewidth", default=1.5))
+
         # Panel index -> (component column, title).  ``None`` selects the norm.
         panels = [
             (0, titles["r"]),
@@ -521,6 +574,8 @@ class RSWDistanceComparison(SimulationPlot):
                     to_length_unit(values, unit),
                     label=label,
                     color=color_for(colors, index),
+                    alpha=alpha,
+                    linewidth=linewidth,
                 )
             ax.set_title(title)
             ax.grid(True, alpha=0.3)
@@ -558,6 +613,28 @@ class RSWDistanceDifference(SimulationPlot):
     cfg : DictConfig
         The figure's own configuration block (``conf/figures/<name>.yaml``).
         ``central_body`` is read from here (default ``"Neptune"``).
+        config keys:
+            - ``central_body``: the central body for the RSW frame
+              (default ``"Neptune"``)
+            - ``titles``: a mapping of panel names to titles (default
+              ``"Radial (R)"``, ``"Transverse (S)"``, ``"Cross-track (W)"``,
+              ``"L2 Norm of RSW"``)
+            - ``axes``: a mapping of axis labels (default ``"Epoch"``,
+              ``"Difference [unit]"``)
+            - ``styling``: a mapping of styling options (default
+              ``palette: "okabe_ito"``, ``colors: ["#0072B2", "#D55E00"]``)
+            - ``legend``: a mapping of legend options (default
+              ``panel: "top_right"``, ``corner: "top_right"``, ``ncols: 1``)
+            - ``figure_size``: a mapping of figure size options (default
+              ``width: 10``, ``height: 8``)
+            - ``output``: a mapping of output options (default
+              ``filename: "rsw_difference.pdf"``, ``dpi: 300``)
+            - ``savefig``: a mapping of savefig options (default
+              ``bbox_inches: "tight"``, ``pad_inches: 0.1``)
+            - ``show``: a boolean indicating whether to show the figure
+              (default ``False``)
+            - ``close``: a boolean indicating whether to close the figure
+              after saving (default ``True``)
     reference_result : prop.SimulationResults
         The result every comparison is subtracted from.
     comparison_results : list[prop.SimulationResults]
@@ -603,9 +680,20 @@ class RSWDistanceDifference(SimulationPlot):
             self.reference_result, position_dependent_variable
         )
 
-        # Decompose every comparison once, up front.
+        # Decompose every comparison once, up front, then resample each onto the
+        # reference epoch grid.  The results need not share a cadence: the
+        # integrator differs per dynamics model, so a comparison can have far
+        # more epochs than the reference.  Subtracting them element-wise would
+        # only work if the grids matched.
+        ref_epochs = np.asarray(
+            list(create_dependent_variable_dictionary(self.reference_result).time_history),
+            dtype=float,
+        )
         decomposed = [
-            compute_rsw_components(result, position_dependent_variable)
+            _resample_rsw(
+                compute_rsw_components(result, position_dependent_variable),
+                ref_epochs,
+            )
             for result in self.comparison_results
         ]
 

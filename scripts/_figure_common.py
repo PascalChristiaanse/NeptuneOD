@@ -4,9 +4,13 @@ Each ``plot_*_figure.py`` script draws exactly one figure per process from a
 saved artifact.  They all share the same skeleton:
 
 * pick a matplotlib backend (interactive when a display exists, else WebAgg),
-* load the figure's own config file and merge it into ``cfg.figures.<name>``,
 * load the artifact(s) the figure needs,
 * build the plotter and publish it.
+
+The figure's own config *is* the run config: each figure file under
+``conf/figures/`` (or ``conf/chapter_*/fig_*.yaml``) is a Hydra root config, so
+the rules select it with ``--config-name`` and its keys arrive at the top level.
+There is no second layer to merge and no ``cfg.figures`` namespace.
 
 This module holds the parts that do not depend on the artifact type.  The
 artifact loading and the figure registry stay in each script, because they are
@@ -17,12 +21,15 @@ from __future__ import annotations
 
 import logging
 import os
+import pickle
 import sys
+import textwrap
+from pathlib import Path
 
 import matplotlib
 import matplotlib.pyplot as plt
 from hydra.core.hydra_config import HydraConfig
-from omegaconf import DictConfig, OmegaConf
+from omegaconf import DictConfig
 
 logger = logging.getLogger(__name__)
 
@@ -81,24 +88,20 @@ def apply_figure_style(cfg: DictConfig, figure_cfg: DictConfig | None = None) ->
     return apply_style(style)
 
 
-def attach_figure_config(cfg: DictConfig, figure_name: str) -> DictConfig:
-    """Merge the figure's own config file into ``cfg.figures.<figure_name>``.
+def figure_name() -> str:
+    """Return the stem of the figure config this run was started with.
 
-    The plotters read their styling from the figure's own config block.  Rather
-    than compose every figure config into one experiment file, each figure rule
-    passes the path of the single file it needs and it is merged in here.  That
-    keeps a figure's styling next to the rule that draws it, and means editing
-    one figure cannot invalidate another.
+    The figure's name is the stem of its config file, so a rule only has to name
+    the file.  Hydra records the composed config name, which is the path under
+    ``conf/`` without the ``.yaml`` suffix.
     """
-    path = cfg.figure_config
-    logger.info("Loading figure config from %s", path)
-
-    figure_cfg = OmegaConf.load(path)
-    OmegaConf.set_struct(cfg, False)
-    cfg.figures = {figure_name: figure_cfg}
-    OmegaConf.set_struct(cfg, True)
-
-    return cfg
+    config_name = HydraConfig.get().job.config_name
+    if not config_name:
+        raise RuntimeError(
+            "Hydra did not record a config name, so the figure cannot be named. "
+            "Run the script through its @hydra.main entry point."
+        )
+    return Path(config_name).stem
 
 
 def resolve_builder(registry: dict, figure_cfg):
@@ -184,10 +187,96 @@ def output_dir() -> str:
     return HydraConfig.get().runtime.output_dir
 
 
+def figure_output_stem(cfg: DictConfig) -> str:
+    """Return the stem the figure's files are written under.
+
+    A figure config names its output with ``output_file``, which is what the
+    plotters use.  A config that names none falls back to the config's own stem,
+    which is what :func:`figure_name` returns.
+    """
+    output_file = cfg.get("output_file")
+    if output_file:
+        return Path(str(output_file)).stem
+    return figure_name()
+
+
+def publish_divergence_notice(cfg: DictConfig, report: dict) -> Path:
+    """Write a placeholder figure explaining that the fit diverged.
+
+    A diverged fit leaves no artifact, so there is nothing to plot.  The rule
+    still declares a PDF, and a zero-byte file would be a lie, so this writes a
+    real one-page figure carrying the reason instead.  The figure is a valid PDF
+    that can be opened and read, and it says why it is empty.
+
+    Parameters
+    ----------
+    cfg : DictConfig
+        The figure's own config, used for the output stem.
+    report : dict
+        The divergence sidecar, as returned by
+        :func:`orbitdet.estimation.divergence.read_divergence_report`.
+
+    Returns
+    -------
+    Path
+        The PDF that was written.
+    """
+    stem = figure_output_stem(cfg)
+    directory = Path(output_dir())
+    directory.mkdir(parents=True, exist_ok=True)
+
+    exception = report.get("exception") or {}
+    solver_log = report.get("solver_log") or {}
+    lines = [
+        "Estimation diverged",
+        "",
+        f"{exception.get('type', 'unknown error')}",
+        _wrap(str(exception.get("message", "")), 78),
+        "",
+        f"Iterations completed: {solver_log.get('n_iterations', 'unknown')}",
+        f"Last residual: {solver_log.get('last_residual', 'unknown')}",
+        "",
+        "The estimated parameters are not separately observable from these",
+        "observations, so the least-squares step diverged and the resulting",
+        "parameters could not be propagated.  There is no fit to plot.",
+    ]
+
+    fig = plt.figure(figsize=(8.27, 5.85))
+    fig.text(
+        0.5,
+        0.5,
+        "\n".join(lines),
+        ha="center",
+        va="center",
+        family="monospace",
+        fontsize=9,
+        wrap=True,
+    )
+    fig.tight_layout()
+
+    pdf_path = directory / f"{stem}.pdf"
+    fig.savefig(pdf_path)
+    with (directory / f"{stem}.fig").open("wb") as handle:
+        pickle.dump(fig, handle, protocol=pickle.HIGHEST_PROTOCOL)
+    plt.close(fig)
+
+    logger.warning("Fit diverged; wrote a placeholder figure to %s", pdf_path)
+    return pdf_path
+
+
+def _wrap(text: str, width: int) -> str:
+    """Wrap *text* to *width* characters, preserving existing line breaks."""
+    return "\n".join(
+        textwrap.fill(line, width) if line.strip() else line for line in text.splitlines()
+    )
+
+
 __all__ = [
     "apply_figure_style",
-    "attach_figure_config",
+    "figure_name",
+    "figure_output_stem",
     "output_dir",
+    "publish_divergence_notice",
     "resolve_builder",
     "running_under_snakemake",
     "select_matplotlib_backend",

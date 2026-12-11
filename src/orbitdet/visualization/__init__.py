@@ -1,19 +1,24 @@
 from .base import Plot
+from .covariance_correlation_pairgrid import CovarianceCorrelationPairGrid
 from .covariance_ellipses import CovarianceEllipses
 from .dependent_variable import DependentVariable
 from .dependent_variable_differenced import (
     DifferencedDependentVariables,
     DifferencedDependentVariablesPerResult,
 )
+from .error_ratio import TrueToFormalErrorRatio
 from .estimation_base import EstimationPlot
 from .gaia_transit_errors import GaiaTransitErrorComponents
 from .palettes import DEFAULT_PALETTE, PALETTES, palette
 from .parameter_correlation_heatmap import ParameterCorrelationHeatmap
+from .parameter_history_comparison import ParameterHistoryComparison
 from .parameter_history_per_iteration import ParameterHistoryPerIteration
 from .propagated_formal_errors_cartesian import PropagatedFormalErrorsCartesian
 from .propagated_formal_errors_rsw import PropagatedFormalErrorsRSW
 from .residual_base import ResidualPlot
+from .residual_density import ResidualDensity
 from .residual_histogram import ResidualHistogram, ResidualScanHistogram
+from .residual_outlier_rejection import ResidualOutlierRejection
 from .residual_psd import ResidualsPSD
 from .residual_qq import ResidualQQ
 from .residual_rms_per_iteration import ResidualRMSPerIteration
@@ -22,6 +27,7 @@ from .residuals import NormalizedResiduals, NormalizedResidualScan, Residuals, R
 from .RSW_distance import RSWDistance, RSWDistanceComparison, RSWDistanceDifference
 from .rsw_distance_with_uncertainty import RSWDistanceWithUncertainty
 from .simulation_base import ArrayPlot, SimulationPlot
+from .specification_curve import SpecificationCurve
 from .state_history_3d import StateHistory3D
 from .style import DEFAULT_STYLE, apply_style, available_styles
 from .validation import (
@@ -44,12 +50,15 @@ __all__ = [
     "ResidualPlot",
     "EstimationPlot",
     "SimulationPlot",
+    "SpecificationCurve",
     "ArrayPlot",
     "CombinationComparison",
+    "CovarianceCorrelationPairGrid",
     "CovarianceEllipses",
     "DependentVariable",
     "DifferencedDependentVariables",
     "DifferencedDependentVariablesPerResult",
+    "TrueToFormalErrorRatio",
     "GaiaTransitErrorComponents",
     "IntegratorConvergence",
     "IntegratorErrorVsTime",
@@ -58,6 +67,7 @@ __all__ = [
     "InterpolatorConvergence",
     "InterpolatorFamilyComparison",
     "ParameterCorrelationHeatmap",
+    "ParameterHistoryComparison",
     "ParameterHistoryPerIteration",
     "PropagatedFormalErrorsCartesian",
     "PropagatedFormalErrorsRSW",
@@ -70,6 +80,8 @@ __all__ = [
     "MahalanobisResiduals",
     "ResidualHistogram",
     "ResidualScanHistogram",
+    "ResidualOutlierRejection",
+    "ResidualDensity",
     "ResidualsPSD",
     "ResidualQQ",
     "ResidualRMSPerIteration",

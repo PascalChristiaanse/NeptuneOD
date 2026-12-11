@@ -1,0 +1,64 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_simulation_figure.py``.
+#
+# This file is a Hydra root config: the rules select it with
+# ``--config-name terrestrial_planet_influence/fig_equinoctial_difference``.
+#
+# The plotter resolves body radii from the kernel pool, so it needs the kernels.
+
+defaults:
+  - /figures/_simulation
+  - _self_
+plotter: "DifferencedDependentVariablesPerResult"
+# Both variables are read from every result, so the difference is
+# "propagated minus SPICE" within each terrestrial planet model.  Indices follow
+# the order declared in conf/terrestrial_planet_influence/prop_base.yaml:
+#   4 modified_equinoctial_state(Triton Spice, Neptune)  <- reference (SPICE)
+#   5 modified_equinoctial_state(Triton, Neptune)        <- comparison (propagated)
+dependent_variable_index: 5
+comparison_dependent_variable_index: 4
+output_file: "equinoctial_difference.pdf"
+# One legend entry per entry in cfg.simulation_results, in the same order.
+labels:
+  - "Base"
+  - "Point-mass terrestrial planets"
+# All six panels share one A4 page.  ``paper_size`` is the size of the whole
+# figure, not of each panel.
+figure:
+  paper_size: full
+styling:
+  palette: "tol_muted"
+legend:
+  panel: "top_right"
+  corner: "top_right"
+  frameon: true
+  framealpha: 0.6
+titles:
+  suptitle: "Propagated minus SPICE Modified Equinoctial State of {associated_body} w.r.t. {secondary_body}"
+  component_0: '$\Delta$ Semi-latus Rectum'
+  component_1: '$\Delta$ f (eccentricity vector, cos)'
+  component_2: '$\Delta$ g (eccentricity vector, sin)'
+  component_3: '$\Delta$ h (inclination vector, cos)'
+  component_4: '$\Delta$ k (inclination vector, sin)'
+  component_5: '$\Delta$ L (true longitude)'
+axes:
+  x_label: "Epoch"
+  # Only L is an angle; p, f, g, h and k are not, so only panel 5 is wrapped.
+  wrap_components: [5]
+  # One unit per element, in TudatPy's saved order: p, f, g, h, k, L.
+  y_label:
+    - "[m]"
+    - "[-]"
+    - "[-]"
+    - "[-]"
+    - "[-]"
+    - "[rad]"
+  hover_x_label: "Epoch"
+  hover_y_label:
+    - '$\Delta$ Semi-latus Rectum [m]'
+    - '$\Delta$ f (eccentricity vector, cos)'
+    - '$\Delta$ g (eccentricity vector, sin)'
+    - '$\Delta$ h (inclination vector, cos)'
+    - '$\Delta$ k (inclination vector, sin)'
+    - '$\Delta$ L (true longitude) [rad]'

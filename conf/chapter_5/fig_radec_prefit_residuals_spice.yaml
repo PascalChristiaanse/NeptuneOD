@@ -1,0 +1,35 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name chapter_5/fig_radec_prefit_residuals_spice``.  The base
+# supplies logging, the seed and the artifact defaults; the keys below describe
+# this figure.
+
+defaults:
+  - /figures/_residuals
+  - _self_
+
+plotter: "Residuals"
+output_file: "prefit_residuals_spice.pdf"
+# Standard-frame column(s) the scatter series are grouped by (colour/marker/legend).
+# Any standard-frame column works, e.g. observatory_code, set_id, source_set_id.
+group_by: "source_set_id"
+figure:
+  paper_size: half_height
+titles:
+  ra: "Right Ascension"
+  dec: "Declination"
+  suptitle: "Pre-Fit Residuals for {target_name} with respect to spice"
+axes:
+  x_label: "Epoch [Date TDB]"
+  y_label: "Residual [arcsec]"
+  unit: "arcsec"   # Display unit for residuals: "arcsec" or "mas"
+  hover_x_label: "Epoch [Date TDB]"
+  hover_y_label: "Residual [arcsec]"
+styling:
+  palette: "tol_muted"
+  marker_size: 30
+legend:
+  ncols: 2

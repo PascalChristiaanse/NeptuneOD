@@ -248,6 +248,52 @@ class TestRejection:
         assert not access.frame["rejected"].any()
 
 
+class TestMarkRejectedAgainst:
+    """The rejected rows of a *filtered* collection are recovered by diffing.
+
+    A collection saved after outlier rejection no longer holds the rejected
+    observations, so ``refresh`` cannot mark them and cannot give them a
+    residual.  The figure therefore reads the pre-rejection collection (which
+    has every residual) and diffs it against the filtered one.
+    """
+
+    def test_marks_rows_missing_from_the_filtered_collection(self):
+        residuals = np.array([[1e-6, 0.0], [3e-6, 0.0]])
+        full_set = make_set([1.0, 2.0], residuals=residuals)
+        full = make_access([full_set], [[1.0, 2.0]])
+        assert not full.frame["rejected"].any()
+
+        # The filtered collection holds only the first epoch.
+        filtered_set = make_set([1.0], residuals=residuals[:1])
+        filtered = make_access([filtered_set], [[1.0, 2.0]])
+
+        full.mark_rejected_against(filtered)
+
+        assert full.frame["rejected"].tolist() == [False, True]
+        # The rejected row keeps its residual, which is the whole point.
+        assert full.frame["residual_first_rad"].notna().all()
+
+    def test_marks_every_row_of_a_dropped_set(self):
+        residuals = np.array([[1e-6, 0.0]])
+        full_set = make_set([1.0], residuals=residuals)
+        full = make_access([full_set], [[1.0]])
+
+        # The filtered collection has no set at all.
+        filtered = make_access([], [])
+
+        full.mark_rejected_against(filtered)
+        assert full.frame["rejected"].all()
+
+    def test_nothing_rejected_when_the_sets_match(self):
+        residuals = np.array([[1e-6, 0.0], [3e-6, 0.0]])
+        full_set = make_set([1.0, 2.0], residuals=residuals)
+        full = make_access([full_set], [[1.0, 2.0]])
+        filtered = make_access([make_set([1.0, 2.0])], [[1.0, 2.0]])
+
+        full.mark_rejected_against(filtered)
+        assert not full.frame["rejected"].any()
+
+
 class TestChi2:
     def test_residuals_returns_raw_vector(self):
         residuals = np.array([[1e-6, -2e-6], [3e-6, -4e-6]])

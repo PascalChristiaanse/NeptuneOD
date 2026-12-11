@@ -1,0 +1,49 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name prefit_residuals/fig_radec_voyager``.
+#
+# The collection holds the Voyager 2 astrometry only, so the figure shows a
+# single spacecraft and a single marker.  The legend still names the source, so
+# the figure reads on its own next to the ground-based one.
+
+defaults:
+  - /figures/_residuals
+  - _self_
+
+plotter: "Residuals"
+output_file: "radec_voyager.pdf"
+# Standard-frame column(s) the series are grouped by (colour/marker/legend).
+group_by: "observatory_code"
+figure:
+  paper_size: half_height
+titles:
+  ra: "Right Ascension"
+  dec: "Declination"
+  # suptitle: "Voyager 2 Pre-Fit Residuals for {target_name} with respect to NEP097"
+axes:
+  x_label: "Epoch [Date TDB]"
+  y_label: "Residual [arcsec]"
+  unit: "arcsec"   # Display unit for residuals: "arcsec" or "mas"
+  hover_x_label: "Epoch [Date TDB]"
+  hover_y_label: "Residual [arcsec]"
+styling:
+  palette: "tol_muted"
+  marker_size: 30
+legend:
+  ncols: 1
+
+# Vertical line at Voyager 2's Triton flyby, so the two tracking arcs either side
+# of the encounter can be read apart.  The epoch is the same instant the
+# weighting plan splits ``pre_encounter`` from ``post_encounter`` on
+# (``-326688543.8172541`` s past J2000 TDB, i.e. 1989-08-25T09:10:56 TDB), so the
+# line marks the boundary the weights actually use.  Neptune closest approach was
+# about five hours earlier, at 03:56 UTC.
+epoch_markers:
+  - epoch: "1989-08-25T09:10:56.182745856"
+    label: "Triton encounter"
+    color: "red"
+    linestyle: "--"
+    linewidth: 1.5

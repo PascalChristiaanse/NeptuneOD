@@ -1309,8 +1309,10 @@ class FixedScanWeight(WeightStrategy):
     **non-diagonal** 2x2 block in ``(RA, Dec)``::
 
         C_scan = diag(sigma_AL^2, sigma_AC^2)
-        C_radec = T^T C_scan T,   T = [[sin(psi)cos(dec), cos(psi)],
-                                       [cos(psi)cos(dec), -sin(psi)]]
+        C_radec = T^{-1} C_scan T^{-T},   T = [[sin(psi)cos(dec), cos(psi)],
+                                               [cos(psi)cos(dec), -sin(psi)]]
+
+    Here :math:`T^{-T}` is shorthand for :math:`(T^{-1})^{\mathsf T}`.
 
     The weight block is ``W = C_radec^{-1}``.  This strategy therefore returns
     per-observation 2x2 blocks via :meth:`compute_block_weights` (applied with
@@ -1463,8 +1465,8 @@ class FixedScanWeight(WeightStrategy):
         sin_psi = np.sin(psi)
         cos_psi = np.cos(psi)
 
-        # T maps (RA, Dec) -> (AL, AC); C_radec = T^T C_scan T, W = C_radec^{-1}.
-        # Build W directly as T^T diag(w_AL, w_AC) T (2x2 per observation).
+        # T maps (RA, Dec) -> (AL, AC); C_radec = T^{-1} C_scan T^{-T}.
+        # Thus W_radec = T^T W_scan T; build each 2x2 weight block directly.
         t_al_ra = sin_psi * cos_dec
         t_al_dec = cos_psi
         t_ac_ra = cos_psi * cos_dec
@@ -1499,7 +1501,7 @@ _FIXED_SCAN_COMPONENTS_TRANSIT_GAP_SECONDS = 1800.0
 
 @register_weight_strategy("fixed_scan_components")
 class FixedScanComponentsWeight(FixedScanWeight):
-    r"""Fixed scan-frame weighting with random (block-diagonal) + systematic (rank-1) parts.
+    r"""Fixed scan-frame weighting with independent random + shared systematic parts.
 
     A sibling of :class:`FixedScanWeight` for the case where the along/across-scan
     uncertainty is known as a **random** and a **systematic** component rather
@@ -1514,18 +1516,15 @@ class FixedScanComponentsWeight(FixedScanWeight):
         ``diag(sigma_AL,r^2, sigma_AC,r^2)``.
     ``systematic`` (between transits)
         Constant across a whole transit, so it correlates *every* pair of
-        observations within that transit.  For a transit with ``n`` observations
-        it contributes a dense ``2n x 2n`` block built as a **Kronecker product**
-        of an all-ones ``n x n`` matrix with the ``2x2`` systematic scan
-        covariance::
+        observations within that transit. For each observation ``k``, its
+        scan-frame systematic covariance is transformed to RA/Dec as
+        ``T_k^{-1} C_sys,scan T_k^{-T}``. These covariances are averaged within
+        the transit, then tiled across observation pairs as
+        ``ones(n, n) ⊗ mean_k(T_k^{-1} C_sys,scan T_k^{-T})``.
 
-            C_sys,transit = ones(n, n) ⊗ diag(sigma_AL,s^2, sigma_AC,s^2)
-
-    The two are summed and inverted per transit to give the full (off-diagonal)
-    ``(RA, Dec)`` weight matrix, rotated out of the scan frame.  Weighting each
-    transit's observations jointly (rather than per observation) is the point:
-    the systematic offset is degenerate across a transit, so its block carries
-    off-diagonal terms the per-observation path cannot express.
+    The transformed random and systematic covariances are summed and inverted
+    per transit, giving a full ``(RA, Dec)`` weight matrix with within-transit
+    off-diagonal terms.
 
     Because the result is a full transit matrix, this strategy sets
     :attr:`preserve_full_weight_matrix` to True and writes the set's full weight
@@ -1663,20 +1662,19 @@ class FixedScanComponentsWeight(FixedScanWeight):
                     ]
                 )
 
-            # Per-member random covariance in (RA, Dec): T_k^T C_rand_scan T_k.
+            # Covariances transform back to RA/Dec with T_k^{-1}, not T_k^T.
+            t_inverses = np.linalg.inv(t_blocks)
             random_cov = np.zeros((2 * n, 2 * n))
             for k in range(n):
-                rk = t_blocks[k].T @ random_cov_scan @ t_blocks[k]
+                rk = t_inverses[k] @ random_cov_scan @ t_inverses[k].T
                 random_cov[2 * k : 2 * k + 2, 2 * k : 2 * k + 2] = rk
 
             # Systematic covariance in (RA, Dec), constant across the transit:
-            # the systematic offset is one physical shift per transit, rotated by
-            # each member's own scan angle, so its (RA, Dec) covariance is
-            # C = mean_k(T_k^T C_sys_scan T_k).  The transit (Kronecker) structure
-            # then tiles this 2x2 block with ones(n, n).
+            # average each observation's inverse-transformed covariance, then
+            # tile that representative transit covariance across observation pairs.
             c_sys_radec = np.zeros((2, 2))
             for k in range(n):
-                c_sys_radec += t_blocks[k].T @ systematic_cov_scan @ t_blocks[k]
+                c_sys_radec += t_inverses[k] @ systematic_cov_scan @ t_inverses[k].T
             c_sys_radec /= n
             systematic_cov = np.kron(np.ones((n, n)), c_sys_radec)
 

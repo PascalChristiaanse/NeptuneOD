@@ -1,3 +1,15 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rules select it with
+# ``--config-name figures/prefit_normalized_residuals_scan``.  The base supplies logging, the
+# seed and the artifact defaults; the keys below describe this figure.
+
+defaults:
+  - /figures/_residuals
+  - _self_
+
 plotter: "NormalizedResidualScan"
 output_file: "prefit_normalized_residuals_scan.pdf"
 figure:
@@ -20,6 +32,3 @@ styling:
   marker_size: 30
 legend:
   ncols: 2
-  bbox_to_anchor:
-    x: 0.5
-    y: -0.15

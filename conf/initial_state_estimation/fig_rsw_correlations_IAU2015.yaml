@@ -1,0 +1,37 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_estimation_figure.py``.
+#
+# This file is a Hydra root config: the rules select it with
+# ``--config-name initial_state_estimation/fig_rsw_correlations_IAU2015``.
+#
+# This figure rotates the covariance into the RSW frame (or resolves body
+# radii), so it composes the estimation experiment: the environment is then
+# exactly the one the fit used, rather than a second, possibly divergent,
+# definition of the same bodies.
+
+defaults:
+  - /initial_state_estimation: estimation_pole_models
+  - _self_
+
+estimation_output: "results/initial_state_estimation/IAU2015/jacobson2009/estimation_output.tudat"
+plotter: "CovarianceCorrelationPairGrid"
+output_file: "rsw_correlations_IAU2015.pdf"
+suptitle: "Covariance and correlation (1σ) [RSW frame]\nIAU 2015 pole"
+rotate_to_rsw: true
+body_name: "Triton"
+central_body_name: "Neptune"
+parameter_names:
+  - "R"
+  - "S"
+  - "W"
+  - "v_R"
+  - "v_S"
+  - "v_W"
+n_sigma: 1.0
+annotation: true
+decimal_places: 2
+cmap: "coolwarm"
+figure:
+  width: 7.0
+  height: 7.0

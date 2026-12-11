@@ -1,0 +1,47 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_simulation_figure.py``.
+#
+# This file is a Hydra root config: the rules select it with
+# ``--config-name parameter_sweeps/fig_rsw_sweep_pole``.
+#
+# The plotter resolves body radii from the kernel pool, so it composes the
+# estimation experiment: the kernels are then exactly the ones the fits used.
+
+defaults:
+  - /initial_state_estimation: estimation_pole_models
+  - _self_
+plotter: RSWDistanceComparison
+central_body: Neptune
+# The relative-position dependent variable, in the order declared by
+# conf/initial_state_estimation/estimation_pole_models.yaml:
+#   2 relative_position(Triton Spice, Triton)
+# The reference is the SPICE ephemeris (nep097), so the difference is
+# "SPICE minus propagated" for every specification.
+dependent_variable_index: 2
+comparison_dependent_variable_index: 2
+output_file: "rsw_sweep_pole.pdf"
+# ``labels`` is supplied per run by the rule, one per specification in the order
+# the results are passed, because the specifications are enumerated from
+# conf/parameter_sweeps/<group>.csv rather than written out here.
+figure:
+  paper_size: half_height
+styling:
+  palette: "tol_muted"
+legend:
+  panel: "top_right"
+  corner: "top_right"
+  frameon: true
+  framealpha: 0.6
+titles:
+  r: "Radial (R)"
+  s: "Transverse (S)"
+  w: "Cross-track (W)"
+  norm: "L2 Norm of RSW"
+  suptitle: "RSW Separation of {body2} w.r.t. {body1} for the Neptune Pole Parameter Combinations\n(centered on {central_body})"
+axes:
+  x_label: "Epoch"
+  unit: "km"
+  y_label: "Distance [km]"
+  hover_x_label: "Epoch"
+  hover_y_label: "Distance [km]"

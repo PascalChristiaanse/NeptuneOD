@@ -86,8 +86,22 @@ class TestNormalizedResiduals:
         plot = NormalizedResiduals(_cfg(), access)
         fig, axs = plot._make_figure()
         assert len(axs[0].collections) == 2
-        labels = [t.get_text() for t in axs[0].get_legend().get_texts()]
-        assert any("RMS(z)" in label for label in labels)
+        labels = [t.get_text() for t in fig.legends[0].get_texts()]
+        assert any("673" in label for label in labels)
+        assert not any("RMS" in label for label in labels)
+        plt.close(fig)
+
+    def test_panels_side_by_side_share_y_axis(self):
+        access = self._access()
+        plot = NormalizedResiduals(_cfg(), access)
+        fig, axs = plot._make_figure()
+        left, right = axs[0].get_position(), axs[1].get_position()
+        assert left.y0 == pytest.approx(right.y0)
+        assert left.y1 == pytest.approx(right.y1)
+        assert left.x1 < right.x0
+        assert axs[0].get_shared_y_axes().joined(axs[0], axs[1])
+        assert not axs[0].get_shared_x_axes().joined(axs[0], axs[1])
+        assert len(fig.legends) == 1
         plt.close(fig)
 
     def test_scan_rows_excluded(self):

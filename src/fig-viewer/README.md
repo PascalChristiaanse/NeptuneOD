@@ -54,6 +54,8 @@ matplotlib's, running in the iframe.
 - One isolated Python process per open figure, cleaned up when the tab closes.
 - Configurable interpreter (explicit path, conda env, workspace virtualenv, or
   `python3`).
+- Works in Remote SSH, WSL, and dev containers using VS Code's port forwarding
+  for the local WebAgg server.
 
 ## Requirements
 

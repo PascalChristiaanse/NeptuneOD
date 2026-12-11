@@ -8,7 +8,7 @@ source_ids: [-4293959295]
 # Keep all rows returned by the archive (no astrometric_outcome filtering).
 # Triton rows may have astrometric_outcome_ccd/transit != 1, which would
 # otherwise discard ~half the observations.
-filter_outcomes: true
+filter_outcomes: false
 
 light_deflection: ["Sun"]
 correct_photocenter: True

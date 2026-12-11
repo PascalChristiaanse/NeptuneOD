@@ -1,0 +1,20 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_estimation_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name final_ephemeris/fig_solver_rms``.  The base supplies logging,
+# the seed and the artifact defaults; the keys below describe this figure.
+#
+# The figure shows the residual RMS the solver reached at each iteration, which
+# is how the convergence of the final fit is read.
+#
+# ``ResidualRMSPerIteration`` writes its own axis labels and title, so this
+# config carries no ``titles`` / ``axes`` block: those keys would be ignored.
+
+defaults:
+  - /figures/_estimation
+  - _self_
+
+plotter: "ResidualRMSPerIteration"
+output_file: "solver_rms.pdf"

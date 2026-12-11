@@ -1,0 +1,75 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_estimation_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name parameter_sweeps/fig_parameter_history_pole``.
+#
+# Overlays the parameter update history of every fit in the pole sweep on one
+# axes: one colour per parameter, one marker shape per estimation, and one legend
+# for each of those two encodings.
+#
+# The fits estimate *different* parameter sets - the sweep's whole point - so the
+# parameter vector is longer in some fits than others.  TudatPy always puts the
+# initial state first, so indices 0-5 are the Cartesian state in every fit and
+# the names below are correct for all of them.  A fit with more parameters than
+# this list names gets ``p<i>`` for the extras, which is why the list stops at
+# the state: naming index 6 would be wrong for most of the group, since it is
+# the pole in one fit and the pole rate in another.
+#
+# ``estimation_outputs`` and ``labels`` are supplied per run by the rule, one per
+# specification in the order the sweep CSV enumerates them.
+
+defaults:
+  - /figures/_estimation
+  - _self_
+
+plotter: "ParameterHistoryComparison"
+output_file: "parameter_history_pole.pdf"
+
+parameter_names:
+  - "x"
+  - "y"
+  - "z"
+  - "v_x"
+  - "v_y"
+  - "v_z"
+
+# ``fraction_of_update`` plots (p - p0) / (p_final - p0): each parameter's
+# progress towards its own final value, 0 at the start and 1 at the end.  That is
+# dimensionless and bounded, so parameters of wildly different magnitude share
+# one axis, and the curve shape says how the total update was distributed - a
+# smooth rise to 1 converged, an overshoot that returns oscillated.
+#
+# ``relative_change`` ((p - p0) / p0) is also available but unusable here: a
+# spherical-harmonic coefficient starting at 1e-5 moves by 1e34 times its initial
+# value, which sets the axis range and flattens every other curve onto zero.
+# ``ratio`` gives p / p0 (1 = initial); ``none`` the raw values.
+normalize: "fraction_of_update"
+
+figure:
+  paper_size: half_height
+
+titles:
+  suptitle: "Parameter Update History for the Pole Parameter Combinations"
+
+axes:
+  x_label: "Iteration (0 = pre-estimation)"
+  # y_label is derived from ``normalize`` when omitted.
+  # ``fraction_of_update`` is bounded, so a linear axis is right.  Switch to
+  # ``symlog`` if you change ``normalize`` to ``relative_change``.
+  y_scale: "linear"
+
+styling:
+  palette: "tol_muted"
+  # Marker size in points for the per-iteration markers.
+  marker_size: 3.0
+  line_width: 1.0
+  alpha: 0.8
+
+legend:
+  # Upper bound on the columns of each legend; the parameter legend is narrowed
+  # to the number of parameters when that is smaller.
+  ncols: 4
+  parameter_title: "Parameter"
+  estimation_title: "Estimation"

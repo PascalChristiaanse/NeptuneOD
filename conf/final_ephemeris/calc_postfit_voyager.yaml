@@ -1,0 +1,43 @@
+# @package _global_
+
+# Residual stage: the Voyager 2 astrometry against the fitted trajectory.
+#
+# ``observation_source.type: propagation`` installs the saved final-iteration
+# trajectory as Triton's ephemeris, so the residuals are post-fit.
+#
+# ``Wang2023_voyager`` carries Voyager 2's tabulated ephemeris, which the
+# observation model needs to resolve the receiver link end.
+
+defaults:
+  - /dynamics: Wang2023_voyager
+  - /kernels: nep097
+  # Voyager 2's ephemeris is tabulated from its dataset, so the environment
+  # builder needs the dataset config even though the observations themselves come
+  # from the collection.
+  - /datasets/voyager@datasets.voyager
+  - /logging: default
+  - _self_
+
+seed: 42
+
+observations: "results/final_ephemeris/postfit/voyager/observations.tudat"
+standard_frame: "results/final_ephemeris/postfit/voyager/standard_frame.parquet"
+
+propagation:
+  set_integrated_result: false
+
+observation_source:
+  type: "propagation"
+  propagation_result: "results/final_ephemeris/estimation/final_iteration_simulation_results.tudat"
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+
+# Time settings — the Jacobson (1991) tables span 1988-05-09 to 1989-09-24.
+start_date: 1988-1-1T12:00:00
+end_date: 1990-1-1T12:00:00
+initial_epoch: 1989-08-25T00:00:00

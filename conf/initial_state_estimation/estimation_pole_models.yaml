@@ -1,0 +1,83 @@
+# @package _global_
+
+# Experiment: Triton initial state estimation per pole model and dynamics model.
+#
+# The initial state estimation fits the Triton state to the synthetic
+# observations produced by ``generate_synthetic_observations``.  The fit is run
+# once per combination of Neptune pole model and dynamics model, because both
+# change the geometry the observations are compared against, so the fits are
+# not interchangeable and all are kept.
+#
+# Both are selected per run by the Snakemake rule, which overrides the pole
+# model and the dynamics config with the wildcard values:
+#
+#     python scripts/solve_estimation.py \
+#         --config-name initial_state_estimation/estimation_pole_models \
+#         hydra.run.dir=results/<stage>/<pole_model>/<dynamics_model> \
+#         bodies_to_create.Neptune.rotation_model.type=<pole_model> \
+#         dynamics=<dynamics_model>
+#
+# The pole models are the ones the pole sweep uses: ``IAU2015`` and
+# ``Pole_Model_Jacobson2009``.  The dynamics models are the interior-moon
+# variants: ``jacobson2009`` (base), ``jacobson2009_point_mass_moons`` and
+# ``jacobson2009_ring_approximation``, plus ``Wang2023``.
+#
+# It deliberately composes NO figure configs: the estimation stage saves the
+# EstimationOutput and nothing else, and the figures are separate rules.
+
+defaults:
+  # The dynamics model is selected per run by the Snakemake rule, which
+  # overrides this entry with the ``dynamics_model`` wildcard.
+  - /dynamics: jacobson2009
+  - /kernels: jacobson2009
+  - /parameters: initial_state
+  - /logging: default
+  - _self_
+
+seed: 42
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/initial_state_estimation/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+
+# The observation collection the fit consumes, written by the pre-fit stage.
+# Snakemake overrides it with the path of the rule's input.
+observations: "results/initial_state_estimation/prefit_observations.tudat"
+
+# The estimator's propagator does not need a stored integrated result.
+propagation:
+  set_integrated_result: false
+
+# Time settings.  The arc must cover the observation period plus at least a year
+# on each side: the propagated ephemeris is a high-order Lagrange interpolation,
+# which diverges near the edge of its tabulation.  The observations span
+# 1901-01-01 .. 2026-12-31, so the arc runs 1900 .. 2028 (1900 is the earliest start that still
+# clears de421's Jupiter coverage, which begins 1899-07-28).  ``solve_estimation``
+# enforces this margin and fails loudly if it is violated.
+start_date: 1900-1-1T12:00:00
+end_date: 2028-1-1T12:00:00
+initial_epoch: 1989-08-25T00:00:00
+
+# Estimation settings specific to this experiment.  The parameter set itself
+# comes from ``/parameters: initial_state``.
+estimation:
+  max_iterations: 15
+  max_iterations_without_improvement: 3
+  minimum_residual_change: 1.0
+
+dependent_variables:
+  - type: keplerian_state
+    body: "Triton Spice"
+    central_body: "Neptune"
+  - type: keplerian_state
+    body: "Triton"
+    central_body: "Neptune"
+  - type: relative_position
+    body: "Triton Spice"
+    secondary_body: "Triton"
+  - type: relative_velocity
+    body: "Triton Spice"
+    secondary_body: "Triton"

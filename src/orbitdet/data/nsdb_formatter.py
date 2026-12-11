@@ -208,10 +208,13 @@ _RECEPTOR_LABELS: tuple[tuple[re.Pattern[str], ReceptorType], ...] = (
     (re.compile(r"vidicon"), ReceptorType.VIDICON),
 )
 
-#: Frame-centre labels.  NSDB writes the British spelling ``topocentre``.
+#: Frame-centre labels.  NSDB writes the British spelling ``topocentre``, and
+#: ``geoocentre`` is a typo for ``geocentre`` in nm0077.  Without the typo the
+#: label falls through to UNKNOWN, which takes the ground-station path and adds
+#: a station offset to data that is already geocentric.
 _FRAME_CENTER_LABELS: tuple[tuple[re.Pattern[str], FrameCenter], ...] = (
     (re.compile(r"topocent"), FrameCenter.TOPOCENTRIC),
-    (re.compile(r"geocent"), FrameCenter.GEOCENTRIC),
+    (re.compile(r"geo+cent"), FrameCenter.GEOCENTRIC),
     (re.compile(r"barycent"), FrameCenter.BARYCENTRIC),
     (re.compile(r"heliocent"), FrameCenter.HELIOCENTRIC),
     (re.compile(r"spacecraft|space craft|satellite"), FrameCenter.SPACECRAFT),

@@ -1,0 +1,77 @@
+# Table: the final ephemeris parameter solution.
+#
+# ``table`` names the producer class, ``columns`` selects which of the columns
+# that producer derives are shown, and ``writer`` describes how the selection is
+# typeset.  Everything outside those keys is passed to the producer as a keyword
+# argument, so a table can add options without the script knowing them.
+#
+# The producer derives one wide frame per parameter:
+#
+#   parameter, index, initial, final, absolute_change,
+#   relative_change_percent, change_factor, formal_error,
+#   relative_formal_error_percent, shift_sigma, correlation_with_previous
+#
+# ``initial`` is the a priori the fit started from, which for this chapter is the
+# Wang et al. (2023) Table 1 state and the Jacobson (2009) pole.  ``shift_sigma``
+# is how far the fit moved each parameter in units of its own formal error, which
+# is the column that says whether the data actually constrained it.
+#
+# The parameter vector is ten elements long, in this order:
+#   0..5  initial state            [x, y, z, v_x, v_y, v_z]
+#   6..7  pole position            [alpha_0, delta_0]
+#   8..9  pole librations order 1  [alpha_1, delta_1]
+#
+# ``parameter_names`` must cover all ten; the six-name default would leave the
+# pole block labelled ``p6``..``p9``.
+
+table: "EstimationParameterTable"
+output_file: "final_ephemeris_parameters"
+
+columns:
+  - "parameter"
+  - "initial"
+  - "final"
+  - "absolute_change"
+  - "relative_change_percent"
+  - "formal_error"
+  - "shift_sigma"
+
+parameter_names:
+  - "$x$"
+  - "$y$"
+  - "$z$"
+  - "$v_x$"
+  - "$v_y$"
+  - "$v_z$"
+  - "$\\alpha_0$"
+  - "$\\delta_0$"
+  - "$\\alpha_1$"
+  - "$\\delta_1$"
+
+writer:
+  styles:
+    - "booktabs"
+    - "aa"
+  caption: "Final Triton ephemeris parameter solution."
+  label: "tab:final_ephemeris_parameters"
+  headers:
+    parameter: "Parameter"
+    initial: "A priori"
+    final: "Final"
+    absolute_change: "$\\Delta$"
+    relative_change_percent: "$\\Delta$ [\\%]"
+    formal_error: "$\\sigma$"
+    shift_sigma: "$\\Delta/\\sigma$"
+  formats:
+    parameter: "math"
+    initial: ".6e"
+    final: ".6e"
+    absolute_change: ".6e"
+    relative_change_percent: ".4f"
+    formal_error: ".6e"
+    shift_sigma: ".3f"
+  alignments:
+    parameter: "l"
+  style_options:
+    aa:
+      typesize: "\\scriptsize"

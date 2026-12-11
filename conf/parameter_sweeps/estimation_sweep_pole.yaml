@@ -1,0 +1,67 @@
+# @package _global_
+
+# Experiment: Triton initial state estimation with a swept set of Neptune
+# rotation-model parameters.
+#
+# The pole sweep asks how well the synthetic observations constrain
+# Neptune's pole, pole rate and pole librations.  Each combination is a separate
+# fit, so the sweep is a wildcard over the parameter set rather than a Hydra
+# multirun: Snakemake owns the enumeration, which keeps every fit an ordinary
+# rule with its own artifacts.
+#
+# The parameter set is selected per run by the Snakemake rule, which overrides
+# ``estimation.parameters_to_estimate`` with the wildcard value:
+#
+#     python scripts/solve_estimation.py \
+#         --config-name parameter_sweeps/estimation_sweep_pole \
+#         hydra.run.dir=results/<stage>/pole/<spec> \
+#         '+estimation.parameters_to_estimate={...}'
+#
+# This config is used by the ``pole`` sweep group only.  The ``gravity`` group
+# has its own config (``estimation_sweep_gravity.yaml``) so that tuning the
+# regularization of one group never invalidates the fits of the other.  The two
+# groups estimate disjoint parameter sets and have different conditioning
+# problems, so sharing one file coupled them for no benefit.
+#
+# Everything else - dynamics, kernels, epochs, dependent variables - is
+# inherited from the initial state estimation config, so a pole fit differs
+# from the state-only fit in exactly one thing: which parameters are estimated.
+#
+# It deliberately composes NO figure configs: the estimation stage saves the
+# EstimationOutput and nothing else, and the figures are separate rules.
+
+defaults:
+  - /initial_state_estimation: estimation_pole_models
+  - _self_
+
+# No a priori regularization.
+#
+# The gravity group needs one because ``neptune_GM`` and ``triton_GM`` are
+# perfectly degenerate (they enter the two-body acceleration only as
+# ``mu_total / r**2``, so their design-matrix columns are bit-identical).  The
+# pole parameters have no such exact degeneracy, so no prior is applied here:
+# adding one would be a scientific constraint on the pole solution rather than
+# numerical regularization, and it would have to be justified and swept.
+#
+# Note that two of the twelve pole specifications currently produce no output at
+# all: they diverge (the Gauss-Newton step blows up and the propagator raises on
+# a non-finite state), which ``orbitdet.estimation.divergence`` records in
+# ``estimation_diverged.json``.  That is a conditioning problem of the long
+# 1900-2028 arc, not a degeneracy of the pole parameters, so it is not addressed
+# by a prior here.
+#
+# Convergence is judged by the analysis stage from each fit's residual
+# trajectory, not from the solver's termination message; see
+# ``orbitdet.analysis.tables.sweep_comparison``.  Do not "fix" the numbers below
+# to make the solver stop earlier: ``max_iterations_without_improvement`` is
+# dead code in Tudat and ``minimum_residual_change`` is an absolute threshold, so
+# raising the iteration cap is what lets a slowly-converging fit actually
+# converge.
+
+# Hydra settings.  The run directory is pinned by the rule, so the default here
+# only matters for a standalone run.
+hydra:
+  run:
+    dir: results/parameter_sweeps/pole/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false

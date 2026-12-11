@@ -5,21 +5,22 @@ wrote, rebuilds the analysis access layer, and draws exactly one figure.  No
 propagation, no residual computation, no SPICE beyond what the observation
 models need to be rebuilt.
 
-Runnable in three ways:
+Runnable in two ways:
 
-* standalone, with the default config and the first registered figure::
+* standalone, with the default figure::
 
       python scripts/plot_residuals_figure.py
 
-* standalone, naming the figure, its config, and the artifacts to read::
+* naming the figure and the artifacts to read::
 
       python scripts/plot_residuals_figure.py \\
-          figure=prefit_residuals_spice \\
-          figure_config=conf/figures/prefit_residuals_spice.yaml \\
-          observations=results/pipeline/chapter_3/prefit_residuals/observations.tudat \\
-          standard_frame=results/pipeline/chapter_3/prefit_residuals/standard_frame.parquet
+          --config-name figures/prefit_residuals_spice \\
+          observations=results/prefit_residuals/observations.tudat \\
+          standard_frame=results/prefit_residuals/standard_frame.parquet
 
-* as a Snakemake rule, which passes all four as overrides.
+Each figure config under ``conf/figures/`` is a Hydra root config, so selecting
+it with ``--config-name`` is all a rule has to do; the artifacts default to the
+toy stage and are overridden with the rule's inputs.
 
 The figure is written to ``<hydra.run.dir>/<figure name>.pdf`` plus a ``.fig``
 pickle for interactive inspection, matching every other plotter in the project.
@@ -44,13 +45,12 @@ live in their own scripts (``plot_estimation_figure.py`` and
 """
 
 import logging
-from pathlib import Path
 
 import hydra
 import pandas as pd
 from _figure_common import (
     apply_figure_style,
-    attach_figure_config,
+    figure_name,
     output_dir,
     resolve_builder,
     select_matplotlib_backend,
@@ -67,7 +67,9 @@ from orbitdet.visualization import (
     MahalanobisResiduals,
     NormalizedResiduals,
     NormalizedResidualScan,
+    ResidualDensity,
     ResidualHistogram,
+    ResidualOutlierRejection,
     ResidualQQ,
     Residuals,
     ResidualScanHistogram,
@@ -91,7 +93,9 @@ FIGURE_BUILDERS = {
     "NormalizedResiduals": NormalizedResiduals,
     "NormalizedResidualScan": NormalizedResidualScan,
     "ResidualScatter": ResidualScatter,
+    "ResidualDensity": ResidualDensity,
     "ResidualHistogram": ResidualHistogram,
+    "ResidualOutlierRejection": ResidualOutlierRejection,
     "ResidualScanHistogram": ResidualScanHistogram,
     "ResidualQQ": ResidualQQ,
     "ResidualsPSD": ResidualsPSD,
@@ -109,6 +113,12 @@ def _load_access(cfg: DictConfig) -> ObservationAccess:
     provenance columns and the ``observation_set_index`` link between them.
     Rebuilding the access layer from these two files is what lets a figure rule
     run without repeating the generation stage.
+
+    A figure that needs the *rejected* rows names a second collection with
+    ``filtered_observations``.  ``cfg.observations`` must then be the collection
+    saved *with* its pre-fit residuals (before rejection), because a filtered
+    collection no longer holds the rejected observations and so cannot supply
+    their residuals.  The rejected flag is recovered by diffing the two.
     """
     observations_path = cfg.observations
     standard_frame_path = cfg.standard_frame
@@ -119,24 +129,35 @@ def _load_access(cfg: DictConfig) -> ObservationAccess:
     logger.info("Loading standard frame from %s", standard_frame_path)
     standard_frame = pd.read_parquet(standard_frame_path)
 
-    return ObservationAccess.build(collection, standard_frame)
+    access = ObservationAccess.build(collection, standard_frame)
+
+    filtered_path = cfg.get("filtered_observations")
+    if filtered_path is not None:
+        logger.info("Loading filtered observation collection from %s", filtered_path)
+        filtered_collection = load_tudat_object(obs.ObservationCollection, filtered_path)
+        filtered_access = ObservationAccess.build(filtered_collection, standard_frame)
+        access.mark_rejected_against(filtered_access)
+        logger.info(
+            "Marked %d observation(s) as rejected.",
+            int(access.frame["rejected"].sum()),
+        )
+
+    return access
 
 
 @hydra.main(
     version_base=None,
     config_path="../conf",
-    config_name="plot_residuals_figure",
+    config_name="figures/prefit_residuals_spice",
 )
 @enforce_initialization
 def main(cfg: DictConfig):
     select_matplotlib_backend()
 
-    # The figure's name is the stem of its config file, so a rule only has to
-    # name the file.  There is no global ``figure`` key to keep in sync.
-    figure_name = Path(cfg.figure_config).stem
-
-    cfg = attach_figure_config(cfg, figure_name)
-    figure_cfg = cfg.figures[figure_name]
+    # The figure's own config is the run config, so its keys are already at the
+    # top level.  The name is the stem of the config file the rule selected.
+    name = figure_name()
+    figure_cfg = cfg
     builder = resolve_builder(FIGURE_BUILDERS, figure_cfg)
 
     # The journal style must be applied before any figure is built, so it runs
@@ -149,9 +170,9 @@ def main(cfg: DictConfig):
 
     access = _load_access(cfg)
 
-    logger.info("Plotting figure '%s'...", figure_name)
+    logger.info("Plotting figure '%s'...", name)
     builder(figure_cfg, access).plot()
-    logger.info("Figure '%s' written to %s", figure_name, output_dir())
+    logger.info("Figure '%s' written to %s", name, output_dir())
 
     show_or_serve(cfg)
 

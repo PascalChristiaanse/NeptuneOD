@@ -1,0 +1,52 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_simulation_figure.py``.
+#
+# This file is a Hydra root config: the rules select it with
+# ``--config-name interior_moon_influence/fig_rsw_vs_spice``.
+#
+# The plotter resolves body radii from the kernel pool, so it needs the kernels.
+
+defaults:
+  - /figures/_simulation
+  - _self_
+plotter: "RSWDistanceComparison"
+central_body: "Neptune"
+# The relative-position dependent variable, in the order declared by
+# conf/interior_moon_influence/prop_base.yaml:
+#   2 relative_position(Triton Spice, Triton)
+# The reference is the SPICE ephemeris, so each line is how far that variant's
+# propagated Triton has drifted from SPICE.
+dependent_variable_index: 2
+output_file: "rsw_vs_spice.pdf"
+labels:
+  # Must match VARIANTS order in workflow/chapters/interior_moon_influence.smk,
+  # which is the order the rule passes the results in.
+  - "Jacobson (2009)"
+  - "Point-mass moons"
+  # - "Ring approximation"
+  - "Wang et al. (2023)"
+  # GM sweep: same model, different Neptune GM.
+  - "GM: planet only (B)"
+  - "GM: planet + inner moons (E)"
+figure:
+  paper_size: half_height
+styling:
+  palette: "tab10"
+legend:
+  panel: "top_right"
+  corner: "top_right"
+  frameon: true
+  framealpha: 0.6
+titles:
+  r: "Radial (R)"
+  s: "Transverse (S)"
+  w: "Cross-track (W)"
+  norm: "L2 Norm of RSW"
+  suptitle: "RSW Separation of {body2} w.r.t. {body1} (centered on {central_body})"
+axes:
+  x_label: "Epoch"
+  unit: "km"
+  y_label: "Distance [km]"
+  hover_x_label: "Epoch"
+  hover_y_label: "Distance [km]"

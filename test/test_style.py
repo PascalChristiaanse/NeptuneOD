@@ -65,3 +65,34 @@ def test_apply_style_rejects_unknown_style():
 def test_apply_style_accepts_a_fontsize_override():
     apply_style("A&A", fontsize=12)
     assert matplotlib.rcParams["font.size"] == 12.0
+
+
+def test_apply_style_serializes_the_funkyfresh_stylesheet_window():
+    """Concurrent figure processes must not race on funkyfresh's shared file.
+
+    ``funkyfresh`` renders its style into one file inside its own package
+    directory and deletes it afterwards, so two processes applying a style at
+    the same time make one of them fail with ``FileNotFoundError``.  Snakemake
+    runs the per-fit figure rules in parallel, which is exactly that situation.
+    The lock in ``apply_style`` must make the window exclusive.
+    """
+    import multiprocessing as mp
+
+    ctx = mp.get_context("spawn")
+    with ctx.Pool(4) as pool:
+        # Raises in the child if the lock is missing, which surfaces here.
+        assert pool.map(_apply_style_repeatedly, range(4)) == [0, 1, 2, 3]
+
+
+def _apply_style_repeatedly(_index: int) -> int:
+    """Apply the style several times; used by the concurrency test."""
+    for _ in range(5):
+        apply_style("A&A")
+    return _index
+
+
+def test_style_lock_path_is_outside_the_package_directory():
+    """The lock must not live in site-packages, which may be read-only."""
+    from orbitdet.visualization.style import _style_lock_path
+
+    assert "site-packages" not in str(_style_lock_path())

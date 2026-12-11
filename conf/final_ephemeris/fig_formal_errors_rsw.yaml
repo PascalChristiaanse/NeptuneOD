@@ -1,0 +1,43 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_simulation_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name final_ephemeris/fig_formal_errors_rsw``.  The base supplies
+# logging, the seed, the kernel set and the artifact defaults; the keys below
+# describe this figure.
+#
+# ``PropagatedFormalErrorsRSW`` is an array plotter: it reads the ``.npz``
+# archive named by ``formal_errors`` rather than a simulation result.  The
+# archive is written by ``scripts/propagate_covariance.py`` and carries the
+# fitted covariance propagated over the fitted arc, rotated into the RSW frame.
+#
+# The three curves are the 1-sigma formal errors in the radial, along-track and
+# cross-track directions.  They are smallest at the fit epoch and grow outward,
+# which is the shape a reader should expect: the observations constrain the
+# trajectory where they are, and the covariance extrapolates away from them.
+#
+# The kernel set is overridden because ``/figures/_simulation`` composes
+# ``/kernels: classical``, which turns ``use_default_kernels`` on.  The fit ran
+# against ``nep097_gaia``, so the figure must resolve the same ephemerides.
+
+defaults:
+  - /figures/_simulation
+  - override /kernels: nep097_gaia
+  - _self_
+
+plotter: "PropagatedFormalErrorsRSW"
+output_file: "formal_errors_rsw.pdf"
+formal_errors: "results/final_ephemeris/estimation/propagated_formal_errors.npz"
+figure:
+  paper_size: half_height
+titles:
+  title: "Propagated Formal Errors of the Final Triton Ephemeris (RSW)"
+axes:
+  x_label: "Epoch [Date TDB]"
+  y_label: "Formal Error [km]"
+  # Display unit for the formal errors: "m" or "km".  The archive stores metres;
+  # this only changes what is drawn and labelled.
+  unit: "km"
+  hover_x_label: "Epoch [Date TDB]"
+  hover_y_label: "Formal Error [km]"

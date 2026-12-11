@@ -76,12 +76,31 @@ from .statistics import (
     weighted_rms,
 )
 from .tables import (
+    DEFAULT_PARAMETER_NAMES,
+    WRITER_STYLES,
+    AATableWriter,
+    EstimationParameterTable,
+    GoodnessOfFitTable,
+    LatexTableWriter,
     ObservatoryResidualSummary,
     ResidualSummary,
     SourceResidualSummary,
     Table,
+    TableView,
     WeightSummary,
+    attach_table_config,
+    build_goodness_of_fit_frame,
+    build_parameter_frame,
+    build_writer,
+    build_writers,
     coordinate_axis_labels,
+    escape_latex,
+    resolve_table_builder,
+)
+from .transit import (
+    DEFAULT_TRANSIT_GAP_SECONDS,
+    TransitErrorComponents,
+    compute_transit_error_components,
 )
 from .views import (
     ARCSEC_PER_RADIAN,
@@ -113,6 +132,10 @@ __all__ = [
     # Clustering
     "cluster_by_gap",
     "split_by_gap",
+    # Transit decomposition
+    "TransitErrorComponents",
+    "compute_transit_error_components",
+    "DEFAULT_TRANSIT_GAP_SECONDS",
     # Covariance
     "marginal_sigmas",
     "block_sigmas",
@@ -152,6 +175,21 @@ __all__ = [
     "Whitening",
     # Tables
     "Table",
+    "LatexTableWriter",
+    "AATableWriter",
+    "escape_latex",
+    "WRITER_STYLES",
+    "DEFAULT_STYLE",
+    "attach_table_config",
+    "build_writer",
+    "build_writers",
+    "resolve_table_builder",
+    "TableView",
+    "EstimationParameterTable",
+    "GoodnessOfFitTable",
+    "build_parameter_frame",
+    "build_goodness_of_fit_frame",
+    "DEFAULT_PARAMETER_NAMES",
     "ResidualSummary",
     "SourceResidualSummary",
     "ObservatoryResidualSummary",

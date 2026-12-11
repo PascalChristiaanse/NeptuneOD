@@ -89,8 +89,12 @@ class TestResidualScatter:
         fig, ax = plot._make_figure()
         # Two observatories -> two scatter series.
         assert len(ax.collections) == 2
-        labels = [t.get_text() for t in ax.get_legend().get_texts()]
-        assert "673" in labels and "689" in labels
+        # The legend is figure-level, below the axes.
+        assert len(fig.legends) == 1
+        labels = [t.get_text() for t in fig.legends[0].get_texts()]
+        # An observatory cluster is labelled "Name (code)" from the MPC catalogue.
+        assert any("(673)" in label for label in labels)
+        assert any("(689)" in label for label in labels)
         plt.close(fig)
 
     def test_group_by_argument_overrides_default(self):
@@ -148,3 +152,36 @@ class TestResidualScatter:
         plot = ResidualScatter(_cfg(group_by="not_a_column"), access)
         with pytest.raises(ValueError, match="not in the standard frame"):
             plot._make_figure()
+
+    def test_builds_under_journal_style(self):
+        """The journal style installs a constrained layout engine.
+
+        That engine builds the colourbar through its gridspec, so a plotter that
+        then forces tight layout raises ``RuntimeError``.  Building the figure
+        with the style applied guards against that regression.
+        """
+        from orbitdet.visualization.style import apply_style
+
+        saved = dict(matplotlib.rcParams)
+        try:
+            apply_style("A&A")
+            access = _access()
+            plot = ResidualScatter(_cfg(), access)
+            fig, ax = plot._make_figure()
+            assert len(fig.axes) == 2  # main axes + colourbar
+            assert type(fig.get_layout_engine()).__name__ == "ConstrainedLayoutEngine"
+            plt.close(fig)
+        finally:
+            matplotlib.rcParams.update(saved)
+
+    def test_colourbar_ticks_are_dates(self):
+        """The colour axis carries seconds since J2000, not a matplotlib date.
+
+        Formatting it as a date therefore needs the J2000 offset applied; without
+        it every tick renders as a year far outside the mission.
+        """
+        from orbitdet.visualization.residual_scatter import _format_colorbar_tick
+
+        # 2020-01-01T12:00:00 TDB is 7305.0 days after J2000.
+        seconds_since_j2000 = 7305.0 * 86400.0
+        assert _format_colorbar_tick(seconds_since_j2000) == "2020-01"

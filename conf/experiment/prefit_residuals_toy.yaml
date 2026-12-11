@@ -22,9 +22,6 @@ defaults:
   - /kernels: classical
   - /logging: default
   - _self_ # Apply experiment fields after the collection
-  - /figures/prefit_residuals_spice@figures.prefit_residuals_spice
-  - /figures/residual_scatter@figures.residual_scatter
-  - /figures/residual_histogram@figures.residual_histogram
 
 seed: 42
 

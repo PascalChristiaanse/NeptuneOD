@@ -1,3 +1,15 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_simulation_figure.py``.
+#
+# This file is a Hydra root config: the rules select it with
+# ``--config-name figures/trajectory_3d``.  The base supplies logging, the
+# seed and the artifact defaults; the keys below describe this figure.
+
+defaults:
+  - /figures/_simulation
+  - _self_
+
 plotter: "StateHistory3D"
 output_file: "trajectory_3d.pdf"
 equal_aspect: true

@@ -1,0 +1,67 @@
+# @package _global_
+
+# Config for ``scripts/write_estimation_table.py``.
+#
+# The script writes exactly one table per run from a serialized
+# ``EstimationOutput``.  Which table, and which artifact to read, are passed as
+# overrides by the Snakemake rules:
+#
+#     python scripts/write_estimation_table.py \
+#         table_config=conf/tables/parameter_change.yaml \
+#         estimation_output=results/.../estimation_output.tudat
+#
+# The table's name is the stem of ``table_config``, so there is no separate
+# ``table`` key to keep in sync.
+
+defaults:
+  - /logging: default
+  - _self_
+
+seed: 42
+
+# The table's own config file.  Its stem is the table's name, and it carries the
+# producer, the writer and the output file name.
+table_config: "conf/tables/parameter_change.yaml"
+
+# Override the output file stem.  Left null, the table config's ``output_file``
+# names the output.  A rule that writes the same table once per model sets this
+# so the files do not overwrite each other.
+output_name: null
+
+# Artifact to read for a single-fit table.  Written by the estimation stage.
+estimation_output: "results/initial_state_estimation/IAU2015/jacobson2009/estimation_output.tudat"
+
+# Artifacts to read for a comparison table: a label -> path mapping, in the row
+# order the table should show.  A rule overrides this with the fits it compares.
+estimation_outputs: {}
+
+# The observation collection the compared fits were run against.  Only a
+# comparison table reads it; it supplies the epochs the residuals live on.
+observations: "results/initial_state_estimation/prefit_observations.tudat"
+
+# The post-rejection collection, and the standard frame both collections were
+# built from.  Only an observation table (``OutlierRejectionTable``) reads these:
+# the rejected rows only carry a residual in ``observations`` (the collection
+# saved before rejection), and the rejection flag comes from diffing it against
+# ``filtered_observations``.
+filtered_observations: "results/final_ephemeris/estimation/filtered_observations.tudat"
+standard_frame: "results/final_ephemeris/observation_collection/standard_frame.parquet"
+
+# One entry per source for a multi-source table (``PrefitResidualSummaryTable``):
+# a label, the collection, and the standard frame it was built from.  A rule
+# overrides this with the sources it summarises.
+source_observations: {}
+
+# The alternative form a rule passes, because Hydra's override grammar cannot
+# carry a nested mapping on the command line: a list of source names and the
+# folder holding them, each laid out as
+# ``<source_folder>/<source>/prefit/{observations.tudat,standard_frame.parquet}``.
+sources: []
+source_folder: null
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false

@@ -1,3 +1,15 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_simulation_figure.py``.
+#
+# This file is a Hydra root config: the rules select it with
+# ``--config-name figures/trajectory_keplerian_difference``.  The base supplies logging, the
+# seed and the artifact defaults; the keys below describe this figure.
+
+defaults:
+  - /figures/_simulation
+  - _self_
+
 plotter: "DifferencedDependentVariables"
 # Both variables are read from the same propagation result: the reference is one
 # saved dependent variable, the comparison is another.  Indices follow the order

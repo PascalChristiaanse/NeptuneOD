@@ -1,0 +1,92 @@
+# @package _global_
+
+# Experiment: Triton initial state estimation with a swept set of gravitational
+# parameters.
+#
+# The gravity sweep asks how well the synthetic observations constrain
+# the gravitational parameters, and whether adding Triton's GM to the fit
+# changes Neptune's.  Each combination is a separate fit, so the sweep is a
+# wildcard over the parameter set rather than a Hydra multirun: Snakemake owns
+# the enumeration, which keeps every fit an ordinary rule with its own
+# artifacts.
+#
+# The parameter set is selected per run by the Snakemake rule, which overrides
+# ``estimation.parameters_to_estimate`` with the wildcard value:
+#
+#     python scripts/solve_estimation.py \
+#         --config-name parameter_sweeps/estimation_sweep_gravity \
+#         hydra.run.dir=results/<stage>/gravity/<spec> \
+#         '+estimation.parameters_to_estimate={...}'
+#
+# This config is used by the ``gravity`` sweep group only.  The ``pole`` group
+# has its own config (``estimation_sweep_pole.yaml``) so that tuning the
+# regularization of one group never invalidates the fits of the other.
+#
+# Everything else - dynamics, kernels, epochs, dependent variables - is
+# inherited from the initial state estimation config, so a gravity fit differs
+# from the state-only fit in exactly one thing: which parameters are estimated.
+#
+# It deliberately composes NO figure configs: the estimation stage saves the
+# EstimationOutput and nothing else, and the figures are separate rules.
+
+defaults:
+  - /initial_state_estimation: estimation_pole_models
+  - _self_
+
+# Numerical regularization of the differential correction.
+#
+# This is NOT a scientific constraint on the parameters.  It exists because the
+# Gauss-Newton step diverges on this problem: ``neptune_GM`` and ``triton_GM``
+# enter the two-body acceleration only as ``mu_total / r**2``, so their
+# design-matrix columns are bit-identical, the normal matrix is singular along
+# ``(1, -1)``, and the pseudo-inverse splits an unbounded correction between
+# them.  Observed on the ``neptune_GM-True_triton_GM-True`` fit: the first step
+# moved both GMs by 2.2e13 (15x Triton's own GM), the state by 690 km, and the
+# residual rose 12.5x on the first iteration and never recovered.
+#
+# ``apply_apriori_parameter_deviation`` is left at its default ``false``, which
+# regularizes each differential correction independently - i.e. the prior acts
+# on the *step*, not on the distance from the a priori value.  That is what
+# damps the step; anchoring to the start instead would turn the prior into a
+# pull towards the initial guess and bias the solution.
+#
+# The GM sigmas are tight enough to enter the normal equations at the first
+# iteration.  The earlier values (1e12 / 1e11) were too loose: the first four
+# iterations of the damped run were bit-identical to the unconstrained run, so
+# the prior only started to bite at iteration 4, after the normal matrix had
+# already been wrecked.
+#
+# The GM step along the degenerate direction is proportional to the sigma, so
+# the value is chosen from a measured sweep of the first differential
+# correction (one iteration each, everything else identical):
+#
+#     sigma      GM step        state step (x, y, z)
+#     1e-9       1.6e-9         ~0
+#     1e1        6.1e4          -2086, -5250, 2881
+#     1e2        6.1e6          -2086, -5250, 2881
+#     1e4        6.1e10         -1885, -4393, 4811
+#     1e5        4.8e12         13746, 61930, 153851
+#     1e9        2.2e13         69969, 300490, 689990
+#
+# 1e5 is the largest sigma that still converges: it caps the GM step at ~5e12,
+# which is the same order as the ~7e11 / ~7e10 correction a converged fit
+# actually needs, and the ``neptune_GM-True_triton_GM-True`` fit reaches
+# 7.16e5 RMS (16x better than its start, matching the state-only fit).  Above
+# 1e5 the state step inflates and the fit diverges again.
+#
+# The state sigmas are left loose on purpose: the state is observable, so
+# constraining it would bias the solution rather than damp the null direction.
+estimation:
+  apriori:
+    position: 1.0e5        # m, ~30x the legitimate state change
+    velocity: 1.0          # m/s, ~50x the legitimate state change
+    neptune_GM: 1.0e5      # m^3/s^2, caps the GM step at ~5e12
+    triton_GM: 1.0e5       # m^3/s^2, caps the GM step at ~5e12
+
+# Hydra settings.  The run directory is pinned by the rule, so the default here
+# only matters for a standalone run.
+hydra:
+  run:
+    dir: results/parameter_sweeps/gravity/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false

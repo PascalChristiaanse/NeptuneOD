@@ -1,0 +1,83 @@
+# @package _global_
+
+# Experiment: integrator validation by Richardson extrapolation.
+#
+# Propagates the selected dynamics model at the requested timestep and at half
+# of it, and takes the difference as an estimate of the local truncation error.
+# The dynamics model is selected per run by the Snakemake rule, which overrides
+# ``dynamics`` with the ``dynamics_model`` wildcard:
+#
+#     python scripts/validate_integrator.py \
+#         --config-name dynamics_validation/validate_integrator \
+#         hydra.run.dir=results/<stage>/<model>/<timestep> \
+#         dynamics=<model> \
+#         validation.timestep=<timestep>
+#
+# It deliberately composes NO figure configs: this stage only produces the error
+# series, and the figures are a separate rule.
+
+defaults:
+  # The dynamics model is selected per run by the Snakemake rule.
+  - /dynamics: jacobson2009
+  - /kernels: jacobson2009
+  - /logging: default
+  - _self_
+
+seed: 42
+
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+
+# The validation arc.  Every model compared against another must use the same
+# arc, so this is set once here rather than per model.  This is the full
+# 36-year arc the production fits use, so the error measured here is the error
+# the fits actually see.
+start_date: 1989-08-25T00:00:00
+end_date: 2025-1-31T12:00:00
+initial_epoch: 1989-08-25T00:00:00
+
+# The integrator under test.  ``fixed_step_size`` is overridden per run by the
+# sweep; the type is fixed for this stage.
+integrator:
+  type: "RKF78"
+  fixed_step_size: 1800
+
+# The dynamics model being validated.  The rule overrides it with the
+# ``dynamics_model`` wildcard; the default is only for a standalone run.
+dynamics_model: "jacobson2009"
+
+validation:
+  # Timestep to validate [s].  Overridden per run by the sweep.
+  timestep: 1800
+
+  # Validation strategy: "richardson" (Δt vs Δt/2) or "benchmark" (against a
+  # trusted reference combination).  Overridden per run by the sweep.
+  #
+  # Richardson is cheap and needs no reference, but it breaks down when the
+  # step aliases with a fast periodic term: the Δt and Δt/2 runs then disagree
+  # for reasons that are not truncation error.  Use "benchmark" for stiff
+  # models, where the drift from a known-good combination is the meaningful
+  # quantity.
+  strategy: "richardson"
+
+  # The reference combination the "benchmark" strategy compares against.  It
+  # must be far more accurate than any test combination, otherwise the reported
+  # difference measures the reference's own error.
+  benchmark:
+    integrator_type: "RKF1210"
+    timestep: 7200
+
+  # Epochs dropped at each end of the compared series, for the benchmark
+  # strategy only (Richardson compares on the coarse grid directly).
+  #
+  # The first and last few epochs carry isolated spikes: the two propagations
+  # start from the same state, so the very first difference is exactly zero,
+  # and the last few are affected by the integrator's start-up and shut-down
+  # transients.  Those spikes are not accumulated drift, and they dominate the
+  # maximum, so they are excluded.  5 epochs clears them for every swept step.
+  buffer: 5
+  # Lagrange order used for epochs not shared by both histories.
+  interpolator_order: 12

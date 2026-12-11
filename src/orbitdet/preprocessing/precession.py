@@ -36,10 +36,25 @@ References
 ----------
 * IAU 1976 precession (Lieske et al.), as implemented in ERFA ``pmat76`` and
   Astropy's ``FK5`` frame.
-* IAU 2006 precession (Capitaine et al.), as implemented in Astropy's ``TETE``
-  frame for true equator and equinox of date.
+* IAU 2006 precession (Capitaine et al.), as implemented in ERFA ``pmat06``.
+* IAU 2006/2000A precession-nutation, as implemented in ERFA ``pnm06a``.
 * Standish, E. M. (1982), "Conversion of positions and proper motions from B1950
   to the IAU system", for the FK4/FK5 relationship and the E-terms.
+
+Orientation only
+----------------
+Every conversion here is a **pure rotation of the axes**.  Aberration, light
+deflection and light-time are *not* applied, and must not be: they describe the
+*kind* of direction (apparent versus astrometric) and live in
+:mod:`orbitdet.preprocessing.aberration`.  This matters for the of-date
+families in particular.  Astropy's ``TETE`` frame is documented as "apparent
+place", and reaching it from ICRS/FK5 routes through ``GCRS``, whose transform
+applies annual aberration (~20 arcsec) and gravitational deflection.  Using
+``TETE`` here would therefore silently fold aberration into a frame the rest of
+the pipeline treats as astrometric, double-counting it wherever
+:func:`~orbitdet.preprocessing.aberration.correct_to_astrometric` is also
+applied.  The of-date families are consequently built from the ERFA rotation
+matrices directly, never through Astropy's frame graph.
 """
 
 from __future__ import annotations
@@ -49,9 +64,10 @@ import re
 from dataclasses import dataclass
 from enum import StrEnum
 
+import erfa
 import numpy as np
 from astropy import units as u
-from astropy.coordinates import FK4, FK5, TETE, FK4NoETerms, SkyCoord
+from astropy.coordinates import FK4, FK5, FK4NoETerms, SkyCoord
 from astropy.time import Time
 from tudatpy.interface import spice
 
@@ -407,6 +423,12 @@ def precess_radec(
       ``epoch_tdb`` is required.
     * **True of date** - as above, but with nutation included.
 
+    Every conversion is a **pure rotation of the axes**.  Aberration, light
+    deflection and light-time are not applied here and must not be: they belong
+    to :mod:`orbitdet.preprocessing.aberration`.  In particular, "true of date"
+    means the true equator and equinox, *not* apparent place - Astropy's
+    ``TETE`` frame is an apparent place and is deliberately not used.
+
     The observation epoch is required whenever *either* frame is of-date, and is
     ignored otherwise, so callers can always pass it.
 
@@ -557,6 +579,22 @@ def _precess_via_astropy(
     if not valid.any():
         return out_ra, out_dec
 
+    # An of-date equinox is a pure rotation that depends only on the epoch, so
+    # it is applied as an ERFA matrix rather than through Astropy's frame graph.
+    # See the module docstring: Astropy's TETE is an *apparent* frame, and
+    # reaching it from ICRS/FK5 applies aberration, which must not enter here.
+    if source.is_of_date or target.is_of_date:
+        rotated = _rotate_of_date(
+            ra[valid],
+            dec[valid],
+            source,
+            target,
+            epochs[valid] if epochs is not None else None,
+            convention,
+        )
+        out_ra[valid], out_dec[valid] = unit_vectors_to_radec(rotated, wrap=wrap)
+        return out_ra, out_dec
+
     # A per-epoch frame only needs the epochs that survived, so it is built from
     # the filtered subset and then used as-is: it already has one entry per
     # valid row, matching the filtered coordinates below.  A fixed frame ignores
@@ -585,9 +623,124 @@ def _precess_via_astropy(
     return out_ra, out_dec
 
 
-def _per_epoch(equinox: Equinox) -> bool:
-    """Whether this equinox yields a different frame for each observation."""
-    return equinox.is_of_date
+def _rotate_of_date(
+    ra: np.ndarray,
+    dec: np.ndarray,
+    source: Equinox,
+    target: Equinox,
+    epochs: np.ndarray | None,
+    convention: Fk4Convention,
+) -> np.ndarray:
+    """Rotate unit vectors between equinoxes when either side is of-date.
+
+    The of-date families are pure rotations of the axes, so they are applied as
+    ERFA matrices directly to unit vectors.  This deliberately bypasses
+    Astropy's frame graph, whose ``TETE`` frame is an *apparent* place and would
+    add annual aberration (~20 arcsec) and gravitational deflection.
+
+    The conversion is routed through J2000: the source is brought to J2000, then
+    J2000 is carried to the target.  A fixed FK4/FK5 leg still goes through
+    Astropy, because only Astropy applies the FK4 frame bias and E-terms that a
+    bare precession matrix omits; only the of-date leg uses ERFA.
+
+    Args:
+        ra: Right ascension in radians, already filtered to finite rows.
+        dec: Declination in radians, already filtered to finite rows.
+        source: The equinox of the input coordinates.
+        target: The equinox to convert to.
+        epochs: TDB seconds since J2000, one per row.
+        convention: Which FK4 definition to use for a fixed Besselian leg.
+
+    Returns:
+        An ``(n, 3)`` array of rotated unit vectors.
+    """
+    vectors = radec_to_unit_vectors(ra, dec)
+    j2000 = _to_j2000(vectors, source, epochs, convention)
+    return _from_j2000(j2000, target, epochs, convention)
+
+
+def _to_j2000(
+    vectors: np.ndarray,
+    equinox: Equinox,
+    epochs: np.ndarray | None,
+    convention: Fk4Convention,
+) -> np.ndarray:
+    """Bring unit vectors from an equinox onto J2000."""
+    if equinox.is_of_date:
+        # ``_equinox_matrix`` maps J2000 -> equinox, so the inverse is its
+        # transpose: ``R^T @ v`` per row.
+        matrix = _equinox_matrix(equinox, epochs)
+        return np.einsum("nji,nj->ni", matrix, vectors)
+    return _fixed_to_j2000(vectors, equinox, convention)
+
+
+def _from_j2000(
+    vectors: np.ndarray,
+    equinox: Equinox,
+    epochs: np.ndarray | None,
+    convention: Fk4Convention,
+) -> np.ndarray:
+    """Carry J2000 unit vectors onto an equinox."""
+    if equinox.is_of_date:
+        matrix = _equinox_matrix(equinox, epochs)
+        return np.einsum("nij,nj->ni", matrix, vectors)
+    return _j2000_to_fixed(vectors, equinox, convention)
+
+
+def _fixed_to_j2000(
+    vectors: np.ndarray,
+    equinox: Equinox,
+    convention: Fk4Convention,
+) -> np.ndarray:
+    """Rotate a fixed FK4/FK5 equinox onto J2000 through Astropy.
+
+    Astropy is used rather than a bare ERFA matrix because the FK4 leg carries
+    the frame bias and E-terms of aberration, which ``pmat06`` does not contain.
+    """
+    ra, dec = unit_vectors_to_radec(vectors)
+    frame = _astropy_frame(equinox, None, convention)
+    coordinates = SkyCoord(ra * u.rad, dec * u.rad, frame=frame)
+    converted = coordinates.transform_to(FK5(equinox=Time("J2000", scale="tt")))
+    return radec_to_unit_vectors(converted.ra.to(u.rad).value, converted.dec.to(u.rad).value)
+
+
+def _j2000_to_fixed(
+    vectors: np.ndarray,
+    equinox: Equinox,
+    convention: Fk4Convention,
+) -> np.ndarray:
+    """Rotate J2000 onto a fixed FK4/FK5 equinox through Astropy."""
+    ra, dec = unit_vectors_to_radec(vectors)
+    frame = _astropy_frame(equinox, None, convention)
+    coordinates = SkyCoord(ra * u.rad, dec * u.rad, frame=FK5(equinox=Time("J2000", scale="tt")))
+    converted = coordinates.transform_to(frame)
+    return radec_to_unit_vectors(converted.ra.to(u.rad).value, converted.dec.to(u.rad).value)
+
+
+def _equinox_matrix(equinox: Equinox, epochs: np.ndarray | None) -> np.ndarray:
+    """Return the ``(n, 3, 3)`` matrix taking a J2000 vector into an of-date equinox.
+
+    Only the of-date families are handled here.  The fixed equinoxes go through
+    Astropy, which also applies the FK4 frame bias and E-terms that ERFA's
+    precession matrices do not contain.
+    """
+    assert epochs is not None
+    if equinox.system is EquinoxSystem.TRUE_OF_DATE:
+        return _per_epoch_matrices(epochs, erfa.pnm06a)
+    if equinox.system is EquinoxSystem.OF_DATE:
+        return _per_epoch_matrices(epochs, erfa.pmat06)
+    raise ValueError(
+        f"{equinox.label!r} is a fixed equinox and has no per-epoch matrix; "
+        f"fixed equinoxes are converted through Astropy."
+    )
+
+
+def _per_epoch_matrices(epochs: np.ndarray, builder) -> np.ndarray:
+    """Build one rotation matrix per epoch from an ERFA matrix function."""
+    jd = _seconds_since_j2000_to_jd(epochs)
+    jd1 = np.floor(jd)
+    jd2 = jd - jd1
+    return np.asarray(builder(jd1, jd2), dtype=float)
 
 
 def _same_equinox(a: Equinox, b: Equinox) -> bool:
@@ -636,14 +789,19 @@ def _astropy_frame(
     epochs: np.ndarray | None,
     convention: Fk4Convention = Fk4Convention.ASTROPY,
 ):
-    """Build the Astropy frame for an equinox, per-epoch when needed."""
-    if equinox.system is EquinoxSystem.TRUE_OF_DATE:
-        assert epochs is not None
-        return TETE(obstime=_jd_array_to_time(epochs))
+    """Build the Astropy frame for a *fixed* equinox.
 
-    if equinox.system is EquinoxSystem.OF_DATE:
-        assert epochs is not None
-        return FK5(equinox=_jd_array_to_time(epochs))
+    The of-date families never reach this function: they are applied as ERFA
+    rotation matrices by :func:`_rotate_of_date`, because Astropy's ``TETE``
+    frame is an apparent place and would add aberration.  Only the fixed FK4 and
+    FK5 equinoxes are built here, where Astropy supplies the frame bias and
+    E-terms that a bare precession matrix omits.
+    """
+    if equinox.is_of_date:
+        raise ValueError(
+            f"{equinox.label!r} is an of-date equinox and has no fixed Astropy "
+            f"frame; of-date conversions are applied as ERFA rotation matrices."
+        )
 
     assert equinox.astropy_time is not None
     if equinox.system is EquinoxSystem.FK4:
@@ -664,11 +822,6 @@ def _fk4_frame(
     if convention is Fk4Convention.ASTROPY_NO_ETERMS:
         return FK4NoETerms(equinox=equinox_time)
     return FK4(equinox=equinox_time)
-
-
-def _jd_array_to_time(epochs: np.ndarray) -> Time:
-    """Convert an array of TDB seconds since J2000 to an array of Astropy times."""
-    return Time(_seconds_since_j2000_to_jd(epochs), format="jd", scale="tdb")
 
 
 def _seconds_since_j2000_to_jd(epoch_tdb: np.ndarray | float) -> np.ndarray:

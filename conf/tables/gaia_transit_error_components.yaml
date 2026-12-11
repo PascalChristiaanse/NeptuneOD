@@ -1,0 +1,60 @@
+# Table: Gaia random and systematic error components.
+#
+# Gaia samples a source several times within one transit and revisits it in
+# later transits, which splits the residual scatter into two parts:
+#
+#   random      the scatter *within* a transit, where the observing geometry is
+#               essentially fixed (pooled RMS about each transit's own mean).
+#   systematic  the scatter *between* transits (spread of the transit means).
+#
+# Both are computed in the Gaia scan frame, which is where Gaia's errors are
+# physically defined: along-scan is the precise direction, across-scan is coarse.
+# Mixing the two into RA/Dec would average a sub-mas axis with a ~mas axis and
+# hide the structure.
+#
+# This is the tabular counterpart of the ``gaia_transit_error_components``
+# figure; both read the same computation, so they cannot disagree.
+
+table: "GaiaTransitErrorComponentsTable"
+output_file: "gaia_transit_error_components"
+
+# Epoch gap above which a new transit starts.  Within a transit the samples span
+# tens of seconds; successive transits are separated by at least a Gaia rotation
+# (~106 min), so 30 min sits safely between the two.
+transit_gap_seconds: 1800.0
+
+# The components describe the fit's input set, so rejected rows are excluded.
+include_rejected: false
+
+# Gaia's along-scan errors are sub-mas, so arcseconds would round them to three
+# leading zeros.
+to_unit: "mas"
+
+columns:
+  - "component"
+  - "n_observations"
+  - "n_transits"
+  - "random"
+  - "systematic"
+
+writer:
+  styles:
+    - "aa"
+  caption: "Gaia random and systematic error components in the scan frame."
+  label: "tab:gaia_transit_error_components"
+  headers:
+    component: "Component"
+    n_observations: "$N_{\\mathrm{obs}}$"
+    n_transits: "$N_{\\mathrm{transits}}$"
+    random: "Random [mas]"
+    systematic: "Systematic [mas]"
+  formats:
+    n_observations: "int"
+    n_transits: "int"
+    random: ".3f"
+    systematic: ".3f"
+  alignments:
+    component: "l"
+  style_options:
+    aa:
+      typesize: "\\scriptsize"

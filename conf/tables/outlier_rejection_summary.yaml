@@ -1,0 +1,73 @@
+# Table: observations rejected per observation set.
+#
+# ``table`` names the producer class, ``columns`` selects which of the columns
+# that producer derives are shown, and ``writer`` describes how the selection is
+# typeset.  Everything outside those keys is passed to the producer as a keyword
+# argument, so a table can add options without the script knowing them.
+#
+# The producer derives one row per observation set:
+#
+#   set_id, n_total, n_accepted, n_rejected, rejected_percent
+#
+# plus a ``Total`` row, so the reader does not have to add up a column of counts.
+#
+# The counts come from the complementary pair the estimation stage writes: the
+# collection saved *with* its pre-fit residuals (every row present, so it
+# supplies the total) and the post-rejection collection (diffing the two marks
+# the rejected rows).  This is the same diff the outlier-rejection figure uses,
+# so the table and the figure cannot disagree.
+#
+# ``by`` groups the rows.  The default is one row per set, keyed on the same
+# ``{source_set_id}_{observatory_code}`` pair the outlier engine reports on;
+# ``observatory_code`` alone collapses the several datasets that observe from one
+# station into one row.
+
+table: "OutlierRejectionTable"
+output_file: "outlier_rejection_summary"
+
+# The shared source-name mapping.  Composed rather than repeated so the two
+# tables that name a source cannot drift apart.
+defaults:
+  - _source_labels
+  - _self_
+
+by:
+  - "source_set_id"
+  - "observatory_code"
+
+# Keep only the sets that lost at least one observation.  The table is about the
+# rejection, so the sets that lost nothing would otherwise bury the ones that
+# did.  Set to false to list every set.
+only_rejected: true
+
+columns:
+  - "source"
+  - "observatory_code"
+  - "n_total"
+  - "n_accepted"
+  - "n_rejected"
+  - "rejected_percent"
+
+writer:
+  styles:
+    - "aa"
+  caption: "Observations rejected per observation set."
+  label: "tab:outlier_rejection_summary"
+  headers:
+    source: "Source"
+    observatory_code: "Obs."
+    n_total: "$N_{\\mathrm{total}}$"
+    n_accepted: "$N_{\\mathrm{acc}}$"
+    n_rejected: "$N_{\\mathrm{rej}}$"
+    rejected_percent: "Rejected [\\%]"
+  formats:
+    rejected_percent: ".2f"
+  # The source names carry their own LaTeX (``\&``), so they are emitted
+  # verbatim rather than escaped a second time.
+  raw:
+    - "source"
+  alignments:
+    source: "l"
+  style_options:
+    aa:
+      typesize: "\\scriptsize"

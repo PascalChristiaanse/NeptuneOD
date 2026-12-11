@@ -18,8 +18,14 @@ from .config import (
     build_writers,
     resolve_table_builder,
 )
+from .gaia_transit_error_components import (
+    COLUMNS as GAIA_TRANSIT_ERROR_COLUMNS,
+)
+from .gaia_transit_error_components import GaiaTransitErrorComponentsTable
 from .goodness_of_fit import GoodnessOfFitTable, build_goodness_of_fit_frame
 from .latex import AATableWriter, LatexTableWriter, escape_latex
+from .outlier_rejection_summary import COLUMNS as OUTLIER_REJECTION_COLUMNS
+from .outlier_rejection_summary import OutlierRejectionTable
 from .parameter_table import (
     COLUMNS as PARAMETER_COLUMNS,
 )
@@ -28,6 +34,8 @@ from .parameter_table import (
     EstimationParameterTable,
     build_parameter_frame,
 )
+from .prefit_residual_summary import COLUMNS as PREFIT_RESIDUAL_COLUMNS
+from .prefit_residual_summary import PrefitResidualSummaryTable, component_labels
 from .residual_summary import (
     ObservatoryResidualSummary,
     ResidualSummary,
@@ -63,6 +71,13 @@ __all__ = [
     "build_parameter_frame",
     "DEFAULT_PARAMETER_NAMES",
     "PARAMETER_COLUMNS",
+    "GaiaTransitErrorComponentsTable",
+    "GAIA_TRANSIT_ERROR_COLUMNS",
+    "OutlierRejectionTable",
+    "OUTLIER_REJECTION_COLUMNS",
+    "PrefitResidualSummaryTable",
+    "PREFIT_RESIDUAL_COLUMNS",
+    "component_labels",
     "ResidualSummary",
     "SourceResidualSummary",
     "ObservatoryResidualSummary",

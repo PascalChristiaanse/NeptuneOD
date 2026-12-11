@@ -1,0 +1,75 @@
+# Table: pre-fit residual statistics, one row per source.
+#
+# ``table`` names the producer class, ``columns`` selects which of the columns
+# that producer derives are shown, and ``writer`` describes how the selection is
+# typeset.  Everything outside those keys is passed to the producer as a keyword
+# argument, so a table can add options without the script knowing them.
+#
+# The layout is the one the Triton astrometry literature uses: for each source,
+# the number of observations and the RMS of each coordinate component, side by
+# side.
+#
+#   Source                          No.   Type            rms   No.   Type   rms
+#   Veiga et al. (1996)              51   da cos d      0.080    51   dd     0.046
+#
+# The two halves are the first and second residual component.  Their labels come
+# from the frame's ``coordinate_kind``, so a RA/Dec dataset is labelled
+# ``da cos d`` / ``dd`` and a Cartesian one ``dx`` / ``dy``.
+#
+# ``source_labels`` shortens a long author list.  The default label is the first
+# line of the frame's ``reference`` column, which is the full citation; a source
+# whose first line is already short needs no entry here.
+
+table: "PrefitResidualSummaryTable"
+output_file: "prefit_residual_summary"
+
+# The shared source-name mapping.  Composed rather than repeated so the two
+# tables that name a source cannot drift apart.
+defaults:
+  - _source_labels
+  - _self_
+
+# One row per dataset.  A source that spans several datasets contributes several
+# rows, which is what makes the per-observatory split visible.
+by:
+  - "source_set_id"
+
+columns:
+  - "source"
+  - "n_first"
+  - "type_first"
+  - "rms_first"
+  - "n_second"
+  - "type_second"
+  - "rms_second"
+
+# Displayed source names come from the shared ``_source_labels`` file, so the
+# pre-fit summary and the outlier-rejection summary cannot drift apart.
+
+writer:
+  styles:
+    - "aa"
+  caption: "Pre-fit residual statistics per source."
+  label: "tab:prefit_residual_summary"
+  headers:
+    source: "Source"
+    n_first: "No."
+    type_first: "Type"
+    rms_first: "rms"
+    n_second: "No."
+    type_second: "Type"
+    rms_second: "rms"
+  formats:
+    n_first: "int"
+    n_second: "int"
+    rms_first: ".3f"
+    rms_second: ".3f"
+  # The source names carry their own LaTeX (``\&``), so they are emitted
+  # verbatim rather than escaped a second time.
+  raw:
+    - "source"
+  alignments:
+    source: "l"
+  style_options:
+    aa:
+      typesize: "\\scriptsize"

@@ -14,7 +14,9 @@ from .parameter_history_per_iteration import ParameterHistoryPerIteration
 from .propagated_formal_errors_cartesian import PropagatedFormalErrorsCartesian
 from .propagated_formal_errors_rsw import PropagatedFormalErrorsRSW
 from .residual_base import ResidualPlot
+from .residual_density import ResidualDensity
 from .residual_histogram import ResidualHistogram, ResidualScanHistogram
+from .residual_outlier_rejection import ResidualOutlierRejection
 from .residual_psd import ResidualsPSD
 from .residual_qq import ResidualQQ
 from .residual_rms_per_iteration import ResidualRMSPerIteration
@@ -74,6 +76,8 @@ __all__ = [
     "MahalanobisResiduals",
     "ResidualHistogram",
     "ResidualScanHistogram",
+    "ResidualOutlierRejection",
+    "ResidualDensity",
     "ResidualsPSD",
     "ResidualQQ",
     "ResidualRMSPerIteration",

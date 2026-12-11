@@ -1,0 +1,86 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name prefit_residuals/fig_outlier_rejection``.  The base supplies
+# logging, the seed and the artifact defaults; the keys below describe this
+# figure.
+#
+# The figure belongs to the pre-fit chapter: it shows which pre-fit residuals the
+# fit discarded, which is a statement about the input set rather than about the
+# fitted trajectory.  It still reads the estimation stage's collection pair,
+# because that is the only place the rejection is recorded.
+#
+# ``ResidualOutlierRejection`` draws the accepted observations in the cluster
+# colours and the rejected ones as red crosses, with the threshold band the
+# engine applied.  It reads the *preprocessed* collection the estimation stage
+# writes (``filtered_observations.tudat``), not the collection stage's output:
+# the access layer derives its ``rejected`` column by diffing each set's epochs
+# against the standard frame, so only the post-rejection collection marks the
+# removed rows.
+#
+# ``outlier_rejection.strategies`` is repeated here so the threshold lines match
+# the band the fit actually used.  It must stay in step with
+# ``conf/outlier_rejection/per_set_thresholds.yaml``, which the estimation stage
+# composes; the rule passes the same file, so the two cannot drift.
+
+defaults:
+  - /figures/_residuals
+  - _self_
+
+plotter: "ResidualOutlierRejection"
+output_file: "outlier_rejection.pdf"
+# The collection saved *with* its pre-fit residuals, before rejection removed
+# any of them.  The rejected rows only carry a residual here: a filtered
+# collection no longer holds them, so it cannot supply their residuals.
+observations: "results/final_ephemeris/estimation/prefit_residuals_observations.tudat"
+# The post-rejection collection.  Diffing the two marks the rejected rows.
+filtered_observations: "results/final_ephemeris/estimation/filtered_observations.tudat"
+# Standard-frame column(s) the accepted observations are grouped by.
+group_by: "observatory_code"
+# The rejected rows are the point of the figure, so they must not be filtered.
+include_rejected: true
+figure:
+  paper_size: full
+titles:
+  first: "Right Ascension"
+  second: "Declination"
+  # suptitle: "Outlier Rejection for {target_name} (accepted {n_accepted}, rejected {n_rejected} of {n_total})"
+axes:
+  x_label: "Epoch [Date TDB]"
+  y_label: "Residual [arcsec]"
+  unit: "arcsec"   # Display unit for residuals: "arcsec" or "mas"
+  hover_x_label: "Epoch [Date TDB]"
+  hover_y_label: "Residual [arcsec]"
+styling:
+  palette: "tol_muted"
+  # Marker area in points squared for the accepted observations.
+  marker_size: 10
+  rejected_color: "red"
+  rejected_marker: "x"
+  # Marker area in points squared for the rejected overlay.  Larger than the
+  # accepted markers so the crosses stand out from the cloud behind them.
+  rejected_size: 80
+  # Marker diameter in points for the legend swatch.  Defaults to the square
+  # root of ``rejected_size``, which is the same visual size as the overlay.
+  # legend_marker_size: 9
+  rejected_alpha: 0.9
+  rejected_zorder: 5
+  threshold_color: "red"
+  threshold_style: "--"
+  threshold_alpha: 0.4
+# The thresholds drawn on the figure.  Kept in step with
+# conf/outlier_rejection/per_set_thresholds.yaml.
+outlier_rejection:
+  strategies:
+    - type: residual_threshold
+      threshold_arcsec: 5
+      select: "observatory_code == 'Voyager 2'"
+    - type: residual_threshold
+      threshold_arcsec: 1.5
+legend:
+  ncols: 3
+  bbox_to_anchor:
+    x: 0.5
+    y: -0.34

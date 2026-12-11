@@ -1,0 +1,61 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name prefit_residuals/fig_density_ground_based``.  The base supplies
+# logging, the seed and the artifact defaults; the keys below describe this
+# figure.
+#
+# The collection holds the NSDB ground-based astrometry only, so every contour
+# set in this figure is a ground station.  Voyager 2 and Gaia have their own
+# figures.
+#
+# Where ``fig_radec_ground_based`` draws one marker per observation against
+# epoch, this figure draws the *density* of the RA/Dec residuals: the ground
+# stations overlap heavily in the residual plane, so a scatter hides how the
+# points are distributed and a contour set shows it.
+#
+# The legend carries one entry per observatory, and the chapter-5 collection has
+# nine of them, so the paper is the full A4 height and the legend runs in three
+# columns, matching the scatter figure.
+
+defaults:
+  - /figures/_residuals
+  - _self_
+
+plotter: "ResidualDensity"
+output_file: "density_ground_based.pdf"
+# Standard-frame column(s) the contour sets and marginal histograms are grouped by.
+group_by: "observatory_code"
+figure:
+  paper_size: full
+titles:
+  title: "Ground-Based Pre-Fit Residual Density for {target_name} with respect to NEP097"
+axes:
+  x_label: "RA Residual [arcsec]"
+  y_label: "DEC Residual [arcsec]"
+  unit: "arcsec"   # Display unit for residuals: "arcsec" or "mas"
+  hover_x_label: "RA Residual [arcsec]"
+  hover_y_label: "DEC Residual [arcsec]"
+styling:
+  palette: "tol_muted"
+  # Joint-to-marginal size ratio and the gap between the three axes.
+  ratio: 5
+  space: 0.2
+  # Iso-proportion contour levels and the density quantile below which no
+  # contour is drawn (0.05 keeps the sparse tails from stretching the axes).
+  levels: 8
+  thresh: 0.05
+  # Kernel bandwidth multiplier; >1 smooths, <1 follows the sample more closely.
+  bw_adjust: 1.0
+  fill: true
+  alpha: 0.5
+  # Bins per marginal histogram, and how they are drawn: "bars" (filled steps,
+  # readable when clusters overlap) or "step" (outline only).
+  n_bins: 30
+  hist_element: "bars"
+legend:
+  # Upper bound on the legend columns; the plotter shrinks the count until the
+  # measured legend fits the page width.
+  ncols: 3

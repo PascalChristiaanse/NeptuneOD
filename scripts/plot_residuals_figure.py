@@ -15,8 +15,8 @@ Runnable in two ways:
 
       python scripts/plot_residuals_figure.py \\
           --config-name figures/prefit_residuals_spice \\
-          observations=results/chapter_3/prefit_residuals/observations.tudat \\
-          standard_frame=results/chapter_3/prefit_residuals/standard_frame.parquet
+          observations=results/prefit_residuals/observations.tudat \\
+          standard_frame=results/prefit_residuals/standard_frame.parquet
 
 Each figure config under ``conf/figures/`` is a Hydra root config, so selecting
 it with ``--config-name`` is all a rule has to do; the artifacts default to the
@@ -67,7 +67,9 @@ from orbitdet.visualization import (
     MahalanobisResiduals,
     NormalizedResiduals,
     NormalizedResidualScan,
+    ResidualDensity,
     ResidualHistogram,
+    ResidualOutlierRejection,
     ResidualQQ,
     Residuals,
     ResidualScanHistogram,
@@ -91,7 +93,9 @@ FIGURE_BUILDERS = {
     "NormalizedResiduals": NormalizedResiduals,
     "NormalizedResidualScan": NormalizedResidualScan,
     "ResidualScatter": ResidualScatter,
+    "ResidualDensity": ResidualDensity,
     "ResidualHistogram": ResidualHistogram,
+    "ResidualOutlierRejection": ResidualOutlierRejection,
     "ResidualScanHistogram": ResidualScanHistogram,
     "ResidualQQ": ResidualQQ,
     "ResidualsPSD": ResidualsPSD,
@@ -109,6 +113,12 @@ def _load_access(cfg: DictConfig) -> ObservationAccess:
     provenance columns and the ``observation_set_index`` link between them.
     Rebuilding the access layer from these two files is what lets a figure rule
     run without repeating the generation stage.
+
+    A figure that needs the *rejected* rows names a second collection with
+    ``filtered_observations``.  ``cfg.observations`` must then be the collection
+    saved *with* its pre-fit residuals (before rejection), because a filtered
+    collection no longer holds the rejected observations and so cannot supply
+    their residuals.  The rejected flag is recovered by diffing the two.
     """
     observations_path = cfg.observations
     standard_frame_path = cfg.standard_frame
@@ -119,7 +129,20 @@ def _load_access(cfg: DictConfig) -> ObservationAccess:
     logger.info("Loading standard frame from %s", standard_frame_path)
     standard_frame = pd.read_parquet(standard_frame_path)
 
-    return ObservationAccess.build(collection, standard_frame)
+    access = ObservationAccess.build(collection, standard_frame)
+
+    filtered_path = cfg.get("filtered_observations")
+    if filtered_path is not None:
+        logger.info("Loading filtered observation collection from %s", filtered_path)
+        filtered_collection = load_tudat_object(obs.ObservationCollection, filtered_path)
+        filtered_access = ObservationAccess.build(filtered_collection, standard_frame)
+        access.mark_rejected_against(filtered_access)
+        logger.info(
+            "Marked %d observation(s) as rejected.",
+            int(access.frame["rejected"].sum()),
+        )
+
+    return access
 
 
 @hydra.main(

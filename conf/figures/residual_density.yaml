@@ -1,0 +1,46 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rules select it with
+# ``--config-name figures/residual_density``.  The base supplies logging, the
+# seed and the artifact defaults; the keys below describe this figure.
+
+defaults:
+  - /figures/_residuals
+  - _self_
+
+plotter: "ResidualDensity"
+output_file: "residual_density.pdf"
+# Standard-frame column(s) the contour sets and marginal histograms are grouped by.
+group_by: "observatory_code"
+figure:
+  width: 8.27
+  height: 8.27
+titles:
+  title: "RA vs DEC Residual Density for {target_name}"
+axes:
+  x_label: "RA Residual [arcsec]"
+  y_label: "DEC Residual [arcsec]"
+  unit: "arcsec"   # Display unit for residuals: "arcsec" or "mas"
+  hover_x_label: "RA Residual [arcsec]"
+  hover_y_label: "DEC Residual [arcsec]"
+styling:
+  palette: "tol_muted"
+  # Joint-to-marginal size ratio and the gap between the three axes.
+  ratio: 5
+  space: 0.2
+  # Iso-proportion contour levels and the density quantile below which no
+  # contour is drawn (0.05 keeps the sparse tails from stretching the axes).
+  levels: 8
+  thresh: 0.05
+  # Kernel bandwidth multiplier; >1 smooths, <1 follows the sample more closely.
+  bw_adjust: 1.0
+  fill: true
+  alpha: 0.5
+  # Bins per marginal histogram, and how they are drawn: "bars" (filled steps,
+  # readable when clusters overlap) or "step" (outline only).
+  n_bins: 30
+  hist_element: "bars"
+legend:
+  ncols: 2

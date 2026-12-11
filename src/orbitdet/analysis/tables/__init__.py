@@ -21,6 +21,9 @@ from .config import (
 from .goodness_of_fit import GoodnessOfFitTable, build_goodness_of_fit_frame
 from .latex import AATableWriter, LatexTableWriter, escape_latex
 from .parameter_table import (
+    COLUMNS as PARAMETER_COLUMNS,
+)
+from .parameter_table import (
     DEFAULT_PARAMETER_NAMES,
     EstimationParameterTable,
     build_parameter_frame,
@@ -59,6 +62,7 @@ __all__ = [
     "build_goodness_of_fit_frame",
     "build_parameter_frame",
     "DEFAULT_PARAMETER_NAMES",
+    "PARAMETER_COLUMNS",
     "ResidualSummary",
     "SourceResidualSummary",
     "ObservatoryResidualSummary",

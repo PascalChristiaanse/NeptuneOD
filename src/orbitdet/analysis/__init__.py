@@ -97,6 +97,11 @@ from .tables import (
     escape_latex,
     resolve_table_builder,
 )
+from .transit import (
+    DEFAULT_TRANSIT_GAP_SECONDS,
+    TransitErrorComponents,
+    compute_transit_error_components,
+)
 from .views import (
     ARCSEC_PER_RADIAN,
     rotate,
@@ -127,6 +132,10 @@ __all__ = [
     # Clustering
     "cluster_by_gap",
     "split_by_gap",
+    # Transit decomposition
+    "TransitErrorComponents",
+    "compute_transit_error_components",
+    "DEFAULT_TRANSIT_GAP_SECONDS",
     # Covariance
     "marginal_sigmas",
     "block_sigmas",

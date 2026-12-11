@@ -1,0 +1,35 @@
+# @package _global_
+
+# Collection: the Voyager 2 astrometry of Triton.
+#
+# Voyager 2 is a spacecraft, not a ground station, so its observations are
+# collected on their own: the ground-based figure must not show them, and the
+# Voyager figure must show nothing else.
+#
+# ``jacobson2009_voyager`` is the chapter-5 dynamical model plus Voyager 2's
+# tabulated ephemeris, which is what the observation model needs to resolve the
+# receiver link end.
+
+defaults:
+  - /collection: voyager_collection
+  - /dynamics: jacobson2009_voyager
+  - /kernels: nep097
+  - /logging: default
+  - _self_
+
+seed: 42
+
+propagation:
+  set_integrated_result: false
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+
+# Time settings — the Jacobson (1991) tables span 1988-05-09 to 1989-09-24.
+start_date: 1988-1-1T12:00:00
+end_date: 1990-1-1T12:00:00
+initial_epoch: 1989-08-25T12:00:00

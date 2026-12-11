@@ -1,0 +1,47 @@
+""" Constants shared by more than one chapter.
+
+This file declares no rules.  It sorts before every other chapter in the
+``workflow/chapters/*.smk`` glob, so the names below are defined by the time a
+chapter that uses them is included.
+
+Only put something here when two or more chapters need it.  A constant that one
+chapter owns belongs in that chapter, next to the rules that read it.
+"""
+
+import pandas as pd
+from snakemake.utils import Paramspace
+
+#: The pole models the initial state is fitted for, from the workflow config.
+#: The pole comparison and initial state estimation stages read the same list.
+POLE_MODELS = config["pole_models"]
+
+#: The initial state estimation is its own stage, see
+#: workflow/chapters/initial_state_estimation.smk.  The GM sweep and the
+#: parameter sweeps consume its artifacts.
+INITIAL_ESTIMATION_FOLDER = f"{RESULTS_ROOT}/initial_state_estimation"
+
+#: LaTeX styles every table is written in.  Must match the ``writer.styles``
+#: list in the table configs under ``conf/tables/``.
+TABLE_STYLES = ["booktabs", "aa"]
+
+#: The parameter-combination sweep stage.  The GM sweep chapter reads the
+#: gravity group's fits from here rather than running its own.
+PARAMETER_SWEEP_FOLDER = f"{RESULTS_ROOT}/parameter_sweeps"
+
+#: The parameter-combination sweep groups.  One CSV per group: a row per fit, a
+#: column per parameter, True meaning that fit estimates it.
+SWEEP_GROUPS = ["gravity", "pole"]
+
+#: The truth table of each sweep group, as a Paramspace over its CSV.  The
+#: ``sweep_spec`` wildcard is the row, e.g.
+#: ``neptune_GM-True_triton_GM-False_neptune_j2_j4-False``.
+SWEEP_PARAMSPACES = {
+    group: Paramspace(
+        pd.read_csv(f"conf/parameter_sweeps/{group}.csv"),
+        filename_params="*",
+        single_wildcard="sweep_spec",
+        # ``~`` is Paramspace's default, but Hydra's override grammar rejects it.
+        param_sep="-",
+    )
+    for group in SWEEP_GROUPS
+}

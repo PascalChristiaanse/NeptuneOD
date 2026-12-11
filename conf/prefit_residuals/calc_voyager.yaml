@@ -1,0 +1,39 @@
+# @package _global_
+
+# Residual stage: the Voyager 2 astrometry with respect to NEP097.
+#
+# The dynamical model carries Voyager 2's tabulated ephemeris, which the
+# observation model needs to resolve the receiver link end.  Triton's own
+# ephemeris still comes from SPICE, so the residuals are taken with respect to
+# NEP097.
+
+defaults:
+  - /datasets/voyager@datasets.voyager
+  - /dynamics: jacobson2009_voyager
+  - /kernels: nep097
+  - /logging: default
+  - _self_
+
+seed: 42
+
+observations: "results/prefit_residuals/voyager/observations.tudat"
+standard_frame: "results/prefit_residuals/voyager/standard_frame.parquet"
+
+propagation:
+  set_integrated_result: false
+
+observation_source:
+  type: null
+  propagation_result: null
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+
+# Time settings — the Jacobson (1991) tables span 1988-05-09 to 1989-09-24.
+start_date: 1988-1-1T12:00:00
+end_date: 1990-1-1T12:00:00
+initial_epoch: 1989-08-25T12:00:00

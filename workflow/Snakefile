@@ -30,7 +30,14 @@ for _chapter in sorted(Path(workflow.basedir, "chapters").glob("*.smk")):
 
 rule all:
     input:
-        rules.all_chapter_3.input,
+        rules.all_parameter_sweeps.input,
+        rules.all_gm_sweep.input,
         rules.all_chapter_5.input,
-        # rules.all_prefit_residuals_toy.input,
+        rules.all_pole_comparison.input,
+        rules.all_initial_state_estimation.input,
+        rules.all_dynamics_validation.input,
+        rules.all_interior_moon_influence.input,
+        rules.all_terrestrial_planet_influence.input,
+        rules.all_prefit_residuals.input,
+        rules.all_final_ephemeris.input,
 

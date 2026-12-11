@@ -12,5 +12,5 @@ defaults:
   - /figures/_base
   - _self_
 
-simulation_result: "results/chapter_3/pole_sweep/IAU2015/propagation_result.tudat"
-formal_errors: "results/chapter_3/propagated_formal_errors.npz"
+simulation_result: "results/pole_comparison/IAU2015/propagation_result.tudat"
+formal_errors: "results/initial_state_estimation/IAU2015/jacobson2009/propagated_formal_errors.npz"

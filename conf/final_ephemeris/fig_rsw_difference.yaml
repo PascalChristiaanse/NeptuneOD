@@ -1,0 +1,54 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_simulation_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name final_ephemeris/fig_rsw_difference``.  The base supplies
+# logging, the seed, the kernel set and the artifact defaults; the keys below
+# describe this figure.
+#
+# The figure decomposes ``relative_position(Triton Spice, Triton)`` into the RSW
+# frame.  That dependent variable is the fitted trajectory minus NEP097, so the
+# figure *is* the RSW difference of the final ephemeris with respect to NEP097 -
+# no separate reference result is needed.
+#
+# ``dependent_variable_index: 2`` selects it from the four variables
+# ``conf/final_ephemeris/estimation_final.yaml`` declares, in that order:
+#   0 keplerian_state(Triton Spice)   1 keplerian_state(Triton)
+#   2 relative_position               3 relative_velocity
+#
+# The kernel set is overridden because ``/figures/_simulation`` composes
+# ``/kernels: classical``, which turns ``use_default_kernels`` on.  The fit ran
+# against ``nep097_gaia``, so the figure must resolve the same ephemerides.
+
+defaults:
+  - /figures/_simulation
+  - override /kernels: nep097_gaia
+  - _self_
+
+plotter: "RSWDistance"
+dependent_variable_index: 2
+output_file: "rsw_difference.pdf"
+central_body: "Neptune"
+figure:
+  paper_size: half_height
+titles:
+  r: "Radial (R)"
+  s: "Transverse (S)"
+  w: "Cross-track (W)"
+  norm: "L2 Norm of RSW"
+  suptitle: "RSW Difference of the Final {body1} Ephemeris w.r.t. {body2} (centered on {central_body})"
+axes:
+  x_label: "Epoch"
+  # Display unit for the RSW components: "m" or "km".
+  unit: "km"
+  y_label: "Difference [km]"
+  hover_x_label: "Epoch"
+  hover_y_label: "Difference [km]"
+styling:
+  colors: ["black"]
+legend:
+  panel: "top_right"
+  corner: "top_right"
+  frameon: true
+  framealpha: 0.6

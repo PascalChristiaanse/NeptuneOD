@@ -1,0 +1,41 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name final_ephemeris/fig_postfit_scan_gaia``.
+#
+# ``ResidualsScan`` rotates each residual into the along-scan / across-scan
+# frame using the ``scan_angle`` column, so it only works on a collection whose
+# rows carry one.  Gaia's archive does; the NSDB and Voyager collections do not,
+# which is why this figure is Gaia-only.
+#
+# The two panels share one y axis, so the along-scan and across-scan residuals
+# are directly comparable: Gaia's along-scan direction is measured far more
+# precisely, and the shared scale makes that difference visible.
+
+defaults:
+  - /figures/_residuals
+  - _self_
+
+plotter: "ResidualsScan"
+output_file: "postfit_scan_gaia.pdf"
+# Standard-frame column(s) the series are grouped by (colour/marker/legend).
+group_by: "observatory_code"
+figure:
+  paper_size: half_height
+titles:
+  al: "Along-Scan"
+  ac: "Across-Scan"
+  suptitle_scan: "Gaia Scan-Frame Post-Fit Residuals for {target_name} with respect to NEP097"
+axes:
+  x_label: "Epoch [Date TDB]"
+  y_label: "Residual [arcsec]"
+  unit: "arcsec"   # Display unit for residuals: "arcsec" or "mas"
+  hover_x_label: "Epoch [Date TDB]"
+  hover_y_label: "Residual [arcsec]"
+styling:
+  palette: "tol_muted"
+  marker_size: 30
+legend:
+  ncols: 1

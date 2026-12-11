@@ -1,0 +1,51 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_simulation_figure.py``.
+#
+# This file is a Hydra root config: the rules select it with
+# ``--config-name initial_state_estimation/fig_rsw_initial_state_dynamics_models``.
+#
+# The plotter resolves body radii from the kernel pool, so it needs the kernels.
+
+defaults:
+  - /figures/_simulation
+  - _self_
+plotter: "RSWDistanceComparison"
+dependent_variable_index: 2
+output_file: "rsw_initial_state_dynamics_models.pdf"
+central_body: "Neptune"
+labels:
+  # Must match DYNAMICS_MODELS order in
+  # workflow/chapters/initial_state_estimation.smk, which is the order the rule
+  # passes the results in.  One figure is drawn per pole model, so the labels
+  # are the same for every one.
+  - "Base"
+  - "Point-mass moons"
+  # - "Ring approximation"
+  - "Wang et al. (2023)"
+figure:
+  paper_size: half_height
+styling:
+  palette: "okabe_ito"
+  # Four series overlaid on the same axes sit almost on top of each other, so
+  # they are drawn semi-transparent and thin enough that every one shows
+  # through.  Raise ``alpha`` toward 1.0 if the lines need to be more solid.
+  alpha: 0.6
+  linewidth: 1.0
+legend:
+  panel: "top_right"
+  corner: "top_right"
+  frameon: true
+  framealpha: 0.6
+titles:
+  r: "Radial (R)"
+  s: "Transverse (S)"
+  w: "Cross-track (W)"
+  norm: "L2 Norm of RSW"
+  suptitle: "RSW Separation of {body2} w.r.t. {body1} (centered on {central_body})\nInitial State Estimation: Dynamics Models"
+axes:
+  x_label: "Epoch"
+  unit: "km"
+  y_label: "Distance [km]"
+  hover_x_label: "Epoch"
+  hover_y_label: "Distance [km]"

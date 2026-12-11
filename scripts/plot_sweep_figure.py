@@ -14,8 +14,8 @@ the figure and the table cannot disagree about what a fit did.
 Runnable standalone::
 
     python scripts/plot_sweep_figure.py \\
-        --config-name chapter_3/fig_specification_curve_gravity \\
-        sweep_table=results/chapter_3/parameter_sweeps/gravity/gravity_sweep_comparison.csv
+        --config-name parameter_sweeps/fig_specification_curve_gravity \\
+        sweep_table=results/parameter_sweeps/gravity/gravity_sweep_comparison.csv
 
 Each figure config is a Hydra root config, so selecting it with ``--config-name``
 is all a rule has to do.
@@ -74,7 +74,7 @@ def _load_sweep_table(cfg: DictConfig) -> pd.DataFrame:
 @hydra.main(
     version_base=None,
     config_path="../conf",
-    config_name="chapter_3/fig_specification_curve_gravity",
+    config_name="parameter_sweeps/fig_specification_curve_gravity",
 )
 @enforce_initialization
 def main(cfg: DictConfig):

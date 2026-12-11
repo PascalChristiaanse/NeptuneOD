@@ -1,0 +1,88 @@
+# @package _global_
+
+# Estimation: the final Triton ephemeris.
+#
+# Every design decision of the final fit lives here:
+#
+#   dynamics          Wang et al. (2023), plus the Voyager 2 and Gaia bodies
+#   parameters        initial state + pole position + pole librations order 1
+#   weighting         hybrid_geometric_v2 for ground-based, fixed for Voyager 2,
+#                     fixed scan components for Gaia
+#   outlier rejection per-set thresholds (5" Voyager 2, 1.5" otherwise)
+#
+# The dynamics and kernel set are selected per run by the Snakemake rule, which
+# overrides them with the values the collection was built with.  They are
+# repeated here so the config is runnable on its own.
+#
+# ``dependent_variables`` are saved into the final-iteration result, so the RSW
+# figure selects one by index.  Index 2 is
+# ``relative_position(Triton Spice, Triton)`` - the difference between the
+# fitted trajectory and NEP097, which is what the RSW figure decomposes.
+
+defaults:
+  - /dynamics: Wang2023_voyager_gaia
+  - /kernels: nep097_gaia
+  # The Voyager 2 and Gaia ephemerides are tabulated from their datasets, so the
+  # environment builder needs the dataset configs even though the observations
+  # themselves come from the collection.  ``/collection`` supplies them; it is
+  # the same collection the collection stage built, so the two cannot drift.
+  - /collection: classical_plus_voyager_plus_gaia
+  - /weighting: voyager_fixed_gaia_fixed_scan
+  - /outlier_rejection: per_set_thresholds
+  - /logging: default
+  - _self_
+
+estimation:
+  max_iterations: 10
+  max_iterations_without_improvement: 3
+  minimum_residual_change: 1.0e-7
+  parameters_to_estimate:
+    initial_state: true
+    iau_rotation_model_pole: true
+    iau_rotation_model_pole_librations_order1: true
+
+seed: 42
+
+# The observation collection and the frame it was built from.  Snakemake
+# overrides both with the paths of the rule's inputs.
+observations: "results/final_ephemeris/observation_collection/observations.tudat"
+standard_frame: "results/final_ephemeris/observation_collection/standard_frame.parquet"
+
+# The estimator's propagator does not need a stored integrated result.
+propagation:
+  set_integrated_result: false
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+
+# Time settings.  The arc must clear the observation window by at least a year on
+# each side; ``solve_estimation`` enforces it.
+#
+# The arc is deliberately wider than the observations need.  The covariance can
+# only be propagated where the fit integrated the variational equations, so this
+# window is also the limit of ``propagate_covariance``.  The requested output
+# range is 1950 .. 2050, and the arc adds a year at each end so the interpolator
+# is never evaluated at its own boundary - the formal errors are visibly
+# ill-conditioned there (a one-day step at the edge moved sigma_R from 586 km to
+# 1068 km on the previous 1960 .. 2026 arc).
+start_date: 1949-1-1T12:00:00
+end_date: 2051-1-1T12:00:00
+initial_epoch: 1989-08-25T00:00:00
+
+dependent_variables:
+  - type: keplerian_state
+    body: "Triton Spice"
+    central_body: "Neptune"
+  - type: keplerian_state
+    body: "Triton"
+    central_body: "Neptune"
+  - type: relative_position
+    body: "Triton Spice"
+    secondary_body: "Triton"
+  - type: relative_velocity
+    body: "Triton Spice"
+    secondary_body: "Triton"

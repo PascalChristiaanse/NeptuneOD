@@ -1,0 +1,12 @@
+# @package _global_
+
+defaults:
+  - /interior_moon_influence/prop_base
+  - override /dynamics: jacobson2009_point_mass_moons
+  - override /kernels: nep098
+  - _self_
+
+
+start_date: 1900-1-1T12:00:00
+end_date: 2050-1-1T12:00:00
+initial_epoch: 1989-08-25T00:00:00

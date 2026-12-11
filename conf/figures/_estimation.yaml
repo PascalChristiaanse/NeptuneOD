@@ -3,7 +3,7 @@
 # Base for the estimation figures drawn by ``scripts/plot_estimation_figure.py``.
 #
 # Every estimation figure reads one serialized ``EstimationOutput``.  The
-# default points at the chapter 3 initial state fit, so a figure runs with no
+# default points at the initial state fit, so a figure runs with no
 # arguments; the rules override it with the path of their input.
 #
 # Figures that rotate the covariance into the RSW frame compose an experiment
@@ -14,4 +14,4 @@ defaults:
   - /figures/_base
   - _self_
 
-estimation_output: "results/chapter_3/estimation_output.tudat"
+estimation_output: "results/initial_state_estimation/IAU2015/jacobson2009/estimation_output.tudat"

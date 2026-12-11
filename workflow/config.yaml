@@ -13,3 +13,10 @@ results_root: "results"
 
 # Number of cores used when a launch target does not pass --cores.
 cores: 4
+
+# Neptune pole models compared by the pole comparison stage.  The initial state
+# estimation stage fits the Triton initial state once per entry, so both stages
+# read this one list.
+pole_models:
+  - "IAU2015"
+  - "Pole_Model_Jacobson2009"

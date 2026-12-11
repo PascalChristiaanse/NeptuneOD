@@ -299,7 +299,7 @@ class TestRendering:
 class TestStateColumns:
     """A non-boolean column is a state, drawn as its value rather than a cell.
 
-    The chapter 3 pole sweep draws its libration order as two boolean rows, so
+    The pole sweep draws its libration order as two boolean rows, so
     this covers the generic fallback: any column that is not boolean is written
     as its value instead of being drawn as an on/off cell.
     """

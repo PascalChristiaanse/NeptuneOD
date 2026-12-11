@@ -1,6 +1,6 @@
 # Table: parameter updates of one GM-sweep fit.
 #
-# The same producer and writer as the chapter 3 parameter-change table, but the
+# The same producer and writer as the initial state parameter-change table, but the
 # parameter names differ: a GM fit estimates the initial state *and* one or two
 # gravitational parameters, so the vector is longer than the six Cartesian
 # elements and the extra rows need naming.

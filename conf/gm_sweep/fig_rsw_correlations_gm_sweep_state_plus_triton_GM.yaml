@@ -1,0 +1,42 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_estimation_figure.py``.
+#
+# This file is a Hydra root config: the rules select it with
+# ``--config-name gm_sweep/fig_rsw_correlations_gm_sweep_state_plus_triton_GM``.
+#
+# This figure rotates the covariance into the RSW frame (or resolves body
+# radii), so it composes the estimation experiment: the environment is then
+# exactly the one the fit used, rather than a second, possibly divergent,
+# definition of the same bodies.
+
+defaults:
+  - /initial_state_estimation: estimation_pole_models
+  - _self_
+
+estimation_output: "results/parameter_sweeps/gravity/neptune_GM-False_triton_GM-True_neptune_j2_j4-False/estimation_output.tudat"
+plotter: "CovarianceCorrelationPairGrid"
+output_file: "rsw_correlations_gm_sweep_state_plus_triton_GM.pdf"
+suptitle: "Covariance and correlation (1σ) [RSW frame]\nTriton $G M$ only"
+rotate_to_rsw: true
+body_name: "Triton"
+central_body_name: "Neptune"
+# One name per estimated parameter, in parameter-vector order.  TudatPy puts the
+# initial state first, then the scalar parameters, so the six Cartesian elements
+# come first and the gravitational parameters follow.  Only the first six are
+# rotated into RSW; the GM entries are left in their own units.
+parameter_names:
+  - "R"
+  - "S"
+  - "W"
+  - "v_R"
+  - "v_S"
+  - "v_W"
+  - "$G M_{\\mathrm{T}}$"
+n_sigma: 1.0
+annotation: true
+decimal_places: 2
+cmap: "coolwarm"
+figure:
+  width: 7.0
+  height: 7.0

@@ -13,7 +13,7 @@ defaults:
 plotter: "RSWDistanceDifference"
 # Index into each result's ordered dependent variables.  Index 2 is
 # relative_position(Triton Spice, Triton) in the order declared in
-# conf/chapter_3/prefit_propagation.yaml.
+# conf/pole_comparison/prefit_propagation.yaml.
 dependent_variable_index: 2
 output_file: "trajectory_rsw_difference.pdf"
 central_body: "Neptune"

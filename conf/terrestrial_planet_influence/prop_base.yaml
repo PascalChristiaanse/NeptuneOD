@@ -1,0 +1,48 @@
+# @package _global_
+
+defaults:
+  - /dynamics: jacobson2009
+  - /kernels: nep097
+  - /logging: default
+  - _self_
+
+integrator:
+  type: "BulirschStoer"
+  maximum_number_of_steps: 8
+  fixed_step_size: 30000
+
+seed: 42
+
+start_date: 1900-1-1T12:00:00
+end_date: 2100-1-1T12:00:00
+initial_epoch: 1900-01-01T12:00:00
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+
+propagation:
+  set_integrated_result: true
+
+dependent_variables:
+- type: keplerian_state
+  body: "Triton Spice"
+  central_body: "Neptune"
+- type: keplerian_state
+  body: "Triton"
+  central_body: "Neptune"
+- type: relative_position
+  body: "Triton Spice"
+  secondary_body: "Triton"
+- type: relative_velocity
+  body: "Triton Spice"
+  secondary_body: "Triton"
+- type: modified_equinoctial_state
+  body: "Triton Spice"
+  central_body: "Neptune"
+- type: modified_equinoctial_state
+  body: "Triton"
+  central_body: "Neptune"

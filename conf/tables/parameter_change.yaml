@@ -32,7 +32,7 @@ columns:
   - "relative_change_percent"
   - "change_factor"
 
-# Display names per parameter, in parameter-vector order.  The chapter 3 fits
+# Display names per parameter, in parameter-vector order.  The initial state fits
 # estimate Triton's Cartesian initial state, so the default (x, y, z, v_x, v_y,
 # v_z) applies; name them here to label a different parameter set.
 # parameter_names:

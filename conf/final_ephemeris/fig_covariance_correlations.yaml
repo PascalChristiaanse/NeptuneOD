@@ -1,0 +1,50 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_estimation_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name final_ephemeris/fig_covariance_correlations``.
+#
+# ``CovarianceCorrelationPairGrid`` rotates the covariance into the RSW frame, so
+# it rebuilds the system of bodies and needs the epochs on the context.  It
+# therefore composes the estimation experiment rather than ``/figures/_base``:
+# the environment is then exactly the one the fit used, instead of a second,
+# possibly divergent, definition of the same bodies.
+#
+# The parameter vector is ten elements long, in this order:
+#   0..5  initial state            [x, y, z, v_x, v_y, v_z]
+#   6..7  pole position            [alpha_0, delta_0]
+#   8..9  pole librations order 1  [alpha_1, delta_1]
+#
+# Only the first six are rotated into RSW; the pole block is left in its own
+# units, which is what ``_rotate_covariance_to_rsw`` does for N > 6.  The names
+# below must therefore cover all ten, or the last four would be labelled ``p6``.
+
+defaults:
+  - /final_ephemeris: estimation_final
+  - _self_
+
+estimation_output: "results/final_ephemeris/estimation/estimation_output.tudat"
+plotter: "CovarianceCorrelationPairGrid"
+output_file: "covariance_correlations.pdf"
+rotate_to_rsw: true
+body_name: "Triton"
+central_body_name: "Neptune"
+parameter_names:
+  - "R"
+  - "S"
+  - "W"
+  - "v_R"
+  - "v_S"
+  - "v_W"
+  - "$\\alpha_0$"
+  - "$\\delta_0$"
+  - "$\\alpha_1$"
+  - "$\\delta_1$"
+n_sigma: 1.0
+annotation: true
+decimal_places: 2
+cmap: "coolwarm"
+figure:
+  width: 10.0
+  height: 10.0

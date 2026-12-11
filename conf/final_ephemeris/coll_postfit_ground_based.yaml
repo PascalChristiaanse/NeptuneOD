@@ -1,0 +1,42 @@
+# @package _global_
+
+# Collection: the ground-based astrometry of Triton, for the post-fit residuals.
+#
+# The NSDB datasets only.  Voyager 2 and Gaia are collected separately, because
+# the residual plotters draw every row of the collection they are given and the
+# ground-based figure must not show either of them.
+#
+# The dynamics model is the one the final ephemeris fit used, so the collection
+# is built against the same environment.  The kernel set is NEP097, which is the
+# ephemeris the residuals are taken with respect to.
+
+defaults:
+  - /collection: atanas_triton_generated
+  - /dynamics: Wang2023
+  - /kernels: nep097
+  - /logging: default
+  - _self_
+
+seed: 42
+
+# The collection stage only builds observations, so the propagator's integrated
+# result is not needed here.
+propagation:
+  set_integrated_result: false
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+
+# Time settings — the window the collection is built over.  It must bracket
+# every observation epoch: the environment tabulates Triton's interpolated SPICE
+# ephemeris over this window only, and outside it the interpolator extrapolates
+# silently instead of failing.  The NSDB datasets span 1963-03-05 to 2024-12-04.
+start_date: 1960-1-1T12:00:00
+end_date: 2026-1-1T12:00:00
+# ``Wang2023`` carries an explicit a priori state that is only valid at this
+# epoch, so the environment must be built from here.
+initial_epoch: 1989-08-25T00:00:00

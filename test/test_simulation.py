@@ -1006,6 +1006,131 @@ class TestGetPropagatorSettings:
         args = mock_translational.call_args[0]
         assert list(args[3]) == state
 
+    @patch("orbitdet.simulation.propagation.spice.get_body_cartesian_state_at_epoch")
+    @patch("orbitdet.simulation.propagation.prop_setup.propagator.translational")
+    def test_configured_initial_state_is_used_instead_of_spice(
+        self,
+        mock_translational,
+        mock_get_state,
+        basic_config,
+        mock_runtime_context,
+    ):
+        """A body's ``initial_state`` config entry replaces the SPICE lookup."""
+        state = [136840855.0, -65847864.0, -320611661.0, -3620.576, -2231.892, -1086.935]
+        basic_config.bodies_to_propagate.Triton.initial_state = state
+
+        get_propagator_settings(
+            basic_config,
+            mock_runtime_context,
+            MagicMock(),
+            MagicMock(),
+            [],
+        )
+
+        mock_get_state.assert_not_called()
+        assert list(mock_translational.call_args[0][3]) == state
+
+    @patch("orbitdet.simulation.propagation.spice.get_body_cartesian_state_at_epoch")
+    @patch("orbitdet.simulation.propagation.prop_setup.propagator.translational")
+    def test_configured_initial_state_is_coerced_to_float(
+        self,
+        mock_translational,
+        mock_get_state,
+        basic_config,
+        mock_runtime_context,
+    ):
+        """OmegaConf may hand back ints; tudatpy needs a float state vector."""
+        basic_config.bodies_to_propagate.Triton.initial_state = [1, 2, 3, 4, 5, 6]
+
+        get_propagator_settings(
+            basic_config,
+            mock_runtime_context,
+            MagicMock(),
+            MagicMock(),
+            [],
+        )
+
+        state = list(mock_translational.call_args[0][3])
+        assert state == [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+        assert all(isinstance(value, float) for value in state)
+
+    @patch("orbitdet.simulation.propagation.spice.get_body_cartesian_state_at_epoch")
+    @patch("orbitdet.simulation.propagation.prop_setup.propagator.translational")
+    def test_configured_initial_state_mixes_with_spice_per_body(
+        self,
+        mock_translational,
+        mock_get_state,
+        mock_runtime_context,
+    ):
+        """Bodies without a configured state still fall back to SPICE."""
+        config = OmegaConf.create(
+            {
+                "global_frame_orientation": "J2000",
+                "bodies_to_propagate": {
+                    "Triton": {
+                        "central_body": "Neptune",
+                        "initial_state": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+                    },
+                    "Proteus": {
+                        "central_body": "Neptune",
+                    },
+                },
+                "propagation": {"set_integrated_result": True},
+            }
+        )
+        mock_get_state.return_value = [7.0, 8.0, 9.0, 10.0, 11.0, 12.0]
+
+        get_propagator_settings(
+            config,
+            mock_runtime_context,
+            MagicMock(),
+            MagicMock(),
+            [],
+        )
+
+        # Only Proteus needs SPICE.
+        assert mock_get_state.call_count == 1
+        assert mock_get_state.call_args[1]["target_body_name"] == "Proteus"
+        assert list(mock_translational.call_args[0][3]) == [
+            1.0,
+            2.0,
+            3.0,
+            4.0,
+            5.0,
+            6.0,
+            7.0,
+            8.0,
+            9.0,
+            10.0,
+            11.0,
+            12.0,
+        ]
+
+    @patch("orbitdet.simulation.propagation.spice.get_body_cartesian_state_at_epoch")
+    @patch("orbitdet.simulation.propagation.prop_setup.propagator.translational")
+    def test_explicit_initial_state_overrides_configured_state(
+        self,
+        mock_translational,
+        mock_get_state,
+        basic_config,
+        mock_runtime_context,
+    ):
+        """The explicit argument wins over the config, for the combination validator."""
+        basic_config.bodies_to_propagate.Triton.initial_state = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+        explicit = [9.0, 9.0, 9.0, 9.0, 9.0, 9.0]
+
+        get_propagator_settings(
+            basic_config,
+            mock_runtime_context,
+            MagicMock(),
+            MagicMock(),
+            [],
+            initial_state=explicit,
+        )
+
+        mock_get_state.assert_not_called()
+        assert list(mock_translational.call_args[0][3]) == explicit
+
 
 class TestModuleExports:
     """Tests for module-level exports."""

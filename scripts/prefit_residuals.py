@@ -190,7 +190,16 @@ def _install_propagated_ephemeris(
     central_body = cfg.bodies_to_propagate[body].central_body
 
     logger.info("Loading propagation result from %s", result_path)
-    result = load_tudat_object(prop.SingleArcSimulationResults, result_path)
+    # The estimation stage saves a ``SingleArcVariationalSimulationResults``
+    # (it propagates the state transition matrices alongside the state), while
+    # the propagation stage saves a plain ``SingleArcSimulationResults``.
+    # TudatPy's ``load_from_binary`` checks the concrete type, so the variational
+    # form has to be named explicitly and unwrapped to its dynamics results.
+    try:
+        result = load_tudat_object(prop.SingleArcSimulationResults, result_path)
+    except RuntimeError:
+        variational = load_tudat_object(prop.SingleArcVariationalSimulationResults, result_path)
+        result = variational.dynamics_results
 
     state_history = result.state_history
     if not state_history:

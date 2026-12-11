@@ -47,6 +47,7 @@ from orbitdet.visualization import (
     CovarianceCorrelationPairGrid,
     CovarianceEllipses,
     ParameterCorrelationHeatmap,
+    ParameterHistoryComparison,
     ParameterHistoryPerIteration,
     ResidualRMSPerIteration,
 )
@@ -63,10 +64,16 @@ logger = logging.getLogger(__name__)
 FIGURE_BUILDERS = {
     "ResidualRMSPerIteration": ResidualRMSPerIteration,
     "ParameterCorrelationHeatmap": ParameterCorrelationHeatmap,
+    "ParameterHistoryComparison": ParameterHistoryComparison,
     "ParameterHistoryPerIteration": ParameterHistoryPerIteration,
     "CovarianceEllipses": CovarianceEllipses,
     "CovarianceCorrelationPairGrid": CovarianceCorrelationPairGrid,
 }
+
+#: Plotters that overlay several estimation outputs on one figure.  They read
+#: ``cfg.estimation_outputs`` (a list) and ``cfg.labels`` (one per output)
+#: instead of the single ``cfg.estimation_output``.
+MULTI_OUTPUT_PLOTTERS = {"ParameterHistoryComparison"}
 
 
 def _load_estimation_output(cfg: DictConfig) -> est_an.EstimationOutput:
@@ -74,6 +81,50 @@ def _load_estimation_output(cfg: DictConfig) -> est_an.EstimationOutput:
     path = cfg.estimation_output
     logger.info("Loading estimation output from %s", path)
     return load_tudat_object(est_an.EstimationOutput, path)
+
+
+def _load_estimation_outputs(cfg: DictConfig) -> tuple[list, list[str]]:
+    """Load every fit named by ``cfg.estimation_outputs``, with its label.
+
+    A diverged fit has no parameters to plot, so it is dropped from the overlay -
+    and its label has to be dropped with it, or every fit after it would be
+    mislabelled.  The labels are positional, so they are filtered by the same
+    indices as the outputs.
+    """
+    paths = [str(path) for path in cfg.estimation_outputs]
+    if not paths:
+        raise ValueError("cfg.estimation_outputs is empty; nothing to overlay.")
+
+    labels = cfg.get("labels")
+    labels = list(labels) if labels is not None else None
+    if labels is not None and len(labels) != len(paths):
+        # A mismatch is the rule's bug, not the fit's; keep the labels as given
+        # so the error surfaces rather than being silently truncated.
+        logger.warning(
+            "labels has %d entries but %d estimation output(s) were given.",
+            len(labels),
+            len(paths),
+        )
+
+    outputs = []
+    kept_labels = []
+    for index, path in enumerate(paths):
+        report = read_divergence_report(Path(path).parent)
+        if report is not None:
+            logger.warning(
+                "Skipping diverged fit at %s: %s",
+                path,
+                (report.get("exception") or {}).get("message", "unknown error"),
+            )
+            continue
+        logger.info("Loading estimation output from %s", path)
+        outputs.append(load_tudat_object(est_an.EstimationOutput, path))
+        if labels is not None and index < len(labels):
+            kept_labels.append(str(labels[index]))
+
+    if not outputs:
+        raise ValueError("Every fit named by cfg.estimation_outputs diverged; nothing to overlay.")
+    return outputs, (kept_labels if labels is not None else None)
 
 
 def _inject_epochs(cfg: DictConfig, ctx) -> None:
@@ -125,6 +176,16 @@ def main(cfg: DictConfig):
     # ``initialize`` writes the run metadata and freezes the config, so it runs
     # after the figure config has been merged in.
     ctx = initialize(cfg)
+
+    # An overlay drops the diverged fits and draws the rest, so it is handled
+    # before the single-output divergence check below.
+    if figure_cfg.get("plotter") in MULTI_OUTPUT_PLOTTERS:
+        logger.info("Plotting figure '%s'...", name)
+        outputs, labels = _load_estimation_outputs(cfg)
+        builder(figure_cfg, outputs, labels).plot()
+        logger.info("Figure '%s' written to %s", name, output_dir())
+        show_or_serve(cfg)
+        return
 
     # A diverged fit leaves no artifact, only a sidecar saying so.  The rule
     # still declares a PDF, so a placeholder figure carrying the reason is

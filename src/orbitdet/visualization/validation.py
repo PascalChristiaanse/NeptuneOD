@@ -136,6 +136,11 @@ def _integrator_order(integrator_type: str) -> int:
             return 12
         case "RKF1412":
             return 14
+        case "BulirschStoer":
+            # The generic entry: the order is set by ``maximum_number_of_steps``
+            # in the config, which this mapping cannot see.  8 is the value the
+            # production configs use.
+            return 8
         case "BulirschStoer6":
             return 6
         case "BulirschStoer8":

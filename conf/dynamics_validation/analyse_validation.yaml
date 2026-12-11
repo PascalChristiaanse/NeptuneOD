@@ -1,0 +1,47 @@
+# @package _global_
+
+# Experiment: analyse integrator validation results and draw the figures.
+#
+# Reads the ``validation_results.npz`` files written by
+# ``scripts/validate_integrator.py`` for one dynamics model and draws the
+# convergence figures.  It also enforces the tolerance gate: a timestep whose
+# position RMS exceeds ``validation.reference_line.value`` fails the stage.
+#
+#     python scripts/analyse_validation.py \
+#         --config-name dynamics_validation/analyse_validation \
+#         hydra.run.dir=results/<stage>/<model> \
+#         validation_dir=results/<stage>/<model>
+
+defaults:
+  - /logging: default
+  - _self_
+
+seed: 42
+
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+
+# The directory holding this model's validation_results.npz files.  The rule
+# overrides it with the model's results folder.
+validation_dir: "results/dynamics_validation"
+
+# The dynamics model whose results to analyse.  The rule overrides it with the
+# ``dynamics_model`` wildcard; the default is only for a standalone run.
+dynamics_model: "jacobson2009"
+
+validation:
+  # When set, only this integrator's figures are drawn.  The per-integrator
+  # figure rule overrides it; the family figures need it unset.
+  integrator_type: null
+  # Horizontal reference line on the error axis, and the tolerance the gate
+  # enforces.  14 km is one tenth of Gaia's estimated resolution of Triton.
+  reference_line:
+    enabled: true
+    value: 14000.0  # [m]
+    label: "Gaia resolution / 10 (14 km)"
+    color: "red"
+    linestyle: "--"
+    linewidth: 1.5

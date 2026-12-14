@@ -23,6 +23,7 @@ output_file: "equinoctial_difference.pdf"
 labels:
   - "Jacobson (2009)"
   - "Point-mass moons"
+  - "Point-mass moons, DE440 Triton GM"
   # - "Ring approximation"
   - "Wang et al. (2023)"
   # GM sweep: same model, different Neptune GM.

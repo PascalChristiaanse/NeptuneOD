@@ -21,6 +21,7 @@ labels:
   # One entry per comparison result, in the order the rule passes them:
   # every variant except the base, which is the reference.
   - "Point-mass moons - Jacobson (2009)"
+  - "Point-mass moons, DE440 Triton GM - Jacobson (2009)"
   # - "Ring approximation - Jacobson (2009)"
   - "Wang et al. (2023) - Jacobson (2009)"
   # GM sweep: same model, different Neptune GM.

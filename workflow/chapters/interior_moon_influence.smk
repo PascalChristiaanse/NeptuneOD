@@ -10,6 +10,10 @@ INTERIOR_MOON_INFLUENCE_FOLDER = "results/interior_moon_influence"
 VARIANTS = [
     "prop_base",
     "prop_point_mass",
+    # Same point-mass model, but the parent field GM is BODY8 - BODY801 (DE440
+    # Triton) instead of BODY8 - Triton_Jacobson.  See
+    # conf/dynamics/jacobson2009_point_mass_moons_de440_triton.yaml.
+    "prop_point_mass_de440_triton",
     # "prop_ring_approximation",
     "prop_wang2023",
     # GM sweep: identical models, only Neptune's GM differs.  See

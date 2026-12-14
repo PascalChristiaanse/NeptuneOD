@@ -102,6 +102,33 @@ handle on their mass.
 `conf/interior_moon_influence/prop_gm_planet_only.yaml` and
 `prop_gm_planet_plus_inner_moons.yaml`, both `defaults: /interior_moon_influence/prop_base`.
 
+### 3.2b The DE440-Triton point-mass variant
+
+`prop_point_mass_de440_triton` is the point-mass model with the parent field GM
+derived from the DE440 Triton GM instead of the Jacobson (2009) one:
+
+| Variant | Field GM (km³/s²) | Triton GM subtracted from `BODY8` |
+|---|---|---|
+| `prop_point_mass` | 6 835 099.502440 | `Triton_Jac` = 1 427.598140725034 |
+| `prop_point_mass_de440_triton` | 6 835 098.605117 | `BODY801` = 1 428.495462910464 |
+
+Both keep the DE440 system total `BODY8`, so the effective two-body GM is
+identical; only the split between the central field and the propagated body
+changes.  The 0.897322 km³/s² difference is exactly the Triton GM discrepancy,
+so the pair isolates that choice.
+
+Triton's own GM is already DE440 in **both** variants: `Triton` uses `central`
+gravity, which resolves through `gm_de440.tpc` to `BODY801`.  The Jacobson
+Triton GM only ever enters through the hard-coded field GM in
+`_setup_gravity_neptune_jacobson2009`.  The inner moons keep the Brozovic et al.
+(2020) Table 5 values unchanged.
+
+The new dynamics config expresses Neptune's field through
+`spherical_harmonic_augmented` rather than the deprecated `Jacobson2009` type,
+because the latter hard-codes its GM and cannot be overridden from the config.
+J2, J4 and the reference radius are Jacobson's, so the field is identical apart
+from the GM.
+
 ### 3.3 Workflow
 
 `VARIANTS` in `workflow/chapters/interior_moon_influence.smk` is now:
@@ -110,6 +137,7 @@ handle on their mass.
 VARIANTS = [
     "prop_base",
     "prop_point_mass",
+    "prop_point_mass_de440_triton",
     # "prop_ring_approximation",
     "prop_wang2023",
     "prop_gm_planet_only",
@@ -117,14 +145,15 @@ VARIANTS = [
 ]
 ```
 
-Figure labels were extended to match in `fig_rsw_vs_spice.yaml` (5),
-`fig_equinoctial_difference.yaml` (5) and `fig_rsw_difference.yaml` (4).
+Figure labels were extended to match in `fig_rsw_vs_spice.yaml` (6),
+`fig_equinoctial_difference.yaml` (6) and `fig_rsw_difference.yaml` (5).
 
 ### 3.4 Tests
 
-`test/test_gm_sweep_configs.py` (8 tests) pins each variant's GM, J2/J4, the
-absence of point-mass moons, the effective-GM ordering, and that the kernels and
-epochs are held fixed.  Run with:
+`test/test_gm_sweep_configs.py` (12 tests) pins each variant's GM, J2/J4, the
+absence of point-mass moons, the effective-GM ordering, that the kernels and
+epochs are held fixed, and that the DE440-Triton variant differs from
+`prop_point_mass` only in the parent GM.  Run with:
 
 ```bash
 python -m pytest test/test_gm_sweep_configs.py -q
@@ -261,8 +290,10 @@ New:
 conf/dynamics/jacobson2009_gm_sweep.yaml
 conf/dynamics/jacobson2009_gm_planet_only.yaml
 conf/dynamics/jacobson2009_gm_planet_plus_inner_moons.yaml
+conf/dynamics/jacobson2009_point_mass_moons_de440_triton.yaml
 conf/interior_moon_influence/prop_gm_planet_only.yaml
 conf/interior_moon_influence/prop_gm_planet_plus_inner_moons.yaml
+conf/interior_moon_influence/prop_point_mass_de440_triton.yaml
 test/test_gm_sweep_configs.py
 ```
 

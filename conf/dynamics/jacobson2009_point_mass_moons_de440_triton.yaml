@@ -1,0 +1,46 @@
+# @package _global_
+
+# Jacobson (2009) Neptune model with the inner moons interior to Triton added
+# as explicit point masses, and the parent field GM derived from the DE440
+# Triton GM instead of the Jacobson (2009) one.
+#
+# Identical to ``jacobson2009_point_mass_moons`` except for Neptune's field GM:
+#
+#   variant                    field GM (km^3/s^2)   effective GM (+ Triton)
+#   Jacobson Triton            6835099.502439672     6836527.100580397
+#   DE440 Triton (this file)   6835098.605117487     6836527.100580397
+#
+# Both keep the DE440 system total BODY8 = 6836527.100580397 km^3/s^2, but they
+# split it differently: the base case subtracts the Jacobson (2009) Table 1
+# Triton GM (1427.598140725034) from BODY8, this one subtracts the DE440 kernel
+# value BODY801 = 1428.495462910464.  The 0.897322 km^3/s^2 difference is
+# exactly the Triton GM discrepancy, so the two variants isolate that choice.
+#
+# Triton's own GM is already the DE440 value in both variants: ``Triton`` uses
+# ``central`` gravity, which resolves through ``gm_de440.tpc`` to BODY801.  The
+# inner moons keep the Brozovic et al. (2020) Table 5 values unchanged.
+#
+# Neptune's gravity is expressed through ``spherical_harmonic_augmented``
+# rather than the deprecated ``Jacobson2009`` type because the latter hard-codes
+# its GM in ``_setup_gravity_neptune_jacobson2009`` and cannot be overridden
+# from the config.  J2, J4 and the reference radius are Jacobson's, so the field
+# is identical apart from the GM.
+
+defaults:
+  - /dynamics/jacobson2009_point_mass_moons
+  - _self_
+
+bodies_to_create:
+  Neptune:
+    gravity:
+      type: "spherical_harmonic_augmented"
+      # BODY8 - BODY801, both from gm_de440.tpc.
+      gravitational_parameter: 6835098.605117487e9
+      terms:
+        # Jacobson (2009)
+        J2: 3408.428530717952e-6
+        J4: -33.398917590066e-6
+      reference_radius: 25225000 # m, Jacobson (2009)
+      # The inner moons are explicit point masses in this model, so nothing is
+      # folded into the quadrupole.
+      perturbing_bodies: {}

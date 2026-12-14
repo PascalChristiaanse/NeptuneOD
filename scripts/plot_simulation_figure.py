@@ -214,6 +214,48 @@ def _load_results(cfg: DictConfig) -> list[prop.SimulationResults]:
     return results
 
 
+def _series_order(cfg: DictConfig, n_series: int) -> list[int]:
+    """Return the draw order for the overlaid series.
+
+    The rule passes the results in ``VARIANTS`` order, which is the order the
+    models were built in, not the order that reads best.  ``series_order`` in
+    the figure config reorders them for drawing only: it lists the *original*
+    indices in the order they should be drawn, so the workflow stays the single
+    source of truth for which variants exist and the figure decides how to
+    present them.
+
+    Reordering matters because the styling channels are positional: colour,
+    dash pattern and width are all cycled in draw order.  Grouping the models
+    that share a gravity field next to each other is what keeps their colours
+    from colliding by coincidence.
+
+    Parameters
+    ----------
+    cfg : DictConfig
+        The figure's own configuration block.
+    n_series : int
+        Number of series that will actually be drawn.
+
+    Returns
+    -------
+    list[int]
+        Original indices, in draw order.
+
+    Raises
+    ------
+    ValueError
+        If ``series_order`` is not a permutation of ``range(n_series)``.
+    """
+    order = cfg.get("series_order")
+    if order is None:
+        return list(range(n_series))
+
+    order = [int(index) for index in order]
+    if sorted(order) != list(range(n_series)):
+        raise ValueError(f"series_order must be a permutation of 0..{n_series - 1}, got {order}.")
+    return order
+
+
 def _load_results_with_labels(
     cfg: DictConfig,
 ) -> tuple[list[prop.SimulationResults], list[str] | None]:
@@ -223,20 +265,27 @@ def _load_results_with_labels(
     its label has to be dropped with it, or every curve after it would be
     mislabelled.  The labels are positional, so they are filtered by the same
     indices as the results.
+
+    ``series_order`` is applied last, so it indexes the surviving series: a
+    figure that reorders its curves does not have to know which fits diverged.
     """
     paths = [str(path) for path in cfg.simulation_results]
     diverged = _diverged_indices(paths)
     results = _load_results(cfg)
 
     labels = cfg.get("labels")
-    if labels is None:
-        return results, None
-    labels = list(labels)
-    if len(labels) != len(paths):
+    if labels is not None:
+        labels = list(labels)
+        if len(labels) == len(paths):
+            labels = [label for index, label in enumerate(labels) if index not in diverged]
         # A mismatch is the rule's bug, not the fit's; keep the labels as given
         # so the error surfaces rather than being silently truncated.
-        return results, labels
-    return results, [label for index, label in enumerate(labels) if index not in diverged]
+
+    order = _series_order(cfg, len(results))
+    results = [results[index] for index in order]
+    if labels is not None and len(labels) == len(order):
+        labels = [labels[index] for index in order]
+    return results, labels
 
 
 def _furnish_kernels(cfg: DictConfig) -> None:

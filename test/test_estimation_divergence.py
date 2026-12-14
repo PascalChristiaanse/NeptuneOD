@@ -72,9 +72,7 @@ class TestSummariseSolverLog:
 
     def test_parses_a_negative_first_update(self):
         """The solver prints no space before a negative number."""
-        summary = summarise_solver_log(
-            "Current residual: 1.0\nParameter update-5.7e+11  1.4e+12\n"
-        )
+        summary = summarise_solver_log("Current residual: 1.0\nParameter update-5.7e+11  1.4e+12\n")
 
         assert summary["last_parameter_update"] == pytest.approx([-5.7e11, 1.4e12])
 
@@ -233,8 +231,10 @@ class TestOverlaySkipsDivergedFits:
         bad.mkdir()
         write_divergence_report(bad, _DIVERGED_ERROR, log_text=_DIVERGED_LOG)
 
-        paths = [str(good / "final_iteration_simulation_results.tudat"),
-                 str(bad / "final_iteration_simulation_results.tudat")]
+        paths = [
+            str(good / "final_iteration_simulation_results.tudat"),
+            str(bad / "final_iteration_simulation_results.tudat"),
+        ]
 
         assert module._diverged_indices(paths) == {1}
 
@@ -273,6 +273,78 @@ class TestOverlaySkipsDivergedFits:
         assert results == ["result"]
         assert labels is None
 
+    def test_series_order_reorders_results_and_labels(self, tmp_path, monkeypatch):
+        """Draw order is a presentation choice, so it lives in the figure config."""
+        from omegaconf import OmegaConf
+
+        module = self._module()
+        cfg = OmegaConf.create(
+            {
+                "simulation_results": [str(tmp_path / f"r{i}.tudat") for i in range(3)],
+                "labels": ["a", "b", "c"],
+                "series_order": [2, 0, 1],
+            }
+        )
+        monkeypatch.setattr(module, "_load_results", lambda _cfg: ["ra", "rb", "rc"])
+
+        results, labels = module._load_results_with_labels(cfg)
+
+        assert results == ["rc", "ra", "rb"]
+        assert labels == ["c", "a", "b"]
+
+    def test_series_order_indexes_the_surviving_series(self, tmp_path, monkeypatch):
+        """A figure must not have to know which fits diverged to reorder them."""
+        from omegaconf import OmegaConf
+
+        module = self._module()
+        cfg = OmegaConf.create(
+            {
+                "simulation_results": [str(tmp_path / f"r{i}.tudat") for i in range(3)],
+                "labels": ["a", "b", "c"],
+                "series_order": [1, 0],
+            }
+        )
+        # The middle fit diverged, so only "a" and "c" are drawn; series_order
+        # then swaps those two.
+        monkeypatch.setattr(module, "_diverged_indices", lambda _paths: {1})
+        monkeypatch.setattr(module, "_load_results", lambda _cfg: ["ra", "rc"])
+
+        results, labels = module._load_results_with_labels(cfg)
+
+        assert results == ["rc", "ra"]
+        assert labels == ["c", "a"]
+
+    def test_series_order_must_be_a_permutation(self, tmp_path, monkeypatch):
+        from omegaconf import OmegaConf
+
+        module = self._module()
+        cfg = OmegaConf.create(
+            {
+                "simulation_results": [str(tmp_path / f"r{i}.tudat") for i in range(3)],
+                "series_order": [0, 0, 1],
+            }
+        )
+        monkeypatch.setattr(module, "_load_results", lambda _cfg: ["ra", "rb", "rc"])
+
+        with pytest.raises(ValueError, match="permutation"):
+            module._load_results_with_labels(cfg)
+
+    def test_absent_series_order_keeps_the_rule_order(self, tmp_path, monkeypatch):
+        from omegaconf import OmegaConf
+
+        module = self._module()
+        cfg = OmegaConf.create(
+            {
+                "simulation_results": [str(tmp_path / f"r{i}.tudat") for i in range(3)],
+                "labels": ["a", "b", "c"],
+            }
+        )
+        monkeypatch.setattr(module, "_load_results", lambda _cfg: ["ra", "rb", "rc"])
+
+        results, labels = module._load_results_with_labels(cfg)
+
+        assert results == ["ra", "rb", "rc"]
+        assert labels == ["a", "b", "c"]
 
 
 class TestDivergenceNoticeFigure:

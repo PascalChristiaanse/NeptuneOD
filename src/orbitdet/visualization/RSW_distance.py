@@ -11,6 +11,7 @@ from tudatpy.dynamics import propagation_setup as prop_setup
 
 from orbitdet.utility import create_dependent_variable_dictionary
 from orbitdet.visualization.base import _make_hover_formatter
+from orbitdet.visualization.envelope import envelope_window_seconds, moving_window_extrema
 from orbitdet.visualization.palettes import palette
 from orbitdet.visualization.simulation_base import SimulationPlot, _cfg_get
 
@@ -375,6 +376,177 @@ def legend_placement(plot_cfg) -> tuple[int, str]:
     return PANEL_NAMES[panel], LEGEND_CORNERS[corner]
 
 
+#: Moving-window reductions accepted by ``styling.envelope_mode``.
+#:
+#: ``max``
+#:     Draw only the window maximum.  This is the reduction a signed
+#:     oscillation needs: the peak of each cycle survives, and the dense band
+#:     that used to hide the other series collapses to one line.
+#: ``minmax``
+#:     Draw a filled band between the window minimum and maximum, plus both
+#:     edges.  Use this when the lower excursion matters as much as the upper.
+ENVELOPE_MODES: dict[str, str] = {
+    "max": "upper envelope only",
+    "minmax": "filled band between the window minimum and maximum",
+}
+
+#: Reduction used when ``styling.envelope_days`` is set but no mode is named.
+DEFAULT_ENVELOPE_MODE = "max"
+
+
+def envelope_mode(plot_cfg) -> str | None:
+    """Resolve how a configured moving-window reduction is drawn.
+
+    Returns ``None`` when ``styling.envelope_days`` is unset, which means every
+    sample is plotted.
+
+    Parameters
+    ----------
+    plot_cfg : DictConfig
+        The figure's own configuration block.
+
+    Returns
+    -------
+    str or None
+        One of the keys of :data:`ENVELOPE_MODES`, or ``None``.
+
+    Raises
+    ------
+    ValueError
+        If the configured mode is not recognised.
+    """
+    if envelope_window_seconds(plot_cfg) is None:
+        return None
+    mode = str(_cfg_get(plot_cfg, "styling", "envelope_mode", default=DEFAULT_ENVELOPE_MODE))
+    if mode not in ENVELOPE_MODES:
+        known = ", ".join(ENVELOPE_MODES)
+        raise ValueError(f"Unknown envelope mode '{mode}'. Known: {known}.")
+    return mode
+
+
+def envelope_series(plot_cfg, epochs, values):
+    """Reduce one series to its moving-window extrema when the config asks for it.
+
+    The reduction is what keeps a high-frequency oscillation from aliasing into
+    a solid band that hides every other series in the panel.  It is applied per
+    series, on that series' own epoch grid, so results with different cadences
+    can still be overlaid.
+
+    Parameters
+    ----------
+    plot_cfg : DictConfig
+        The figure's own configuration block.
+    epochs : np.ndarray
+        Sample epochs in seconds since J2000, ascending.
+    values : np.ndarray
+        The series to reduce, the same length as ``epochs``.
+
+    Returns
+    -------
+    tuple
+        ``(epochs, low, high, mode)``.  ``mode`` is ``None`` when no window is
+        configured, and ``low``/``high`` are then the original series (with
+        ``low`` set to ``None``).  For ``mode == "max"`` only ``high`` is
+        populated; for ``mode == "minmax"`` both edges are.
+    """
+    mode = envelope_mode(plot_cfg)
+    values = np.asarray(values, dtype=float)
+    if mode is None:
+        return np.asarray(epochs, dtype=float), None, values, None
+
+    window_seconds = envelope_window_seconds(plot_cfg)
+    centres, lows, highs = moving_window_extrema(epochs, [values], window_seconds)
+    low = None if mode == "max" else lows[0]
+    return centres, low, highs[0], mode
+
+
+def plot_envelope(
+    ax,
+    times,
+    low,
+    high,
+    mode,
+    *,
+    color,
+    linestyle=None,
+    label=None,
+    linewidth=None,
+    alpha=None,
+    band_alpha=0.25,
+    zorder=None,
+):
+    """Draw one reduced series in the style its envelope mode implies.
+
+    Parameters
+    ----------
+    ax : matplotlib.axes.Axes
+        The panel to draw on.
+    times : array-like
+        Window-centre epochs, already converted to matplotlib dates.
+    low, high : np.ndarray or None
+        The window edges.  ``low`` is ``None`` for ``mode == "max"``.
+    mode : str or None
+        The reduction mode returned by :func:`envelope_series`.  ``None`` draws
+        a plain line through ``high``.
+    color : str
+        Line and band colour.
+    linestyle : str or tuple, optional
+        Line style, from :func:`line_style_collection`.  ``None`` leaves
+        matplotlib's default.
+    label : str, optional
+        Legend label, applied to the upper line (not the band).
+    linewidth, alpha : float, optional
+        Line width and line alpha.
+    band_alpha : float, optional
+        Opacity of the filled band in ``minmax`` mode.  Defaults to ``0.25``.
+    zorder : float, optional
+        Draw order.  Use :func:`zorder_for_width` so a thin line sits on top of
+        a thick one instead of being buried by it.  The band is drawn one step
+        below its own edges.
+    """
+    if mode == "minmax":
+        ax.fill_between(
+            times,
+            low,
+            high,
+            color=color,
+            alpha=band_alpha,
+            linewidth=0.0,
+            zorder=None if zorder is None else zorder - 0.5,
+        )
+        ax.plot(
+            times,
+            low,
+            color=color,
+            linestyle=linestyle,
+            linewidth=linewidth,
+            alpha=alpha,
+            zorder=zorder,
+        )
+        ax.plot(
+            times,
+            high,
+            color=color,
+            linestyle=linestyle,
+            linewidth=linewidth,
+            alpha=alpha,
+            label=label,
+            zorder=zorder,
+        )
+        return
+
+    ax.plot(
+        times,
+        high,
+        color=color,
+        linestyle=linestyle,
+        linewidth=linewidth,
+        alpha=alpha,
+        label=label,
+        zorder=zorder,
+    )
+
+
 def add_panel_legend(axes, plot_cfg, n_entries: int) -> None:
     """Draw one legend inside the configured panel.
 
@@ -608,14 +780,24 @@ class RSWDistance(SimulationPlot):
             (to_length_unit(rsw_components[:, 2], unit), titles["w"]),
             (to_length_unit(rsw_norm, unit), titles["norm"]),
         ]
+        # The moving-window reduction is applied per series, on the series' own
+        # epoch grid, so a high-frequency oscillation collapses to its envelope
+        # instead of aliasing into a band that hides the other panels' curves.
+        band_alpha = float(_cfg_get(plot_cfg, "styling", "envelope_alpha", default=0.25))
+        epoch_seconds = _datetimes_to_seconds_since_j2000(times)
         for index, (ax, (values, title)) in enumerate(zip(axes, series)):
-            ax.plot(
-                times,
-                values,
+            centres, low, high, mode = envelope_series(plot_cfg, epoch_seconds, values)
+            plot_envelope(
+                ax,
+                _seconds_since_j2000_to_datetimes(centres),
+                low,
+                high,
+                mode,
                 color=color_for(colors, index),
                 linestyle=line_style_for(linestyles, index),
                 linewidth=line_width_for(linewidths, index),
                 zorder=zorder_for_width(linewidths, index),
+                band_alpha=band_alpha,
             )
             ax.set_title(title)
             ax.grid(True, alpha=0.3)
@@ -645,11 +827,21 @@ class RSWDistanceComparison(SimulationPlot):
     ``labels``.  This is how two dynamical variants (e.g. two Neptune pole
     models) are compared on a single figure without a second plotter.
 
+    A component that oscillates many times per pixel - the cross-track
+    separation oscillates once per Triton orbit, ~9300 times over a 150-year
+    arc - aliases into a solid band that hides every other series.  Set
+    ``styling.envelope_days`` to reduce each series to its moving-window
+    extrema before drawing it; see :func:`envelope_series`.
+
     Parameters
     ----------
     cfg : DictConfig
         The figure's own configuration block (``conf/figures/<name>.yaml``).
         ``central_body`` is read from here (default ``"Neptune"``).
+        ``styling.envelope_days`` (days, default unset) enables the
+        moving-window reduction; ``styling.envelope_mode`` selects ``"max"``
+        (upper edge only, the default) or ``"minmax"`` (filled band);
+        ``styling.envelope_alpha`` sets the band opacity.
     results : list[prop.SimulationResults]
         The propagation results to overlay, in plotting order.
     position_dependent_variable : SingleDependentVariableSaveSettings
@@ -746,19 +938,29 @@ class RSWDistanceComparison(SimulationPlot):
             (None, titles["norm"]),
         ]
 
+        # Each result keeps its own epoch grid, so the reduction is applied per
+        # series rather than on a shared grid.
+        band_alpha = float(_cfg_get(plot_cfg, "styling", "envelope_alpha", default=0.25))
+        series_epochs = [_datetimes_to_seconds_since_j2000(times) for times, _, _ in decomposed]
+
         for ax, (column, title) in zip(axes, panels):
-            for index, ((times, components, norm), label) in enumerate(
-                zip(decomposed, self.labels)
-            ):
+            for index, ((_, components, norm), label) in enumerate(zip(decomposed, self.labels)):
                 values = norm if column is None else components[:, column]
-                ax.plot(
-                    times,
-                    to_length_unit(values, unit),
-                    label=label,
+                centres, low, high, mode = envelope_series(
+                    plot_cfg, series_epochs[index], to_length_unit(values, unit)
+                )
+                plot_envelope(
+                    ax,
+                    _seconds_since_j2000_to_datetimes(centres),
+                    low,
+                    high,
+                    mode,
                     color=color_for(colors, index),
                     linestyle=line_style_for(linestyles, index),
+                    label=label,
                     linewidth=line_width_for(linewidths, index),
                     alpha=alpha,
+                    band_alpha=band_alpha,
                     zorder=zorder_for_width(linewidths, index),
                 )
             ax.set_title(title)
@@ -927,21 +1129,31 @@ class RSWDistanceDifference(SimulationPlot):
             (None, titles["norm"]),
         ]
 
+        # The comparisons were resampled onto the reference grid, so every
+        # series shares one epoch vector.
+        band_alpha = float(_cfg_get(plot_cfg, "styling", "envelope_alpha", default=0.25))
+        series_epochs = [_datetimes_to_seconds_since_j2000(times) for times, _, _ in decomposed]
+
         for ax, (column, title) in zip(axes, panels):
-            for index, ((times, components, norm), label) in enumerate(
-                zip(decomposed, self.labels)
-            ):
+            for index, ((_, components, norm), label) in enumerate(zip(decomposed, self.labels)):
                 if column is None:
                     values = ref_norm - norm
                 else:
                     values = ref_components[:, column] - components[:, column]
-                ax.plot(
-                    times,
-                    to_length_unit(values, unit),
-                    label=label,
+                centres, low, high, mode = envelope_series(
+                    plot_cfg, series_epochs[index], to_length_unit(values, unit)
+                )
+                plot_envelope(
+                    ax,
+                    _seconds_since_j2000_to_datetimes(centres),
+                    low,
+                    high,
+                    mode,
                     color=color_for(colors, index),
                     linestyle=line_style_for(linestyles, index),
+                    label=label,
                     linewidth=line_width_for(linewidths, index),
+                    band_alpha=band_alpha,
                     zorder=zorder_for_width(linewidths, index),
                 )
             # The zero reference sits below every series, so a thick line

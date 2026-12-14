@@ -20,7 +20,7 @@
 # fitted trajectory and NEP097, which is what the RSW figure decomposes.
 
 defaults:
-  - /dynamics: Wang2023_voyager_gaia
+  - /dynamics: point_masses_de440_voyager_gaia
   - /kernels: nep097_gaia
   # The Voyager 2 and Gaia ephemerides are tabulated from their datasets, so the
   # environment builder needs the dataset configs even though the observations

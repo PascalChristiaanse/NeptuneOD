@@ -6,6 +6,7 @@ from .dependent_variable_differenced import (
     DifferencedDependentVariables,
     DifferencedDependentVariablesPerResult,
 )
+from .envelope import envelope_window_seconds, moving_window_extrema, moving_window_max
 from .error_ratio import TrueToFormalErrorRatio
 from .estimation_base import EstimationPlot
 from .gaia_transit_errors import GaiaTransitErrorComponents
@@ -59,6 +60,9 @@ __all__ = [
     "DifferencedDependentVariables",
     "DifferencedDependentVariablesPerResult",
     "TrueToFormalErrorRatio",
+    "envelope_window_seconds",
+    "moving_window_extrema",
+    "moving_window_max",
     "GaiaTransitErrorComponents",
     "IntegratorConvergence",
     "IntegratorErrorVsTime",

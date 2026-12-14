@@ -27,6 +27,7 @@ import numpy as np
 import pandas as pd
 
 from orbitdet.visualization.base import _make_hover_formatter
+from orbitdet.visualization.envelope import envelope_window_seconds, moving_window_extrema
 from orbitdet.visualization.simulation_base import ArrayPlot, _cfg_get
 
 __all__ = ["TrueToFormalErrorRatio"]
@@ -59,53 +60,6 @@ def _safe_ratio(numerator: np.ndarray, denominator: np.ndarray) -> np.ndarray:
     usable = np.isfinite(denominator) & (denominator > 0.0) & np.isfinite(numerator)
     ratio[usable] = numerator[usable] / denominator[usable]
     return ratio
-
-
-def _envelope(epochs: np.ndarray, series: list[np.ndarray], window_days: float):
-    """Reduce each series to its min/max envelope over fixed time windows.
-
-    Returns the window-centre epochs and, for each input series, two arrays of
-    the same length: the window minimum and the window maximum.  NaN samples are
-    ignored, so a window whose samples are all undefined yields NaN rather than
-    a spurious zero.
-
-    Parameters
-    ----------
-    epochs : np.ndarray
-        Sample epochs in seconds since J2000, ascending.
-    series : list[np.ndarray]
-        The series to reduce, each the same length as ``epochs``.
-    window_days : float
-        Window width in days.
-
-    Returns
-    -------
-    tuple
-        ``(centres, lows, highs)`` where ``centres`` is in seconds since J2000
-        and ``lows``/``highs`` are lists with one array per input series.
-    """
-    epochs = np.asarray(epochs, dtype=float)
-    window_seconds = window_days * 86400.0
-    # Bin index per sample, relative to the first epoch, so the windows tile the
-    # arc without depending on an absolute calendar boundary.
-    bins = np.floor((epochs - epochs[0]) / window_seconds).astype(int)
-    unique_bins = np.unique(bins)
-
-    centres = np.empty(unique_bins.size)
-    lows = [np.full(unique_bins.size, np.nan) for _ in series]
-    highs = [np.full(unique_bins.size, np.nan) for _ in series]
-
-    for position, bin_index in enumerate(unique_bins):
-        mask = bins == bin_index
-        centres[position] = epochs[mask].mean()
-        for output_low, output_high, values in zip(lows, highs, series):
-            window = np.asarray(values, dtype=float)[mask]
-            finite = window[np.isfinite(window)]
-            if finite.size:
-                output_low[position] = finite.min()
-                output_high[position] = finite.max()
-
-    return centres, lows, highs
 
 
 class TrueToFormalErrorRatio(ArrayPlot):
@@ -192,12 +146,9 @@ class TrueToFormalErrorRatio(ArrayPlot):
         # matter how finely the archive is sampled.  Reducing each window to its
         # min/max envelope keeps the information a reader can actually use - how
         # large the ratio gets, and when - without the aliasing.
-        envelope_days = _cfg_get(plot_cfg, "styling", "envelope_days", default=None)
-        if envelope_days is not None:
-            envelope_days = float(envelope_days)
-            if envelope_days <= 0.0:
-                raise ValueError(f"styling.envelope_days must be positive, got {envelope_days}.")
-            envelope_epochs, lows, highs = _envelope(epochs, ratios, envelope_days)
+        envelope_seconds = envelope_window_seconds(plot_cfg)
+        if envelope_seconds is not None:
+            envelope_epochs, lows, highs = moving_window_extrema(epochs, ratios, envelope_seconds)
             times = _seconds_since_j2000_to_datetimes(envelope_epochs)
             ratios = list(zip(lows, highs))
 
@@ -238,7 +189,7 @@ class TrueToFormalErrorRatio(ArrayPlot):
             (ratios[3], titles["norm"]),
         ]
         for index, (ax, (values, title)) in enumerate(zip(axes, series)):
-            if envelope_days is None:
+            if envelope_seconds is None:
                 ax.plot(times, values, color=line_color, linewidth=line_width)
             else:
                 # ``ratios`` was replaced by the (low, high) pair per window.

@@ -27,6 +27,18 @@ def _seconds_since_j2000_to_datetimes(seconds_since_j2000):
     )
 
 
+def _datetimes_to_seconds_since_j2000(times) -> np.ndarray:
+    """Convert a :class:`pandas.DatetimeIndex` back to seconds since J2000.
+
+    ``DatetimeIndex.view("int64")`` yields counts in the index's own resolution,
+    which is nanoseconds on older pandas and seconds on newer ones.  Casting to
+    ``datetime64[s]`` first makes the conversion independent of that.
+    """
+    return (
+        np.asarray(times.astype("datetime64[s]").view("int64"), dtype=float) - _J2000_UNIX_SECONDS
+    )
+
+
 def _configure_datetime_axis(ax: plt.Axes) -> None:
     locator = mdates.AutoDateLocator(minticks=3, maxticks=8)
     ax.xaxis.set_major_locator(locator)
@@ -134,6 +146,168 @@ def color_collection(plot_cfg) -> list[str]:
 def color_for(colors: list[str], index: int) -> str:
     """Return the colour for series *index*, cycling through *colors*."""
     return colors[index % len(colors)]
+
+
+#: Line styles used when a figure config names none.
+#:
+#: Solid by default, matching :data:`DEFAULT_COLORS`: a single series per panel
+#: needs no second visual channel.  Set ``styling.linestyles`` to distinguish
+#: series that would otherwise sit on top of each other.
+DEFAULT_LINE_STYLES: list = ["-"]
+
+
+def _to_linestyle(value):
+    """Normalise one configured line style to something matplotlib accepts.
+
+    A YAML list such as ``[0, [5, 1]]`` is a dash pattern, but matplotlib wants
+    a tuple of tuples; an ``OmegaConf.ListConfig`` is not accepted at all.  A
+    string (``"-"``, ``"--"``, ``":"``, ``"-."``) is passed through unchanged.
+    """
+    if isinstance(value, str):
+        return value
+
+    sequence = list(value)
+    if len(sequence) == 2 and not isinstance(sequence[1], str):
+        offset, dashes = sequence
+        return (float(offset), tuple(float(step) for step in dashes))
+    return tuple(float(step) for step in sequence)
+
+
+def line_style_collection(plot_cfg) -> list:
+    """Return the line styles for this figure.
+
+    Configured positionally, cycled in order, exactly like
+    :func:`color_collection`::
+
+        styling:
+          linestyles: ["-", "--", ":", "-."]
+
+    A bare string is accepted for a single style.  Named styles (``"-"``,
+    ``"--"``, ``":"``, ``"-."``) cover most figures; a dash pattern may be given
+    as ``[offset, [on, off, ...]]`` when more than four styles are needed.
+
+    Line style is the second visual channel, so it is what separates series that
+    share a colour - or that overlap so closely that colour alone cannot tell
+    them apart.
+
+    Parameters
+    ----------
+    plot_cfg : DictConfig
+        The figure's own configuration block.
+
+    Returns
+    -------
+    list
+        The line styles to cycle through, in order.
+
+    Raises
+    ------
+    ValueError
+        If ``styling.linestyles`` is empty.
+    """
+    styles = _cfg_get(plot_cfg, "styling", "linestyles", default=None)
+    if styles is None:
+        return list(DEFAULT_LINE_STYLES)
+
+    if isinstance(styles, str):
+        styles = [styles]
+
+    styles = [_to_linestyle(style) for style in styles]
+    if not styles:
+        raise ValueError("styling.linestyles must name at least one style.")
+    return styles
+
+
+def line_style_for(styles: list, index: int):
+    """Return the line style for series *index*, cycling through *styles*."""
+    return styles[index % len(styles)]
+
+
+#: Line width used when a figure config names none.
+DEFAULT_LINEWIDTH = 1.5
+
+
+def line_width_collection(plot_cfg) -> list[float]:
+    """Return the line widths for this figure.
+
+    Configured positionally and cycled in order, like
+    :func:`color_collection` and :func:`line_style_collection`::
+
+        styling:
+          linewidths: [3.6, 0.9, 2.4]
+
+    ``styling.linewidth`` (a single value) is still honoured as the fallback, so
+    figures that predate per-series widths keep working.
+
+    Width is the third visual channel, and the one that survives exact overlap:
+    two curves that coincide to the pixel are indistinguishable by colour or
+    dash pattern, but a thin line drawn over a thick one reads as a thin line
+    inside a halo of the thicker colour.  See :func:`zorder_for_width` for the
+    ordering that makes that work.
+
+    Parameters
+    ----------
+    plot_cfg : DictConfig
+        The figure's own configuration block.
+
+    Returns
+    -------
+    list[float]
+        The line widths to cycle through, in order.
+
+    Raises
+    ------
+    ValueError
+        If ``styling.linewidths`` is empty or names a non-positive width.
+    """
+    widths = _cfg_get(plot_cfg, "styling", "linewidths", default=None)
+    if widths is None:
+        single = _cfg_get(plot_cfg, "styling", "linewidth", default=DEFAULT_LINEWIDTH)
+        return [float(single)]
+
+    if isinstance(widths, (int, float)):
+        widths = [widths]
+
+    widths = [float(width) for width in widths]
+    if not widths:
+        raise ValueError("styling.linewidths must name at least one width.")
+    if any(width <= 0.0 for width in widths):
+        raise ValueError(f"styling.linewidths must be positive, got {widths}.")
+    return widths
+
+
+def line_width_for(widths: list[float], index: int) -> float:
+    """Return the line width for series *index*, cycling through *widths*."""
+    return widths[index % len(widths)]
+
+
+def zorder_for_width(widths: list[float], index: int, base: float = 2.0) -> float:
+    """Return a z-order that draws thicker lines *behind* thinner ones.
+
+    Overlapping series are only distinguishable if the thinner line is on top:
+    it then reads as a thin line inside a halo of the thicker colour.  Drawing
+    the thick line last would bury the thin one completely.
+
+    The order is derived from the resolved width rather than from the series
+    index, so it stays correct when the width collection cycles and two series
+    share a width - they then share a z-order and fall back to draw order.
+
+    Parameters
+    ----------
+    widths : list[float]
+        The width collection, as returned by :func:`line_width_collection`.
+    index : int
+        The series index.
+    base : float, optional
+        Z-order of the thickest line.  Matplotlib draws lines at ``2`` by
+        default, above the grid, so that is the default here.
+
+    Returns
+    -------
+    float
+        The z-order for this series.
+    """
+    return base + (max(widths) - line_width_for(widths, index))
 
 
 #: Panel names for the 2x2 RSW grid, in ``axes`` order.
@@ -339,9 +513,7 @@ def _resample_rsw(decomposed, target_epochs: np.ndarray):
     times, components, norm = decomposed
     # ``times`` is a DatetimeIndex; convert to seconds since J2000 to match the
     # target grid.
-    # ``DatetimeIndex.view("int64")`` yields seconds since the Unix epoch for
-    # this index's resolution, so no nanosecond scaling is applied.
-    source_epochs = np.asarray(times.view("int64"), dtype=float) - _J2000_UNIX_SECONDS
+    source_epochs = _datetimes_to_seconds_since_j2000(times)
 
     if len(source_epochs) == len(target_epochs) and np.allclose(
         source_epochs, target_epochs, rtol=0.0, atol=1e-6
@@ -428,6 +600,8 @@ class RSWDistance(SimulationPlot):
         axes = np.asarray(axes).reshape(-1)
 
         colors = color_collection(plot_cfg)
+        linestyles = line_style_collection(plot_cfg)
+        linewidths = line_width_collection(plot_cfg)
         series = [
             (to_length_unit(rsw_components[:, 0], unit), titles["r"]),
             (to_length_unit(rsw_components[:, 1], unit), titles["s"]),
@@ -435,7 +609,14 @@ class RSWDistance(SimulationPlot):
             (to_length_unit(rsw_norm, unit), titles["norm"]),
         ]
         for index, (ax, (values, title)) in enumerate(zip(axes, series)):
-            ax.plot(times, values, color=color_for(colors, index))
+            ax.plot(
+                times,
+                values,
+                color=color_for(colors, index),
+                linestyle=line_style_for(linestyles, index),
+                linewidth=line_width_for(linewidths, index),
+                zorder=zorder_for_width(linewidths, index),
+            )
             ax.set_title(title)
             ax.grid(True, alpha=0.3)
             ax.format_coord = _make_hover_formatter(hover_x_label, hover_y_label)
@@ -549,12 +730,13 @@ class RSWDistanceComparison(SimulationPlot):
         axes = np.asarray(axes).reshape(-1)
 
         colors = color_collection(plot_cfg)
+        linestyles = line_style_collection(plot_cfg)
+        linewidths = line_width_collection(plot_cfg)
 
         # Overlaid series often sit on top of each other, so the line style is
         # configurable: a lower alpha and a thinner line let every series show
-        # through.  ``styling.alpha`` and ``styling.linewidth`` set them.
+        # through.  ``styling.alpha`` and ``styling.linewidths`` set them.
         alpha = float(_cfg_get(plot_cfg, "styling", "alpha", default=1.0))
-        linewidth = float(_cfg_get(plot_cfg, "styling", "linewidth", default=1.5))
 
         # Panel index -> (component column, title).  ``None`` selects the norm.
         panels = [
@@ -574,8 +756,10 @@ class RSWDistanceComparison(SimulationPlot):
                     to_length_unit(values, unit),
                     label=label,
                     color=color_for(colors, index),
+                    linestyle=line_style_for(linestyles, index),
+                    linewidth=line_width_for(linewidths, index),
                     alpha=alpha,
-                    linewidth=linewidth,
+                    zorder=zorder_for_width(linewidths, index),
                 )
             ax.set_title(title)
             ax.grid(True, alpha=0.3)
@@ -732,6 +916,8 @@ class RSWDistanceDifference(SimulationPlot):
         axes = np.asarray(axes).reshape(-1)
 
         colors = color_collection(plot_cfg)
+        linestyles = line_style_collection(plot_cfg)
+        linewidths = line_width_collection(plot_cfg)
 
         # Panel index -> (component column, title).  ``None`` selects the norm.
         panels = [
@@ -754,8 +940,13 @@ class RSWDistanceDifference(SimulationPlot):
                     to_length_unit(values, unit),
                     label=label,
                     color=color_for(colors, index),
+                    linestyle=line_style_for(linestyles, index),
+                    linewidth=line_width_for(linewidths, index),
+                    zorder=zorder_for_width(linewidths, index),
                 )
-            ax.axhline(0.0, color="black", linewidth=0.8, alpha=0.5)
+            # The zero reference sits below every series, so a thick line
+            # cannot be mistaken for the axis.
+            ax.axhline(0.0, color="black", linewidth=0.8, alpha=0.5, zorder=1.5)
             ax.set_title(title)
             ax.grid(True, alpha=0.3)
             ax.format_coord = _make_hover_formatter(hover_x_label, hover_y_label)

@@ -25,7 +25,16 @@ from .residual_qq import ResidualQQ
 from .residual_rms_per_iteration import ResidualRMSPerIteration
 from .residual_scatter import ResidualScatter
 from .residuals import NormalizedResiduals, NormalizedResidualScan, Residuals, ResidualsScan
-from .RSW_distance import RSWDistance, RSWDistanceComparison, RSWDistanceDifference
+from .RSW_distance import (
+    RSWDistance,
+    RSWDistanceComparison,
+    RSWDistanceDifference,
+    line_style_collection,
+    line_style_for,
+    line_width_collection,
+    line_width_for,
+    zorder_for_width,
+)
 from .rsw_distance_with_uncertainty import RSWDistanceWithUncertainty
 from .simulation_base import ArrayPlot, SimulationPlot
 from .specification_curve import SpecificationCurve
@@ -94,6 +103,11 @@ __all__ = [
     "RSWDistanceComparison",
     "RSWDistanceDifference",
     "RSWDistanceWithUncertainty",
+    "line_style_collection",
+    "line_style_for",
+    "line_width_collection",
+    "line_width_for",
+    "zorder_for_width",
     "StateHistory3D",
     "DEFAULT_STYLE",
     "apply_style",

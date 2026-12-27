@@ -1,0 +1,46 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name weighting_sensitivity_voyager/fig_normalized_residuals``.
+#
+# The figure draws the *post-fit* normalized residuals of one weighting-scheme
+# fit, grouped by observatory.  It reads the estimation output as well as the
+# collection, because the estimator's residuals are only in that artifact; the
+# script writes them back onto the collection before building the access layer.
+#
+# The collection is the one the estimation stage saved *after* outlier rejection,
+# so every row it holds was used in the fit.  ``filtered_observations`` is
+# therefore not set: there is nothing to diff against.
+
+defaults:
+  - /figures/_residuals
+  - _self_
+
+plotter: "NormalizedResiduals"
+# The estimation output the post-fit residuals are read from.  The rule overrides
+# it with the path of its input.
+estimation_output: null
+figure:
+  width: 16.54
+  height: 8.27
+normalization: "weights"
+# Score only the Voyager 2 observations: the ground-based and Gaia sets keep the
+# weighting the final ephemeris uses, so they are identical across the fits and
+# would only dilute the comparison.
+select: "observatory_code == 'Voyager 2'"
+titles:
+  ra: "Right Ascension"
+  dec: "Declination"
+  suptitle: "Normalized Residuals for {target_name}"
+axes:
+  x_label: "Epoch [Date TDB]"
+  y_label: "Normalized residual [$\\sigma$]"
+  hover_x_label: "Epoch [Date TDB]"
+  hover_y_label: "Normalized residual [$\\sigma$]"
+styling:
+  cmap: "tab10"
+  marker_size: 30
+legend:
+  ncols: 2

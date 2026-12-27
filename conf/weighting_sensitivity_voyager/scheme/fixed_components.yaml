@@ -1,0 +1,64 @@
+# @package _global_
+
+# Weighting sensitivity (Voyager 2): fixed RA/Dec sigmas split into random
+# (within-pass) and systematic (pass-to-pass) components.
+#
+# The Voyager 2 counterpart of the Gaia study's ``fixed_alac_components``.  That
+# scheme keeps the along/across-scan uncertainty as two components instead of one
+# sigma, so the systematic part correlates every pair of observations within a
+# transit.  Voyager 2 has no scan angle - it is a flyby with reduced RA/Dec
+# astrometry - so the same decomposition is applied directly in RA/Dec, with the
+# tracking pass (the 8 h timeframe) as the unit that shares a systematic offset.
+#
+# The values are measured from the final ephemeris' postfit Voyager 2 residuals
+# with ``orbitdet.analysis.transit.compute_transit_error_components`` at the 8 h
+# gap (411 observations in 101 passes): 0.188224 / 0.175884 arcsec random
+# (within pass) and 0.625771 / 0.250582 arcsec systematic (pass to pass), RA and
+# Dec.  They are transcribed here rather than derived by a rule, following the
+# Gaia scheme configs.
+#
+# Note the quadrature totals: 0.654 arcsec in RA and 0.306 arcsec in Dec, against
+# the nominal 1 arcsec ``fixed_1p0`` uses.  This scheme is therefore a genuinely
+# different point in the study, not a reparameterisation of the nominal weighting
+# - it changes the scale as well as the structure.  The RA sigma is in raw RA,
+# matching the ``layered`` scheme's ``{ra: 1.0, dec: 1.0}``; at Triton's
+# declination the ``cos(delta)`` factor is about 6%, which the fixed scheme
+# ignores too.
+#
+# See ``id.yaml`` for why the Gaia override is inherited, why the ground-based
+# default is held fixed, and why ``min_sigma_arcsec`` and the clustering are the
+# same for every scheme.
+
+weighting:
+  min_sigma_arcsec: 0.005
+  default:
+    strategy:
+      type: hybrid_geometric_v2
+  overrides:
+    - select: "data_source == 'gaia_archive'"
+      strategy:
+        type: fixed_scan_components
+        random_along_scan_mas: 0.382
+        random_across_scan_mas: 114.0
+        systematic_along_scan_mas: 10.4
+        systematic_across_scan_mas: 103.0
+    - select: "observatory_code == 'Voyager 2'"
+      strategy:
+        type: fixed_components
+        random_ra_arcsec: 0.188224
+        random_dec_arcsec: 0.175884
+        systematic_ra_arcsec: 0.625771
+        systematic_dec_arcsec: 0.250582
+        # The clustering level whose clusters share a systematic offset: one
+        # tracking pass.
+        level: timeframe
+      clustering:
+        levels:
+          - type: timeframe
+            gap_threshold_hours: 8.0
+            min_obs_per_frame: 1
+  clustering:
+    levels:
+      - type: timeframe
+        gap_threshold_hours: 8.0
+        min_obs_per_frame: 1

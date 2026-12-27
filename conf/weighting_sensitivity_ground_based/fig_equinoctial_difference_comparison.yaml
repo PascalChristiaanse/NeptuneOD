@@ -1,0 +1,85 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_simulation_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name weighting_sensitivity_ground_based/fig_equinoctial_difference_comparison``.
+#
+# The three weighting schemes' fitted trajectories, each differenced against the
+# kernel (SPICE) modified equinoctial state and overlaid on one axes.  This is
+# the equinoctial counterpart of ``fig_rsw_difference_comparison``: the RSW
+# overlay shows how far each scheme's fit sits from the kernel in the local
+# radial/transverse/cross-track frame, this one shows the same departure in the
+# orbit-averaged elements, where a slow secular drift reads as a trend in ``p``,
+# ``h`` and ``k`` rather than as an oscillation.
+#
+# ``DifferencedDependentVariablesPerResult`` differences two saved variables
+# *inside* every result, so each scheme contributes one line per panel.  The
+# indices follow the six variables
+# ``conf/weighting_sensitivity_ground_based/estimation.yaml`` declares:
+#   4 modified_equinoctial_state(Triton Spice)   <- reference (SPICE)
+#   5 modified_equinoctial_state(Triton)         <- comparison (fitted)
+#
+# ``labels`` is supplied per run by the rule, one per scheme in the order the
+# results are passed.
+#
+# ``envelope_days`` reduces each series to its moving-window maximum before
+# drawing it.  The semi-latus rectum and the eccentricity-vector components
+# oscillate at Triton's orbital period (5.877 d) or twice it, so over this
+# 100-year arc the raw line aliases into a solid band that hides every other
+# series.  Taking the maximum of each window keeps the peak of every cycle - how
+# far the scheme drifts - and collapses the band to one line per scheme.
+
+defaults:
+  - /weighting_sensitivity_ground_based: estimation
+  - _self_
+
+plotter: "DifferencedDependentVariablesPerResult"
+dependent_variable_index: 5
+comparison_dependent_variable_index: 4
+# The schemes' final-iteration trajectories, and the labels to draw them with.
+# The rule overrides both.
+simulation_results: []
+labels: []
+# All six panels share one A4 page.  ``paper_size`` is the size of the whole
+# figure, not of each panel.
+figure:
+  paper_size: full
+styling:
+  palette: "okabe_ito"
+  envelope_days: 30.0
+  envelope_mode: "max"
+  envelope_alpha: 0.25
+legend:
+  panel: "top_right"
+  corner: "top_right"
+  frameon: true
+  framealpha: 0.6
+titles:
+  suptitle: "Propagated minus SPICE Modified Equinoctial State of {associated_body} w.r.t. {secondary_body} per Weighting Scheme"
+  component_0: '$\Delta$ Semi-latus Rectum'
+  component_1: '$\Delta$ f (eccentricity vector, cos)'
+  component_2: '$\Delta$ g (eccentricity vector, sin)'
+  component_3: '$\Delta$ h (inclination vector, cos)'
+  component_4: '$\Delta$ k (inclination vector, sin)'
+  component_5: '$\Delta$ L (true longitude)'
+axes:
+  x_label: "Epoch"
+  # Only L is an angle; p, f, g, h and k are not, so only panel 5 is wrapped.
+  wrap_components: [5]
+  # One unit per element, in TudatPy's saved order: p, f, g, h, k, L.
+  y_label:
+    - "[m]"
+    - "[-]"
+    - "[-]"
+    - "[-]"
+    - "[-]"
+    - "[rad]"
+  hover_x_label: "Epoch"
+  hover_y_label:
+    - '$\Delta$ Semi-latus Rectum [m]'
+    - '$\Delta$ f (eccentricity vector, cos)'
+    - '$\Delta$ g (eccentricity vector, sin)'
+    - '$\Delta$ h (inclination vector, cos)'
+    - '$\Delta$ k (inclination vector, sin)'
+    - '$\Delta$ L (true longitude) [rad]'

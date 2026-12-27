@@ -1,0 +1,102 @@
+# @package _global_
+
+# Estimation: one weighting-scheme sensitivity fit.
+#
+# The experiment is the final ephemeris with two substitutions:
+#
+#   dynamics    ``jacobson2009_gm_planet_plus_inner_moons_voyager_gaia`` - the
+#               simplified Jacobson (2009) field with the inner moons folded into
+#               Neptune's GM, plus the two spacecraft as receiver link ends
+#   weighting   the scheme under test, selected per run by the Snakemake rule
+#
+# Everything else is held at the final-ephemeris values, because the study asks
+# what the ground-based weighting changes and nothing else.  In particular the
+# parameter set is the same ten parameters (state + pole + librations order 1),
+# so each fit absorbs the weighting difference into the same degrees of freedom.
+#
+# The rotation model is inherited from ``jacobson2009``
+# (``Pole_Model_Jacobson2009``).  It is deprecated and its a-priori pole is
+# suspect, but the pole position and its librations are estimated, so the
+# a-priori values are not what the comparison turns on: every strategy starts
+# from the same pole and converges to its own.
+#
+# The kernel set is ``nep097_gaia`` rather than ``nep097_gaia_inner_moons``
+# because this dynamics model does not create the inner moons as bodies - their
+# mass is folded into the GM - so ``nep097.bsp`` covers every body the fit
+# resolves.  ``nep097_gaia`` is what the final ephemeris' collection was built
+# with, so the reference ephemeris the RSW figures are drawn against is
+# unchanged.
+#
+# ``dependent_variables`` are saved into the final-iteration result, so the RSW
+# and equinoctial figures select one by index.  Index 2 is
+# ``relative_position(Triton Spice, Triton)`` - the difference between the
+# fitted trajectory and NEP097, which is what the RSW figure decomposes.  Indices
+# 4 and 5 are the two modified equinoctial states, which the equinoctial figure
+# differences against each other.
+
+defaults:
+  - /dynamics: jacobson2009_gm_planet_plus_inner_moons_voyager_gaia
+  - /kernels: nep097_gaia
+  # The Voyager 2 and Gaia ephemerides are tabulated from their datasets, so the
+  # environment builder needs the dataset configs even though the observations
+  # themselves come from the collection.  ``/collection`` supplies them; it is
+  # the same collection the collection stage built, so the two cannot drift.
+  - /collection: classical_plus_voyager_plus_gaia
+  - /weighting: voyager_fixed_gaia_fixed_scan
+  # The scheme under test is its own group, composed *after* the fixed-weighting
+  # config so it replaces only the ground-based default and inherits the Gaia and
+  # Voyager 2 overrides.  The rule selects it with
+  # ``weighting_sensitivity_ground_based/scheme=<scheme>``; overriding ``weighting`` instead
+  # would replace the whole group and drop those overrides.
+  - /weighting_sensitivity_ground_based/scheme: hybrid_geometric_v2
+  - /outlier_rejection: per_set_thresholds
+  - /parameters: state_pole_position_libration_order1
+  - /logging: default
+  - _self_
+
+seed: 42
+
+# The observation collection and the frame it was built from.  Snakemake
+# overrides both with the paths of the rule's inputs.
+observations: "results/final_ephemeris/observation_collection/observations.tudat"
+standard_frame: "results/final_ephemeris/observation_collection/standard_frame.parquet"
+
+# The estimator's propagator does not need a stored integrated result.
+propagation:
+  set_integrated_result: false
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+
+# Time settings.  The arc must clear the observation window by at least a year on
+# each side; ``solve_estimation`` enforces it.  The window matches the final
+# ephemeris so the two fits integrate over the same span.
+start_date: 1949-1-1T12:00:00
+end_date: 2051-1-1T12:00:00
+initial_epoch: 1989-08-25T00:00:00
+
+dependent_variables:
+  - type: keplerian_state
+    body: "Triton Spice"
+    central_body: "Neptune"
+  - type: keplerian_state
+    body: "Triton"
+    central_body: "Neptune"
+  - type: relative_position
+    body: "Triton Spice"
+    secondary_body: "Triton"
+  - type: relative_velocity
+    body: "Triton Spice"
+    secondary_body: "Triton"
+  # The equinoctial figure differences these two against each other, so both are
+  # saved: 4 is the kernel (SPICE) state and 5 the fitted one.
+  - type: modified_equinoctial_state
+    body: "Triton Spice"
+    central_body: "Neptune"
+  - type: modified_equinoctial_state
+    body: "Triton"
+    central_body: "Neptune"

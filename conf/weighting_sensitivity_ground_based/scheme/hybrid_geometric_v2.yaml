@@ -1,0 +1,20 @@
+# @package _global_
+
+# Weighting sensitivity: scaled hybrid geometric (``hybrid_geometric_v2``)
+# scheme under test.
+#
+# See ``id.yaml`` for why the Gaia/Voyager overrides are inherited and why
+# ``min_sigma_arcsec`` and the clustering are held fixed across the three
+# schemes.  This is the scheme the final ephemeris uses, so it is the baseline
+# the other two are read against.
+
+weighting:
+  min_sigma_arcsec: 0.005
+  default:
+    strategy:
+      type: hybrid_geometric_v2
+  clustering:
+    levels:
+      - type: timeframe
+        gap_threshold_hours: 8.0
+        min_obs_per_frame: 1

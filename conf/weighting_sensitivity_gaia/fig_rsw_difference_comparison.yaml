@@ -1,0 +1,59 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_simulation_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name weighting_sensitivity_gaia/fig_rsw_difference_comparison``.
+#
+# The six weighting schemes' fitted trajectories, each decomposed into the RSW
+# frame against the kernel values, overlaid on one axes.  Because
+# ``relative_position(Triton Spice, Triton)`` is already "kernel minus fitted",
+# the overlay *is* the six kernel differences - subtracting them again with
+# ``RSWDistanceDifference`` would be second-order and is not what the study asks.
+#
+# ``labels`` is supplied per run by the rule, one per scheme in the order the
+# results are passed.
+#
+# ``envelope_days`` reduces each series to its moving-window maximum before
+# drawing it.  The cross-track (W) separation oscillates once per Triton orbit
+# (5.877 d), so over this 150-year arc the raw line aliases into a solid band that
+# hides every other series.  Taking the maximum of each window keeps the peak of
+# every cycle - how far the scheme drifts - and collapses the band to one line per
+# scheme.  This is the setting ``conf/interior_moon_influence/fig_rsw_vs_spice.yaml``
+# uses for the same reason.
+
+defaults:
+  - /weighting_sensitivity_gaia: estimation
+  - _self_
+
+plotter: "RSWDistanceComparison"
+dependent_variable_index: 2
+# The three schemes' final-iteration trajectories, and the labels to draw them
+# with.  The rule overrides both.
+simulation_results: []
+labels: []
+central_body: "Neptune"
+figure:
+  paper_size: half_height
+styling:
+  palette: "okabe_ito"
+  envelope_days: 30.0
+  envelope_mode: "max"
+  envelope_alpha: 0.25
+legend:
+  panel: "top_right"
+  corner: "top_right"
+  frameon: true
+  framealpha: 0.6
+titles:
+  r: "Radial (R)"
+  s: "Transverse (S)"
+  w: "Cross-track (W)"
+  norm: "L2 Norm of RSW"
+  suptitle: "RSW Difference of the {body1} Ephemeris w.r.t. {body2} per Weighting Scheme\n(centered on {central_body})"
+axes:
+  x_label: "Epoch"
+  unit: "km"
+  y_label: "Difference [km]"
+  hover_x_label: "Epoch"
+  hover_y_label: "Difference [km]"

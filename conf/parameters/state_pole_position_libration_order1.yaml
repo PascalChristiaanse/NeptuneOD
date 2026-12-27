@@ -1,0 +1,29 @@
+# @package _global_
+
+# Estimation settings: Triton initial state + Neptune pole position + pole
+# librations at the dominant frequency.
+#
+# The three blocks, in parameter-vector order:
+#
+#   initial_state                              [x, y, z, v_x, v_y, v_z]
+#   iau_rotation_model_pole                    [alpha_0, delta_0]
+#   iau_rotation_model_pole_librations_order1  [alpha_1, delta_1]
+#
+# so the vector is ten elements long.  Any figure or table that labels it must
+# supply ten names; the six-name default would leave the last four as ``p6``.
+#
+# The pole *rate* (``iau_rotation_model_pole_rate``) is deliberately not
+# estimated: the libration amplitudes already absorb the periodic part of the
+# pole motion, and estimating both makes the two blocks nearly collinear.
+#
+# Only one libration order may be enabled per fit - the two share a TudatPy
+# parameter identifier, and ``_validate_unique_parameter_identifiers`` rejects
+# enabling both.
+estimation:
+  max_iterations: 10
+  max_iterations_without_improvement: 3
+  minimum_residual_change: 1.0
+  parameters_to_estimate:
+    initial_state: true
+    iau_rotation_model_pole: true
+    iau_rotation_model_pole_librations_order1: true

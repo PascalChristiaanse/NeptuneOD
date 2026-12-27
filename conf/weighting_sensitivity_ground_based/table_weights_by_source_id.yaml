@@ -1,0 +1,17 @@
+# Table: the sigmas the per-file weighting scheme assigned, one row per source.
+#
+# The scheme assigns one sigma per observation file, from that file's residual
+# RMS, so a source's row shows a single sigma and ``N_w`` is 1.  The table is the
+# baseline the other two are read against: it is the coarsest of the three, and
+# the sigma range within a source is empty by construction.
+
+defaults:
+  - _weights_by_source
+  - ../tables/_source_labels
+  - _self_
+
+output_file: "weights_by_source_id"
+
+writer:
+  caption: "Sigmas assigned by the per-file weighting scheme, per ground-based source."
+  label: "tab:weights_by_source_id"

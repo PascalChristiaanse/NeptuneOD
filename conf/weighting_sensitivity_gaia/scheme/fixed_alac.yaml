@@ -1,0 +1,55 @@
+# @package _global_
+
+# Weighting sensitivity (Gaia): fixed along/across-scan sigmas from the measured
+# residual RMS.
+#
+# The values are the scan-frame residual RMS of the final-ephemeris solution,
+# measured over the 420 Gaia observations: 9.88 mas along scan and 134.2 mas
+# across scan.  They are the same for every observation, so this scheme is the
+# scan-frame analogue of ``per_set``: one sigma per axis for the whole set, but
+# expressed in the frame the measurement is made in rather than in RA/Dec.
+#
+# ``fixed_scan`` builds a 2x2 weight block per observation by rotating a diagonal
+# scan-frame covariance into RA/Dec, so the resulting weights are correlated even
+# though the sigmas are not.  That is why the study's normalization figure is the
+# Mahalanobis one.
+#
+# See ``per_set.yaml`` for why the ground-based and Voyager 2 overrides are
+# inherited, and why ``min_sigma_arcsec`` and the clustering are the same for
+# every scheme.
+
+weighting:
+  min_sigma_arcsec: 0.005
+  default:
+    strategy:
+      type: hybrid_geometric_v2
+  overrides:
+    - select: "data_source == 'gaia_archive'"
+      strategy:
+        type: fixed_scan
+        along_scan_sigma_mas: 9.88
+        across_scan_sigma_mas: 134.2
+    - select: "observatory_code == 'Voyager 2'"
+      strategy:
+        type: layered
+        combine: geometric
+        layers:
+          - level: section
+            mode: fixed
+            sigmas:
+              pre_encounter:  {ra: 1.0, dec: 1.0}
+              post_encounter: {ra: 4.0, dec: 4.0}
+      clustering:
+        levels:
+          - type: section
+            sections:
+              - {name: "pre_encounter",  start: -1e30,             end: -326688543.8172541}
+              - {name: "post_encounter", start: -326688543.8172541, end: 1e30}
+          - type: timeframe
+            gap_threshold_hours: 8.0
+            min_obs_per_frame: 1
+  clustering:
+    levels:
+      - type: timeframe
+        gap_threshold_hours: 8.0
+        min_obs_per_frame: 1

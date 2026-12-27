@@ -1,0 +1,51 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name weighting_sensitivity_gaia/fig_mahalanobis_residuals_comparison``.
+#
+# The six schemes' post-fit Mahalanobis distances overlaid on one axes.  The
+# per-scheme figures answer "how does this scheme's calibration look?"; this one
+# answers "do the schemes disagree?", which is the question the study asks.
+#
+# The distance is invariant to the whitening factor, so the comparison is between
+# the *weight matrices* the schemes applied and nothing else - exactly the
+# quantity under test.  A scheme that inflates its sigmas produces a visibly lower
+# band; a scheme that assigns correlated weights produces a band whose scatter the
+# marginal normalization would have hidden.
+#
+# ``estimation_outputs`` and ``collections`` are label -> path mappings in the
+# same order; the labels become the legend entries.  The rule overrides both.
+
+defaults:
+  - /figures/_residuals
+  - _self_
+
+plotter: "MahalanobisResidualsComparison"
+figure:
+  width: 16.54
+  height: 8.27
+# Score only the Gaia observations: the ground-based and Voyager 2 sets keep the
+# weighting the final ephemeris uses, so they are identical across the six fits
+# and would only dilute the comparison.
+select: "data_source == 'gaia_archive'"
+estimation_outputs: {}
+collections: {}
+labels: []
+titles:
+  suptitle: "Mahalanobis Residuals per Weighting Scheme for {target_name}"
+axes:
+  x_label: "Epoch [Date TDB]"
+  y_label: "Mahalanobis distance [$\\sigma$]"
+  hover_x_label: "Epoch [Date TDB]"
+  hover_y_label: "Mahalanobis distance"
+styling:
+  palette: "okabe_ito"
+  alpha: 0.35
+  marker_size: 12
+legend:
+  ncols: 3
+  bbox_to_anchor:
+    x: 0.5
+    y: -0.15

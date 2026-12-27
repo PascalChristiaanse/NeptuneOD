@@ -1,0 +1,57 @@
+# @package _global_
+
+# Config for ``scripts/propagate_covariance.py``, one run per Voyager 2 weighting
+# scheme.
+#
+# The stage reads a solved fit's covariance and propagates it over the fitted
+# arc, then saves the result as ``propagated_formal_errors.npz``.  The figures
+# that consume it are ``PropagatedFormalErrorsRSWComparison`` and
+# ``TrueToFormalErrorRatioComparison``, which overlay the schemes' formal errors
+# and true-to-formal ratios on one figure each.
+#
+# The dynamics and kernel set are the ones the fits used, because the RSW frame
+# is defined by the fitted trajectory.  Snakemake overrides ``estimation_output``
+# and ``simulation_result`` with the paths of the rule's inputs, and
+# ``output_file`` with the archive's place next to the fit.
+#
+# The arc is the one the fits integrated (1949 .. 2051) with a year of margin at
+# each end, so the interpolator is never evaluated at its own boundary.  The
+# final ephemeris uses the same margin for the same reason: on a boundary-touching
+# arc a one-day step moved sigma_R from 586 km to 1068 km.
+
+defaults:
+  - /weighting_sensitivity_voyager: estimation
+  - _self_
+
+seed: 42
+
+# The solved fit whose covariance is propagated.  The rule overrides both paths
+# with the scheme's own artifacts.
+estimation_output: "results/weighting_sensitivity_voyager/fixed_1p0/estimation_output.tudat"
+simulation_result: "results/weighting_sensitivity_voyager/fixed_1p0/final_iteration_simulation_results.tudat"
+
+# Index of ``relative_position(reference, fitted)`` in the result's ordered
+# dependent variables.  The estimation config declares four variables, all three
+# wide, so index 2 is the relative position:
+#   0 keplerian_state(Triton Spice)   1 keplerian_state(Triton)
+#   2 relative_position               3 relative_velocity
+dependent_variable_index: 2
+
+# The covariance is reported on a regular grid over the fitted arc.  Half a day
+# resolves Triton's 5.877-day orbit (~12 samples per revolution), which the
+# radial and cross-track components need: they oscillate once per orbit, so a
+# coarser grid aliases them into noise.
+step_days: 0.5
+
+# Time settings.  The fits integrate 1949 .. 2051; the year of margin at each end
+# keeps the formal errors free of the edge artefact.
+start_date: 1950-1-1T12:00:00
+end_date: 2050-1-1T12:00:00
+initial_epoch: 1989-08-25T00:00:00
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false

@@ -1,0 +1,40 @@
+# @package _global_
+
+# Weighting sensitivity (Voyager 2): per-file (``id``) scheme under test.
+#
+# Composed *after* ``/weighting: voyager_fixed_gaia_fixed_scan``, so the Gaia
+# override is inherited unchanged and only the Voyager 2 entry is replaced.  The
+# ground-based default is held at ``hybrid_geometric_v2`` - the scheme the final
+# ephemeris uses - so the ground-based observations cannot contribute to the
+# differences between runs.  That is what makes this a sensitivity analysis of the
+# *Voyager 2* weighting.
+#
+# ``min_sigma_arcsec`` and the clustering are held at the final-ephemeris values
+# for every scheme, so the weighting formula is the only variable.
+
+weighting:
+  min_sigma_arcsec: 0.005
+  default:
+    strategy:
+      type: hybrid_geometric_v2
+  overrides:
+    - select: "data_source == 'gaia_archive'"
+      strategy:
+        type: fixed_scan_components
+        random_along_scan_mas: 0.382
+        random_across_scan_mas: 114.0
+        systematic_along_scan_mas: 10.4
+        systematic_across_scan_mas: 103.0
+    - select: "observatory_code == 'Voyager 2'"
+      strategy:
+        type: id
+      clustering:
+        levels:
+          - type: timeframe
+            gap_threshold_hours: 8.0
+            min_obs_per_frame: 1
+  clustering:
+    levels:
+      - type: timeframe
+        gap_threshold_hours: 8.0
+        min_obs_per_frame: 1

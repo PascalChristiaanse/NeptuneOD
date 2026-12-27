@@ -1,0 +1,61 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_simulation_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name weighting_sensitivity_gaia/fig_formal_errors_rsw_comparison``.
+#
+# ``PropagatedFormalErrorsRSWComparison`` is a multi-archive array plotter: it
+# reads the ``.npz`` archives named by ``formal_errors`` rather than a simulation
+# result.  Each archive is one scheme's fitted covariance propagated over the
+# fitted arc and rotated into the RSW frame, written by
+# ``scripts/propagate_covariance.py``.
+#
+# The three panels are the 1-sigma formal errors in the radial, along-track and
+# cross-track directions, and each panel carries one curve per weighting scheme.
+# That is the question the study asks: does the choice of Gaia weighting
+# change how well the ephemeris is determined?  The per-scheme figures show each
+# fit on its own, which cannot answer it.
+#
+# ``labels`` is supplied per run by the rule, one per scheme in the order the
+# archives are passed.  A scheme whose fit diverged has no archive; the script
+# drops it and its label, so the remaining curves stay correctly labelled.
+#
+# The kernel set is overridden because ``/figures/_simulation`` composes
+# ``/kernels: classical``, which turns ``use_default_kernels`` on.  The fits ran
+# against ``nep097_gaia``, so the figure must resolve the same ephemerides.
+
+defaults:
+  - /figures/_simulation
+  - override /kernels: nep097_gaia
+  - _self_
+
+plotter: "PropagatedFormalErrorsRSWComparison"
+# The schemes' propagated covariance archives, and the labels to draw them with.
+# The rule overrides both.
+formal_errors: []
+labels: []
+figure:
+  paper_size: half_height
+styling:
+  palette: "okabe_ito"
+  # Overlaid curves sit on top of each other where the schemes agree, so a
+  # lower alpha lets every series show through.
+  alpha: 0.85
+legend:
+  position: "bottom"
+  ncols: 3
+  frameon: false
+titles:
+  r: "Radial (R)"
+  s: "Transverse (S)"
+  w: "Cross-track (W)"
+  suptitle: "Propagated Formal Errors of the Triton Ephemeris per Gaia Weighting Scheme"
+axes:
+  x_label: "Epoch [Date TDB]"
+  y_label: "Formal Error [km]"
+  # Display unit for the formal errors: "m" or "km".  The archives store metres;
+  # this only changes what is drawn and labelled.
+  unit: "km"
+  hover_x_label: "Epoch [Date TDB]"
+  hover_y_label: "Formal Error [km]"

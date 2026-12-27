@@ -1,0 +1,43 @@
+# @package _global_
+
+# Config for ``scripts/write_correction_ledger.py``.
+#
+# The stage recomputes the corrections that are applied *in place* - the gnomonic
+# inverse and Gaia's photocenter and light-deflection shifts - and writes one row
+# per observation and correction.  The reorientation correction is not recorded
+# here: the standard frame already keeps both sides of it.
+#
+# The dynamics and kernel set are the ones the collection was built with, so the
+# recomputed vectors are the ones the ingestion actually applied.  A different
+# ephemeris would give a different ledger, which is why the rule pins the same
+# configs the collection stage uses.
+
+defaults:
+  - /dynamics: point_masses_de440_voyager_gaia
+  - /kernels: nep097_gaia_inner_moons
+  - /collection: classical_plus_voyager_plus_gaia
+  - /logging: default
+  - _self_
+
+seed: 42
+
+# The standard frame the collection was built from.  The rule overrides it.
+standard_frame: "results/prefit_residuals/combined/prefit/standard_frame.parquet"
+
+# The collection stage only builds observations, so the propagator's integrated
+# result is not needed here.
+propagation:
+  set_integrated_result: false
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+
+# Time settings.  The window must bracket every observation epoch, because the
+# environment tabulates the interpolated ephemerides over it only.
+start_date: 1962-1-1T12:00:00
+end_date: 2026-1-1T12:00:00
+initial_epoch: 1989-08-25T00:00:00

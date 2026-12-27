@@ -20,6 +20,8 @@ from .config import (
     build_writers,
     resolve_table_builder,
 )
+from .correction_impact import COLUMNS as CORRECTION_IMPACT_COLUMNS
+from .correction_impact import CorrectionImpactTable
 from .gaia_transit_error_components import (
     COLUMNS as GAIA_TRANSIT_ERROR_COLUMNS,
 )
@@ -92,6 +94,8 @@ __all__ = [
     "TableView",
     "BibliographyTable",
     "BIBLIOGRAPHY_COLUMNS",
+    "CorrectionImpactTable",
+    "CORRECTION_IMPACT_COLUMNS",
     "EstimationParameterTable",
     "GoodnessOfFitTable",
     "build_goodness_of_fit_frame",

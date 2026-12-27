@@ -15,32 +15,15 @@ central_body: "Neptune"
 # The relative-position dependent variable, in the order declared by
 # conf/interior_moon_influence/prop_base.yaml:
 #   2 relative_position(Triton Spice, Triton)
-# The reference is the SPICE ephemeris, so each line is how far that variant's
-# propagated Triton has drifted from SPICE.
 dependent_variable_index: 2
 labels:
-  # Must match VARIANTS order in workflow/chapters/interior_moon_influence.smk,
-  # which is the order the rule passes the results in.
   - "Jacobson (2009)"
   - "Point-mass moons"
   - "Point-mass moons, DE440 Triton GM"
-  # - "Ring approximation"
   - "Wang et al. (2023)"
-  # GM sweep: same model, different Neptune GM.
   - "GM: planet only (B)"
   - "GM: planet + inner moons (E)"
-# Draw order, as indices into ``labels`` above.
-#
-# The styling channels are positional - colour, dash pattern and width are all
-# cycled in draw order - so the order the rule happens to pass the results in
-# decides which colour each model gets.  In ``VARIANTS`` order Jacobson (2009)
-# lands on the first palette entry and the GM sweep's last variant on the sixth,
-# which in Okabe-Ito are two blues: the two curves that share a gravity field
-# end up sharing a colour by coincidence.
-#
-# Grouping the models that share a gravity field puts them on adjacent palette
-# entries, which are the ones chosen to be maximally distinct.  The families
-# are:
+
 #   GM field      Jacobson (2009), GM: planet only, GM: planet + inner moons
 #   point masses  Point-mass moons, Point-mass moons DE440 Triton GM
 #   other         Wang et al. (2023)
@@ -49,13 +32,6 @@ figure:
   paper_size: half_height
 styling:
   palette: "okabe_ito"
-  # Line styles, cycled in draw order (i.e. after ``series_order``).  Colour
-  # alone cannot separate the variants that overlap: the two point-mass models
-  # differ only in Triton's GM, and Jacobson (2009) and the two GM variants
-  # differ only in Neptune's GM, so each family sits almost on top of the other.
-  # Giving each family its own dash pattern keeps them readable where the curves
-  # coincide.
-  #
   # Order matches ``series_order`` above:
   #   Jacobson (2009)                        dash-dot  \
   #   GM: planet only (B)                    dash-dot   > GM field family
@@ -64,56 +40,23 @@ styling:
   #   Point-mass moons, DE440 Triton GM      dashed     > point-mass family
   #   Wang et al. (2023)                     solid
   linestyles:
-    - "-."
-    - "-."
-    - "-."
+    - ":"
+    - ":"
+    - ":"
     - "--"
     - "--"
     - "-"
-  # Line widths, cycled in draw order.  Width is the channel that survives exact
-  # overlap: where two variants coincide to the pixel, colour and dash pattern
-  # both vanish, but a thin line drawn over a thick one still reads as a thin
-  # line inside a halo of the thicker colour.
-  #
-  # The z-order is derived from the width, not from the series order, so the
-  # thickest line is always drawn first and the thinnest last.  That is what
-  # makes the halo visible; drawing the thick line last would bury the thin one.
-  #
-  # Within each family the widths are all different, so no two overlapping
-  # curves share one:
-  #   Jacobson (2009)                        thickest, the reference model
-  #   GM: planet only (B)                    medium
-  #   GM: planet + inner moons (E)           thin
-  #   Point-mass moons                       thin
-  #   Point-mass moons, DE440 Triton GM      medium
-  #   Wang et al. (2023)                     thin
   linewidths: [3, 2, 1, 1, 2, 1]
-  # Reduce each series to its moving-window maximum before drawing it.
-  #
-  # The cross-track (W) separation oscillates once per Triton orbit (5.877 d).
-  # Over this 150-year arc that is ~9300 cycles, i.e. about nine per pixel, so
-  # the raw line aliases into a solid band that hides every other series in the
-  # panel.  Taking the maximum of each window keeps the peak of every cycle -
-  # which is the quantity of interest, how far the variant drifts - and collapses
-  # the band to one line per variant.
-  #
-  # ``envelope_mode: "max"`` draws only the upper edge; ``"minmax"`` draws a
-  # filled band between the window minimum and maximum instead.  Set
-  # ``envelope_days: null`` to plot every sample.
   envelope_days: 30.0
-  envelope_mode: "max"
-  envelope_alpha: 0.25
+  envelope_mode: "minmax"
+  envelope_alpha: 0.1
 legend:
-  panel: "top_right"
-  corner: "top_right"
-  frameon: true
-  framealpha: 0.6
+  position: "bottom"
 titles:
   r: "Radial (R)"
   s: "Transverse (S)"
   w: "Cross-track (W)"
   norm: "L2 Norm of RSW"
-  suptitle: "RSW Separation of {body2} w.r.t. {body1} (centered on {central_body})"
 axes:
   x_label: "Epoch"
   unit: "km"

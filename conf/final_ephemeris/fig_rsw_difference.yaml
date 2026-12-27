@@ -36,7 +36,7 @@ titles:
   s: "Transverse (S)"
   w: "Cross-track (W)"
   norm: "L2 Norm of RSW"
-  suptitle: "RSW Difference of the Final {body1} Ephemeris w.r.t. {body2} (centered on {central_body})"
+  # suptitle: "RSW Difference of the Final {body1} Ephemeris w.r.t. {body2} (centered on {central_body})"
 axes:
   x_label: "Epoch"
   # Display unit for the RSW components: "m" or "km".
@@ -46,8 +46,8 @@ axes:
   hover_y_label: "Difference [km]"
 styling:
   colors: ["black"]
+  envelope_days: 30.0
+  envelope_alpha: 0.1
+  envelope_mode: "minmax"
 legend:
-  panel: "top_right"
-  corner: "top_right"
-  frameon: true
-  framealpha: 0.6
+  position: "bottom"

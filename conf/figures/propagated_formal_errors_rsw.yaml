@@ -15,7 +15,10 @@ figure:
   width: 12
   height: 6
 titles:
-  title: "Propagated Formal Errors - RSW"
+  r: "Radial (R)"
+  s: "Transverse (S)"
+  w: "Cross-track (W)"
+  suptitle: "Propagated Formal Errors - RSW"
 axes:
   x_label: "Epoch [Date TDB]"
   y_label: "Formal Error [m]"

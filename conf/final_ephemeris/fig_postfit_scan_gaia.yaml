@@ -21,6 +21,11 @@ defaults:
 plotter: "ResidualsScan"
 # Standard-frame column(s) the series are grouped by (colour/marker/legend).
 group_by: "observatory_code"
+# The post-fit residuals describe the fit's *output*, so an observation the fit
+# discarded must not appear: it was not part of the solution these residuals are
+# measured against.  ``plot_outliers: false`` enforces that here rather than
+# relying on the collection having been sliced after rejection.
+plot_outliers: false
 figure:
   paper_size: half_height
 titles:
@@ -33,8 +38,10 @@ axes:
   unit: "arcsec"   # Display unit for residuals: "arcsec" or "mas"
   hover_x_label: "Epoch [Date TDB]"
   hover_y_label: "Residual [arcsec]"
+  share_y: false
 styling:
   palette: "tol_muted"
   marker_size: 30
 legend:
   ncols: 1
+  position: "bottom"

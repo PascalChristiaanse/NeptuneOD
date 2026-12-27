@@ -1,12 +1,5 @@
 # @package _global_
 
-# Figure config for ``scripts/plot_simulation_figure.py``.
-#
-# This file is a Hydra root config: the rules select it with
-# ``--config-name terrestrial_planet_influence/fig_rsw_difference``.
-#
-# The plotter resolves body radii from the kernel pool, so it needs the kernels.
-
 defaults:
   - /figures/_simulation
   - _self_
@@ -17,24 +10,18 @@ central_body: Neptune
 #   2 relative_position(Triton Spice, Triton)
 dependent_variable_index: 2
 labels:
-  # One entry per comparison result, in the order the rule passes them:
-  # every variant except the base, which is the reference.
-  - "Point-mass terrestrial planets - base"
+  - "Point-mass terrestrial planets - Jacobson (2009)"
 figure:
   paper_size: half_height
 styling:
-  palette: "tol_muted"
+  palette: "black"
 legend:
-  panel: "top_right"
-  corner: "top_right"
-  frameon: true
-  framealpha: 0.6
+  position: "bottom"
 titles:
   r: "Radial (R)"
   s: "Transverse (S)"
   w: "Cross-track (W)"
   norm: "L2 Norm of RSW"
-  suptitle: "Difference in RSW Separation of {body2} w.r.t. {body1} \n for Two Terrestrial Planet Models (centered on {central_body})"
 axes:
   x_label: "Epoch"
   unit: "km"

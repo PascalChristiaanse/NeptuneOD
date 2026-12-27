@@ -1,12 +1,5 @@
 # @package _global_
 
-# Figure config for ``scripts/plot_simulation_figure.py``.
-#
-# This file is a Hydra root config: the rules select it with
-# ``--config-name terrestrial_planet_influence/fig_equinoctial_difference``.
-#
-# The plotter resolves body radii from the kernel pool, so it needs the kernels.
-
 defaults:
   - /figures/_simulation
   - _self_

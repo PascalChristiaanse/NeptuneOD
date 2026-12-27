@@ -23,16 +23,13 @@ figure:
 styling:
   palette: "tol_muted"
 legend:
-  panel: "top_right"   
-  corner: "top_right"   
-  frameon: true
-  framealpha: 0.6       
+  position: "bottom"
 titles:
   r: "Radial (R)"
   s: "Transverse (S)"
   w: "Cross-track (W)"
   norm: "L2 Norm of RSW"
-  suptitle: "RSW Separation of {body2} w.r.t. {body1} (centered on {central_body})"
+  # suptitle: "RSW Separation of {body2} w.r.t. {body1} (centered on {central_body})"
 axes:
   x_label: "Epoch"
   unit: "km"

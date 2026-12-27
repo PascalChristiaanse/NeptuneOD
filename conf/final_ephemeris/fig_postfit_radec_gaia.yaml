@@ -21,6 +21,11 @@ defaults:
 plotter: "ResidualScatter"
 # Standard-frame column(s) the marker shapes are grouped by.
 group_by: "observatory_code"
+# The post-fit residuals describe the fit's *output*, so an observation the fit
+# discarded must not appear: it was not part of the solution these residuals are
+# measured against.  ``plot_outliers: false`` enforces that here rather than
+# relying on the collection having been sliced after rejection.
+plot_outliers: false
 figure:
   paper_size: half_height
 titles:
@@ -38,6 +43,4 @@ styling:
   marker_size: 30
 legend:
   ncols: 1
-  bbox_to_anchor:
-    x: 0.5
-    y: -0.15
+  position: "bottom"

@@ -30,14 +30,15 @@ defaults:
 
 plotter: "TrueToFormalErrorRatio"
 formal_errors: "results/final_ephemeris/estimation/propagated_formal_errors.npz"
+# Three stacked panels on one portrait page.  ``paper_size`` is the size of the
+# whole figure, not of each panel.
 figure:
-  paper_size: half_height
+  paper_size: full
 titles:
   r: "Radial (R)"
   s: "Transverse (S)"
   w: "Cross-track (W)"
-  norm: "L2 Norm of RSW"
-  suptitle: "True-to-Formal Error Ratio of the Final Triton Ephemeris"
+  # suptitle: "True-to-Formal Error Ratio of the Final Triton Ephemeris"
 axes:
   x_label: "Epoch [Date TDB]"
   y_label: "True / Formal Error"

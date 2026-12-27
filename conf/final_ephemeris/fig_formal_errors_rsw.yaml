@@ -16,6 +16,8 @@
 # cross-track directions.  They are smallest at the fit epoch and grow outward,
 # which is the shape a reader should expect: the observations constrain the
 # trajectory where they are, and the covariance extrapolates away from them.
+# Each component gets its own panel, stacked vertically and sharing the epoch
+# axis, so the three curves do not overlap on a single set of axes.
 #
 # The kernel set is overridden because ``/figures/_simulation`` composes
 # ``/kernels: classical``, which turns ``use_default_kernels`` on.  The fit ran
@@ -29,9 +31,12 @@ defaults:
 plotter: "PropagatedFormalErrorsRSW"
 formal_errors: "results/final_ephemeris/estimation/propagated_formal_errors.npz"
 figure:
-  paper_size: half_height
+  paper_size: quarter_corner
 titles:
-  title: "Propagated Formal Errors of the Final Triton Ephemeris (RSW)"
+  r: "Radial (R)"
+  s: "Transverse (S)"
+  w: "Cross-track (W)"
+  # suptitle: "Propagated Formal Errors of the Final Triton Ephemeris (RSW)"
 axes:
   x_label: "Epoch [Date TDB]"
   y_label: "Formal Error [km]"

@@ -17,3 +17,5 @@ defaults:
   - _self_
 
 plotter: "ResidualRMSPerIteration"
+axes:
+  y_scale: "log"

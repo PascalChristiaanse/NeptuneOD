@@ -11,6 +11,8 @@ chapter owns belongs in that chapter, next to the rules that read it.
 import pandas as pd
 from snakemake.utils import Paramspace
 
+from orbitdet.sweep_slugs import parameter_keys, slugify_columns
+
 #: The pole models the initial state is fitted for, from the workflow config.
 #: The pole comparison and initial state estimation stages read the same list.
 POLE_MODELS = config["pole_models"]
@@ -33,11 +35,16 @@ PARAMETER_SWEEP_FOLDER = f"{RESULTS_ROOT}/parameter_sweeps"
 SWEEP_GROUPS = ["gravity", "pole"]
 
 #: The truth table of each sweep group, as a Paramspace over its CSV.  The
-#: ``sweep_spec`` wildcard is the row, e.g.
-#: ``neptune_GM-True_triton_GM-False_neptune_j2_j4-False``.
+#: ``sweep_spec`` wildcard is the row, e.g. ``muN-True_muT-False_j2j4-False``.
+#:
+#: The columns are renamed to the short file-name tokens of
+#: :mod:`orbitdet.sweep_slugs` before the Paramspace is built: the CSV keeps the
+#: Hydra config keys, but a folder named after them overruns the 150-character
+#: limit of the flat figure upload.  :func:`sweep_parameters` translates a
+#: wildcard back, so the estimation override is still built from config keys.
 SWEEP_PARAMSPACES = {
     group: Paramspace(
-        pd.read_csv(f"conf/parameter_sweeps/{group}.csv"),
+        slugify_columns(pd.read_csv(f"conf/parameter_sweeps/{group}.csv")),
         filename_params="*",
         single_wildcard="sweep_spec",
         # ``~`` is Paramspace's default, but Hydra's override grammar rejects it.
@@ -45,3 +52,8 @@ SWEEP_PARAMSPACES = {
     )
     for group in SWEEP_GROUPS
 }
+
+
+def sweep_parameters(group: str, wildcards) -> dict[str, object]:
+    """Return the parameter set one ``sweep_spec`` wildcard selects, by config key."""
+    return parameter_keys(SWEEP_PARAMSPACES[group].instance(wildcards))

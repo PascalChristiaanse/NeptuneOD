@@ -15,7 +15,14 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+from snakemake.utils import Paramspace
 
+from orbitdet.sweep_slugs import (
+    PARAMETER_SLUGS,
+    parameter_keys,
+    slugify_columns,
+    specification_slug,
+)
 from orbitdet.analysis.tables import (
     COMPARISON_COLUMNS,
     SweepComparisonTable,
@@ -371,3 +378,49 @@ class TestSweepCsv:
         for name in ("gravity", "pole"):
             frame = pd.read_csv(_SWEEPS / f"{name}.csv")
             assert all(frame[column].isin([True, False]).all() for column in frame.columns)
+
+
+# -- File-name slugs --------------------------------------------------------
+#
+# The CSV columns are the Hydra config keys, so they are descriptive; the folder
+# and figure names use the short tokens of ``orbitdet.sweep_slugs``.  These
+# tests pin the two properties the upload depends on: the slug is short enough
+# for a figure name, and it still round-trips to the config keys.
+
+
+class TestSweepSlugs:
+    def test_every_column_has_a_slug(self):
+        for name in ("gravity", "pole"):
+            frame = pd.read_csv(_SWEEPS / f"{name}.csv")
+            assert set(frame.columns) <= set(PARAMETER_SLUGS)
+
+    def test_unknown_column_is_rejected(self):
+        frame = pd.DataFrame({"not_a_parameter": [True]})
+        with pytest.raises(ValueError, match="not_a_parameter"):
+            slugify_columns(frame)
+
+    def test_slug_round_trips_to_the_config_keys(self):
+        """A slug parsed by Paramspace must name the same parameters as the row."""
+        for name in ("gravity", "pole"):
+            frame = pd.read_csv(_SWEEPS / f"{name}.csv")
+            space = Paramspace(
+                slugify_columns(frame),
+                filename_params="*",
+                single_wildcard="sweep_spec",
+                param_sep="-",
+            )
+            for row in frame.to_dict("records"):
+                slug = specification_slug(row)
+                assert slug in set(space.instance_patterns)
+                assert parameter_keys(space.instance({"sweep_spec": slug})) == {
+                    column: bool(value) for column, value in row.items()
+                }
+
+    def test_figure_names_fit_the_upload_limit(self):
+        """A figure name is the rule prefix plus the slug plus ``.pdf``."""
+        prefix = "parameter_sweeps_rsw_correlations_pole_"
+        for name in ("gravity", "pole"):
+            frame = pd.read_csv(_SWEEPS / f"{name}.csv")
+            for row in frame.to_dict("records"):
+                stem = f"{prefix}{specification_slug(row)}.pdf"
+                assert len(stem) <= 150, stem

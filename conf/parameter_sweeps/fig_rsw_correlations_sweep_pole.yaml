@@ -14,7 +14,7 @@ defaults:
   - /initial_state_estimation: estimation_pole_models
   - _self_
 
-estimation_output: "results/parameter_sweeps/pole/iau_rotation_model_pole-False_iau_rotation_model_pole_rate-False_iau_rotation_model_pole_librations_order1-False_iau_rotation_model_pole_librations_order2-False/estimation_output.tudat"
+estimation_output: "results/parameter_sweeps/pole/pole-False_rate-False_libr1-False_libr2-False/estimation_output.tudat"
 plotter: "CovarianceCorrelationPairGrid"
 output_file: "rsw_correlations.pdf"
 suptitle: "Covariance and correlation (1σ) [RSW frame]\nNeptune pole parameter combination"

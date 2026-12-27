@@ -14,7 +14,7 @@ defaults:
   - /initial_state_estimation: estimation_pole_models
   - _self_
 
-estimation_output: "results/parameter_sweeps/gravity/neptune_GM-True_triton_GM-True_neptune_j2_j4-False/estimation_output.tudat"
+estimation_output: "results/parameter_sweeps/gravity/muN-True_muT-True_j2j4-False/estimation_output.tudat"
 plotter: "CovarianceCorrelationPairGrid"
 output_file: "rsw_correlations_gm_sweep_state_gm_nep_gm_tri.pdf"
 suptitle: "Covariance and correlation (1σ) [RSW frame]\nNeptune and Triton $G M$"

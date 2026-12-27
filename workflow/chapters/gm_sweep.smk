@@ -18,16 +18,16 @@ GM_SWEEP_FOLDER = f"{RESULTS_ROOT}/gm_sweep"
 #: slug the tables and figure configs use; the value is the ``sweep_spec``
 #: wildcard of the fit in the parameter sweep stage.
 GM_SETS = {
-    "state_plus_neptune_GM": "neptune_GM-True_triton_GM-False_neptune_j2_j4-False",
-    "state_plus_triton_GM": "neptune_GM-False_triton_GM-True_neptune_j2_j4-False",
-    "state_gm_nep_gm_tri": "neptune_GM-True_triton_GM-True_neptune_j2_j4-False",
+    "state_plus_neptune_GM": "muN-True_muT-False_j2j4-False",
+    "state_plus_triton_GM": "muN-False_muT-True_j2j4-False",
+    "state_gm_nep_gm_tri": "muN-True_muT-True_j2j4-False",
 }
 
 #: The state-only fit of the same sweep group, used as the baseline every GM
 #: fit is read against.  It comes from the gravity group rather than from the
 #: initial state estimation stage so that all four fits share one config: the
 #: only thing that differs between the curves is which parameters are estimated.
-BASELINE_SPEC = "neptune_GM-False_triton_GM-False_neptune_j2_j4-False"
+BASELINE_SPEC = "muN-False_muT-False_j2j4-False"
 
 #: Display name per estimated parameter, in parameter-vector order, for each GM
 #: set.  TudatPy orders the blocks initial state first, then the scalar

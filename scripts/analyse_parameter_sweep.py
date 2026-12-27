@@ -44,6 +44,7 @@ from orbitdet.analysis.tables import (
 )
 from orbitdet.estimation import read_divergence_report
 from orbitdet.reproducibility import enforce_initialization, initialize
+from orbitdet.sweep_slugs import specification_slug
 from orbitdet.utility import load_tudat_object
 
 logger = logging.getLogger(__name__)
@@ -59,7 +60,7 @@ def _read_specifications(sweep_csv: Path) -> list[dict]:
     return [
         {
             "slug": f"{index:02d}",
-            "directory": "_".join(f"{column}-{value}" for column, value in row.items()),
+            "directory": specification_slug(row),
             **{column: bool(value) for column, value in row.items()},
         }
         for index, row in enumerate(frame.to_dict("records"))

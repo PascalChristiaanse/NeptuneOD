@@ -78,11 +78,12 @@ class NSDBDatasetFiles:
     def read_descriptor(self) -> str:
         """Return the descriptor HTML as text.
 
-        Decoded as UTF-8 with ``errors="replace"`` and replacement characters
-        turned into question marks, because the descriptors carry legacy
-        Latin-1 author names.
+        Decoded by :func:`~orbitdet.data.nsdb_parser.decode_descriptor`, which
+        falls back to cp1252 for the two descriptors that are not UTF-8.
         """
-        return self.descriptor.read_bytes().decode("utf-8", errors="replace").replace("\ufffd", "?")
+        from .nsdb_parser import decode_descriptor
+
+        return decode_descriptor(self.descriptor.read_bytes())
 
 
 class NSDBDownloader:

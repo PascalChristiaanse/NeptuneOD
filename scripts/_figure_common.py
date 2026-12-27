@@ -190,9 +190,9 @@ def output_dir() -> str:
 def figure_output_stem(cfg: DictConfig) -> str:
     """Return the stem the figure's files are written under.
 
-    A figure config names its output with ``output_file``, which is what the
-    plotters use.  A config that names none falls back to the config's own stem,
-    which is what :func:`figure_name` returns.
+    The rule supplies ``output_file`` as a Hydra override, which is what the
+    plotters use.  A standalone run that names none falls back to the config's
+    own stem, which is what :func:`figure_name` returns.
     """
     output_file = cfg.get("output_file")
     if output_file:

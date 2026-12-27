@@ -50,24 +50,29 @@ rule rsw_difference_terrestrial_planets:
         ),
 
     output:
-        f"{TERRESTRIAL_PLANET_INFLUENCE_FOLDER}/rsw_difference.pdf",
+        f"{TERRESTRIAL_PLANET_INFLUENCE_FOLDER}/figures/rsw_difference/terrestrial_planet_influence_rsw_difference.pdf",
 
     params:
         results=",".join(
             f"{TERRESTRIAL_PLANET_INFLUENCE_FOLDER}/{variant}/propagation_result.tudat"
             for variant in VARIANTS[1:]
         ),
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file="terrestrial_planet_influence_rsw_difference.pdf",
 
     log:
-        f"{TERRESTRIAL_PLANET_INFLUENCE_FOLDER}/rsw_difference.log",
+        f"{TERRESTRIAL_PLANET_INFLUENCE_FOLDER}/figures/rsw_difference/rsw_difference.log",
 
     shell:
         """
         {PYTHON} scripts/plot_simulation_figure.py \
             --config-name terrestrial_planet_influence/fig_rsw_difference \
-            hydra.run.dir={TERRESTRIAL_PLANET_INFLUENCE_FOLDER} \
+            hydra.run.dir={TERRESTRIAL_PLANET_INFLUENCE_FOLDER}/figures/rsw_difference \
             simulation_result={input.simulation_result} \
             +simulation_results=[{params.results}] \
+            +output_file={params.output_file} \
             > {log} 2>&1
         """
 
@@ -115,5 +120,5 @@ rule all_terrestrial_planet_influence:
             f"{TERRESTRIAL_PLANET_INFLUENCE_FOLDER}/{{variant}}/propagation_result.tudat",
             variant=VARIANTS,
         ),
-        f"{TERRESTRIAL_PLANET_INFLUENCE_FOLDER}/rsw_difference.pdf",
+        f"{TERRESTRIAL_PLANET_INFLUENCE_FOLDER}/figures/rsw_difference/terrestrial_planet_influence_rsw_difference.pdf",
         f"{TERRESTRIAL_PLANET_INFLUENCE_FOLDER}/equinoctial_difference.pdf",

@@ -2,7 +2,6 @@
 # one or more comparison results, so it is driven directly by the scripts that
 # have several results in hand (compare_gaia_trajectories.py, generate_trajectory.py)
 # rather than by the single-artifact plot_simulation_figure.py.
-output_file: "dependent_variable_differenced.pdf"
 figure:
   width: 10
   height: 15

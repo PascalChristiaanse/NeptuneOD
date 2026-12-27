@@ -11,7 +11,6 @@ defaults:
   - _self_
 
 plotter: "NormalizedResidualScan"
-output_file: "prefit_normalized_residuals_scan.pdf"
 figure:
   width: 16.54
   height: 8.27

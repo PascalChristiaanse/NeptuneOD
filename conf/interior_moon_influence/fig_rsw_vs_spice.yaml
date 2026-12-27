@@ -18,7 +18,6 @@ central_body: "Neptune"
 # The reference is the SPICE ephemeris, so each line is how far that variant's
 # propagated Triton has drifted from SPICE.
 dependent_variable_index: 2
-output_file: "rsw_vs_spice.pdf"
 labels:
   # Must match VARIANTS order in workflow/chapters/interior_moon_influence.smk,
   # which is the order the rule passes the results in.

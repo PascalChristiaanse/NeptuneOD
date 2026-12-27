@@ -11,7 +11,6 @@ defaults:
   - _self_
 
 plotter: "ResidualDensity"
-output_file: "residual_density.pdf"
 # Standard-frame column(s) the contour sets and marginal histograms are grouped by.
 group_by: "observatory_code"
 figure:

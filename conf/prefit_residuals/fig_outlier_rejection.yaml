@@ -30,7 +30,6 @@ defaults:
   - _self_
 
 plotter: "ResidualOutlierRejection"
-output_file: "outlier_rejection.pdf"
 # The collection saved *with* its pre-fit residuals, before rejection removed
 # any of them.  The rejected rows only carry a residual here: a filtered
 # collection no longer holds them, so it cannot supply their residuals.

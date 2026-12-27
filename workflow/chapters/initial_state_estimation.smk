@@ -127,7 +127,8 @@ rule rsw_initial_state_two_poles:
         hydra_dependencies("conf/initial_state_estimation/fig_rsw_initial_state_two_poles.yaml"),
 
     output:
-        f"{INITIAL_ESTIMATION_FOLDER}/rsw_initial_state_two_poles_{{dynamics_model}}.pdf",
+        f"{INITIAL_ESTIMATION_FOLDER}/figures/rsw_initial_state_two_poles/"
+        f"initial_state_estimation_rsw_initial_state_two_poles_{{dynamics_model}}.pdf",
 
     wildcard_constraints:
         dynamics_model="|".join(DYNAMICS_MODELS),
@@ -140,22 +141,24 @@ rule rsw_initial_state_two_poles:
                 allow_missing=True,
             )
         ),
-        # The plotter names its output from the config's ``output_file``, which
-        # is static.  Override it so the file matches the declared output.
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
         output_file=lambda wildcards: (
-            f"rsw_initial_state_two_poles_{wildcards.dynamics_model}.pdf"
+            f"initial_state_estimation_rsw_initial_state_two_poles_{wildcards.dynamics_model}.pdf"
         ),
 
     log:
-        f"{INITIAL_ESTIMATION_FOLDER}/rsw_initial_state_two_poles_{{dynamics_model}}.log",
+        f"{INITIAL_ESTIMATION_FOLDER}/figures/rsw_initial_state_two_poles/"
+        f"rsw_initial_state_two_poles_{{dynamics_model}}.log",
 
     shell:
         """
         {PYTHON} scripts/plot_simulation_figure.py \
             --config-name initial_state_estimation/fig_rsw_initial_state_two_poles \
-            hydra.run.dir={INITIAL_ESTIMATION_FOLDER} \
+            hydra.run.dir={INITIAL_ESTIMATION_FOLDER}/figures/rsw_initial_state_two_poles \
             +simulation_results=[{params.results}] \
-            output_file={params.output_file} \
+            +output_file={params.output_file} \
             > {log} 2>&1
         """
 
@@ -180,7 +183,8 @@ rule rsw_initial_state_dynamics_models:
         ),
 
     output:
-        f"{INITIAL_ESTIMATION_FOLDER}/rsw_initial_state_dynamics_models_{{pole_model}}.pdf",
+        f"{INITIAL_ESTIMATION_FOLDER}/figures/rsw_initial_state_dynamics_models/"
+        f"initial_state_estimation_rsw_initial_state_dynamics_models_{{pole_model}}.pdf",
 
     wildcard_constraints:
         pole_model="|".join(POLE_MODELS),
@@ -193,22 +197,24 @@ rule rsw_initial_state_dynamics_models:
                 allow_missing=True,
             )
         ),
-        # The plotter names its output from the config's ``output_file``, which
-        # is static.  Override it so the file matches the declared output.
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
         output_file=lambda wildcards: (
-            f"rsw_initial_state_dynamics_models_{wildcards.pole_model}.pdf"
+            f"initial_state_estimation_rsw_initial_state_dynamics_models_{wildcards.pole_model}.pdf"
         ),
 
     log:
-        f"{INITIAL_ESTIMATION_FOLDER}/rsw_initial_state_dynamics_models_{{pole_model}}.log",
+        f"{INITIAL_ESTIMATION_FOLDER}/figures/rsw_initial_state_dynamics_models/"
+        f"rsw_initial_state_dynamics_models_{{pole_model}}.log",
 
     shell:
         """
         {PYTHON} scripts/plot_simulation_figure.py \
             --config-name initial_state_estimation/fig_rsw_initial_state_dynamics_models \
-            hydra.run.dir={INITIAL_ESTIMATION_FOLDER} \
+            hydra.run.dir={INITIAL_ESTIMATION_FOLDER}/figures/rsw_initial_state_dynamics_models \
             +simulation_results=[{params.results}] \
-            output_file={params.output_file} \
+            +output_file={params.output_file} \
             > {log} 2>&1
         """
 
@@ -235,7 +241,8 @@ rule rsw_correlations:
         estimation_output=f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/estimation_output.tudat",
 
     output:
-        f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/rsw_correlations.pdf",
+        f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/figures/rsw_correlations/"
+        f"initial_state_estimation_rsw_correlations_{{pole_model}}_{{dynamics_model}}.pdf",
 
     wildcard_constraints:
         pole_model="|".join(POLE_MODELS),
@@ -243,23 +250,27 @@ rule rsw_correlations:
 
     params:
         kernels=lambda wildcards: KERNELS_FOR_DYNAMICS[wildcards.dynamics_model],
-        # The plotter names its output from the config's ``output_file``, which
-        # is static.  Override it so the file matches the declared output.
-        output_file="rsw_correlations.pdf",
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file=lambda wildcards: (
+            f"initial_state_estimation_rsw_correlations_"
+            f"{wildcards.pole_model}_{wildcards.dynamics_model}.pdf"
+        ),
 
     log:
-        f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/rsw_correlations.log",
+        f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/figures/rsw_correlations/rsw_correlations.log",
 
     shell:
         """
         {PYTHON} scripts/plot_estimation_figure.py \
             --config-name initial_state_estimation/fig_rsw_correlations_{wildcards.pole_model} \
-            hydra.run.dir={INITIAL_ESTIMATION_FOLDER}/{wildcards.pole_model}/{wildcards.dynamics_model} \
+            hydra.run.dir={INITIAL_ESTIMATION_FOLDER}/{wildcards.pole_model}/{wildcards.dynamics_model}/figures/rsw_correlations \
             estimation_output={input.estimation_output} \
             bodies_to_create.Neptune.rotation_model.type={wildcards.pole_model} \
             dynamics={wildcards.dynamics_model} \
             kernels={params.kernels} \
-            output_file={params.output_file} \
+            +output_file={params.output_file} \
             > {log} 2>&1
         """
 
@@ -315,17 +326,20 @@ rule all_initial_state_estimation:
         ),
         # One figure comparing the two pole models, per dynamics model
         expand(
-            f"{INITIAL_ESTIMATION_FOLDER}/rsw_initial_state_two_poles_{{dynamics_model}}.pdf",
+            f"{INITIAL_ESTIMATION_FOLDER}/figures/rsw_initial_state_two_poles/"
+            f"initial_state_estimation_rsw_initial_state_two_poles_{{dynamics_model}}.pdf",
             dynamics_model=DYNAMICS_MODELS,
         ),
         # One figure comparing the four dynamics models, per pole model
         expand(
-            f"{INITIAL_ESTIMATION_FOLDER}/rsw_initial_state_dynamics_models_{{pole_model}}.pdf",
+            f"{INITIAL_ESTIMATION_FOLDER}/figures/rsw_initial_state_dynamics_models/"
+            f"initial_state_estimation_rsw_initial_state_dynamics_models_{{pole_model}}.pdf",
             pole_model=POLE_MODELS,
         ),
         # One covariance/correlation corner plot per fit
         expand(
-            f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/rsw_correlations.pdf",
+            f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/figures/rsw_correlations/"
+            f"initial_state_estimation_rsw_correlations_{{pole_model}}_{{dynamics_model}}.pdf",
             pole_model=POLE_MODELS,
             dynamics_model=DYNAMICS_MODELS,
         ),

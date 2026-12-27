@@ -14,6 +14,7 @@ The document is organised as a **catalogue of rule kinds**. Each entry gives the
 3. [The shared invariants](#3-the-shared-invariants)
 4. [Rule catalogue](#4-rule-catalogue)
    - [4.1 Observation collection](#41-observation-collection)
+     - [4.1.1 Subsetting an existing collection](#411-subsetting-an-existing-collection)
    - [4.2 Propagation](#42-propagation)
    - [4.3 Estimation](#43-estimation)
    - [4.4 Sweep enumeration](#44-sweep-enumeration)
@@ -38,6 +39,7 @@ The document is organised as a **catalogue of rule kinds**. Each entry gives the
 | You want to… | Kind | Section |
 |---|---|---|
 | build an observation collection from a dataset | Observation collection | [4.1](#41-observation-collection) |
+| take a slice of an existing collection | Observation collection | [4.1.1](#411-subsetting-an-existing-collection) |
 | propagate a trajectory and save it | Propagation | [4.2](#42-propagation) |
 | fit parameters to observations | Estimation | [4.3](#43-estimation) |
 | run one job per row of a CSV truth table | Sweep enumeration | [4.4](#44-sweep-enumeration) |
@@ -109,6 +111,7 @@ DYNAMICS_MODELS = [
 - A disabled entry is **commented out, not deleted**, so the reason it was dropped stays visible.
 - Commenting an entry out is enough to remove it from the DAG — `wildcard_constraints` and every `expand()` derive from the list.
 - Constants needed by **two or more** chapters go in [`_common.smk`](../workflow/chapters/_common.smk) instead. That file sorts first in the `workflow/chapters/*.smk` glob, so its names are defined before any chapter that uses them.
+- A list of figure names is a list of **folder names**, not file names. The rule prefixes the stage when it builds the output path ([§4.6.5](#465-naming-the-output-from-the-rule)), so the constant stays short and the prefix is written once.
 
 ### 2.5 Rules
 
@@ -132,6 +135,7 @@ These apply to **every** rule. Breaking one produces a pipeline that either fail
 | 8 | Everything the shell needs is a `params:` entry, not an f-string in the shell | `use rule ... with:` can only override `params`, so this is what makes a rule reusable |
 | 9 | `all_<stage>` lists every artifact | Otherwise `rule all` silently skips work |
 | 10 | The stage folder is a single constant | The stage must be deletable and regenerable in isolation |
+| 11 | Every figure is `<stage>_<figure>[_<wildcard>].pdf` under `figures/<figure>/`, and the rule passes it as `+output_file=` | The figures are uploaded as one flat folder, so the stage prefix is the only thing keeping two chapters' `rsw_difference` apart |
 
 ### 3.1 Why `params` instead of f-strings
 
@@ -234,6 +238,77 @@ rule generate_synthetic_observations:
 - The output **names** are params, not literals, because the toy chapter overrides them.
 - No wildcard, so `hydra_dependencies` is called eagerly.
 
+#### 4.1.1 Subsetting an existing collection
+
+**Script:** `scripts/subset_observation_collection.py`
+**Example:** [`final_ephemeris.smk:528`](../workflow/chapters/final_ephemeris.smk)
+
+A figure that must show one class of observation needs a collection holding that
+class only, because the residual plotters draw every row they are given. When the
+collection has already been through a stage that *removes* observations — outlier
+rejection, most importantly — the slice must be taken from that collection rather
+than rebuilt from the dataset configs: a rebuilt collection never saw the
+rejection, so it still holds the observations the fit discarded.
+
+```python
+rule subset_postfit_observations:
+    """Take the collection of one source out of the fit's post-rejection collection."""
+
+    input:
+        script=python_dependencies("scripts/subset_observation_collection.py"),
+        config=lambda wildcards: hydra_dependencies(
+            f"conf/final_ephemeris/subset_postfit_{wildcards.source}.yaml"
+        ),
+        observations=f"{ESTIMATION_FOLDER}/filtered_observations.tudat",
+        standard_frame=f"{COLLECTION_FOLDER}/standard_frame.parquet",
+
+    output:
+        f"{POSTFIT_FOLDER}/{{source}}/observations.tudat",
+        f"{POSTFIT_FOLDER}/{{source}}/standard_frame.parquet",
+
+    wildcard_constraints:
+        source="|".join(SOURCES),
+
+    params:
+        config_name=lambda wildcards: f"final_ephemeris/subset_postfit_{wildcards.source}",
+        folder=lambda wildcards: f"{POSTFIT_FOLDER}/{wildcards.source}",
+
+    log:
+        f"{POSTFIT_FOLDER}/{{source}}/subset_observations.log",
+
+    shell:
+        """
+        {PYTHON} scripts/subset_observation_collection.py \
+            --config-name {params.config_name} \
+            hydra.run.dir={params.folder} \
+            observations={input.observations} \
+            standard_frame={input.standard_frame} \
+            > {log} 2>&1
+        """
+```
+
+The subset config carries the row predicate as a pandas query over the standard
+frame:
+
+```yaml
+select: "data_source == 'nsdb'"
+```
+
+**Notes**
+
+- **Two inputs, both required.** The collection is the data; the frame is what
+  says which rows belong to which set. The stage remaps
+  `observation_set_index` onto the subset's own set order, so the two artifacts
+  still rebuild an `ObservationAccess` together.
+- **The predicate is a config key, not a shell override.** A query string
+  contains spaces and quotes, which Hydra's override grammar does not accept
+  unquoted; keeping it in the config avoids the quoting entirely.
+- **No environment, no kernels.** Subsetting is pure data manipulation, so the
+  stage is cheap and cannot fail on SPICE.
+- A set whose observations are all selected is reused as it is, so its residuals
+  and weights survive untouched; a partly selected set is rebuilt from the
+  selected epochs.
+
 ---
 
 ### 4.2 Propagation
@@ -308,7 +383,7 @@ rule propagate_trajectory_pole_sweep:
 ### 4.3 Estimation
 
 **Script:** `scripts/solve_estimation.py`
-**Examples:** [`initial_state_estimation.smk:64`](../workflow/chapters/initial_state_estimation.smk), [`parameter_sweeps.smk:23`](../workflow/chapters/parameter_sweeps.smk)
+**Examples:** [`initial_state_estimation.smk:64`](../workflow/chapters/initial_state_estimation.smk), [`parameter_sweeps.smk:64`](../workflow/chapters/parameter_sweeps.smk)
 
 ```python
 rule estimate_initial_state:
@@ -376,7 +451,7 @@ rule estimate_initial_state:
 ### 4.4 Sweep enumeration
 
 **Script:** `scripts/solve_estimation.py` (one job per CSV row)
-**Example:** [`parameter_sweeps.smk:23`](../workflow/chapters/parameter_sweeps.smk)
+**Example:** [`parameter_sweeps.smk:64`](../workflow/chapters/parameter_sweeps.smk)
 
 A sweep is a wildcard over a **truth table** read from a CSV: one row per fit, one column per parameter, `True` meaning that fit estimates it.
 
@@ -455,7 +530,8 @@ rule estimate_parameter_sweep:
 
 **Notes**
 
-- **`Paramspace` collapses the CSV columns into one wildcard.** `single_wildcard="sweep_spec"` means the row `neptune_GM=True, triton_GM=False, neptune_j2_j4=False` becomes the single string `neptune_GM-True_triton_GM-False_neptune_j2_j4-False`. `param_sep="-"` is required because Hydra's override grammar rejects Paramspace's default `~`.
+- **`Paramspace` collapses the CSV columns into one wildcard.** `single_wildcard="sweep_spec"` means the row `neptune_GM=True, triton_GM=False, neptune_j2_j4=False` becomes the single string `muN-True_muT-False_j2j4-False`. `param_sep="-"` is required because Hydra's override grammar rejects Paramspace's default `~`.
+- **The wildcard is abbreviated, the CSV is not.** The CSV columns are the Hydra config keys under `estimation.parameters_to_estimate`, so they stay descriptive; `orbitdet.sweep_slugs.PARAMETER_SLUGS` maps each to a short file-name token and `slugify_columns` renames the frame before the `Paramspace` is built. Spelling the keys out made the pole group's all-false folder 160 characters, and the figure name that repeats it overran the 150-character limit of the flat figure upload. `sweep_parameters()` translates a wildcard back to config keys, so the estimation override is unchanged.
 - **`sweep_spec` is constrained by a regex, not a list.** The list lives in the CSV, so `r"[A-Za-z0-9_-]+"` is the constraint; the enumeration comes from `SWEEP_PARAMSPACES[group].instance_patterns` in the `all_` rule.
 - **The Hydra override is built in `params`.** The shell only knows wildcards, so the truth-table row is turned into `+estimation.parameters_to_estimate={...}` in Python.
 - **One config per group.** A shared config would make every edit re-run both groups, because the config is a declared input.
@@ -658,10 +734,19 @@ rule rsw_vs_spice_per_model_interior_moons:
         simulation_result=f"{INTERIOR_MOON_INFLUENCE_FOLDER}/{{variant}}/propagation_result.tudat",
 
     output:
-        f"{INTERIOR_MOON_INFLUENCE_FOLDER}/{{variant}}/figures/rsw_vs_spice/rsw_vs_spice.pdf",
+        f"{INTERIOR_MOON_INFLUENCE_FOLDER}/{{variant}}/figures/rsw_vs_spice/"
+        f"interior_moon_influence_rsw_vs_spice_{{variant}}.pdf",
 
     wildcard_constraints:
         variant="|".join(VARIANTS),
+
+    params:
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file=lambda wildcards: (
+            f"interior_moon_influence_rsw_vs_spice_{wildcards.variant}.pdf"
+        ),
 
     log:
         f"{INTERIOR_MOON_INFLUENCE_FOLDER}/{{variant}}/figures/rsw_vs_spice/rsw_vs_spice.log",
@@ -672,35 +757,45 @@ rule rsw_vs_spice_per_model_interior_moons:
             --config-name interior_moon_influence/fig_rsw_vs_spice_model \
             hydra.run.dir={INTERIOR_MOON_INFLUENCE_FOLDER}/{wildcards.variant}/figures/rsw_vs_spice \
             simulation_result={input.simulation_result} \
+            +output_file={params.output_file} \
             > {log} 2>&1
         """
 ```
 
-**The `figures/` subdirectory is mandatory here.** Any rule that writes into a folder another rule already owns must get its own subdirectory, or it destroys the other rule's provenance.
+**The `figures/` subdirectory is mandatory here.** Any rule that writes into a folder another rule already owns must get its own subdirectory, or it destroys the other rule's provenance. The wildcard goes into the *file name* as well as the folder, because the flat upload flattens the folders away ([§4.6.5](#465-naming-the-output-from-the-rule)).
 
-#### 4.6.5 Overriding a static `output_file`
+#### 4.6.5 Naming the output from the rule
 
-A figure config names its output with a static `output_file`. When one rule draws **several** figures from one config, the rule must override it so each file matches its declared output:
+A figure config does **not** name its output. The rule owns the name, so there is one place to look and no precedence question between a config key and a rule override:
 
 ```python
+output:
+    f"{INITIAL_ESTIMATION_FOLDER}/figures/rsw_initial_state_two_poles/"
+    f"initial_state_estimation_rsw_initial_state_two_poles_{{dynamics_model}}.pdf",
+
 params:
     results=",".join(...),
-    # The plotter names its output from the config's ``output_file``, which
-    # is static.  Override it so the file matches the declared output.
+    # The plotter names its output from ``output_file``, which the figure
+    # config no longer sets: the rule owns the name so the file is unique
+    # across the flat figure upload.
     output_file=lambda wildcards: (
-        f"rsw_initial_state_two_poles_{wildcards.dynamics_model}.pdf"
+        f"initial_state_estimation_rsw_initial_state_two_poles_{wildcards.dynamics_model}.pdf"
     ),
 
 shell:
     """
     {PYTHON} scripts/plot_simulation_figure.py \
         --config-name initial_state_estimation/fig_rsw_initial_state_two_poles \
-        hydra.run.dir={INITIAL_ESTIMATION_FOLDER} \
+        hydra.run.dir={INITIAL_ESTIMATION_FOLDER}/figures/rsw_initial_state_two_poles \
         +simulation_results=[{params.results}] \
-        output_file={params.output_file} \
+        +output_file={params.output_file} \
         > {log} 2>&1
     """
 ```
+
+- **`+output_file=` is required, not `output_file=`.** The key is absent from the config, so Hydra rejects a plain override with *"Could not override 'output_file'"*.
+- **The name is `<stage>_<figure>[_<wildcard>].pdf`.** The figures are uploaded as one flat folder, so the stage prefix is what keeps two chapters' `rsw_difference` apart.
+- **The plotter falls back to the config stem** when no `output_file` is given, which is why a standalone run still works.
 
 #### 4.6.6 `allow_missing=True`
 
@@ -722,7 +817,7 @@ The plotter drops the missing results and their labels together, so the remainin
 ### 4.7 Estimation figure
 
 **Script:** `scripts/plot_estimation_figure.py`
-**Examples:** [`initial_state_estimation.smk:216`](../workflow/chapters/initial_state_estimation.smk), [`parameter_sweeps.smk:207`](../workflow/chapters/parameter_sweeps.smk), [`gm_sweep.smk:183`](../workflow/chapters/gm_sweep.smk)
+**Examples:** [`initial_state_estimation.smk:216`](../workflow/chapters/initial_state_estimation.smk), [`parameter_sweeps.smk:260`](../workflow/chapters/parameter_sweeps.smk), [`gm_sweep.smk:183`](../workflow/chapters/gm_sweep.smk)
 
 ```python
 rule rsw_correlations:
@@ -747,7 +842,8 @@ rule rsw_correlations:
         estimation_output=f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/estimation_output.tudat",
 
     output:
-        f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/rsw_correlations.pdf",
+        f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/figures/rsw_correlations/"
+        f"initial_state_estimation_rsw_correlations_{{pole_model}}_{{dynamics_model}}.pdf",
 
     wildcard_constraints:
         pole_model="|".join(POLE_MODELS),
@@ -755,23 +851,27 @@ rule rsw_correlations:
 
     params:
         kernels=lambda wildcards: KERNELS_FOR_DYNAMICS[wildcards.dynamics_model],
-        # The plotter names its output from the config's ``output_file``, which
-        # is static.  Override it so the file matches the declared output.
-        output_file="rsw_correlations.pdf",
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file=lambda wildcards: (
+            f"initial_state_estimation_rsw_correlations_"
+            f"{wildcards.pole_model}_{wildcards.dynamics_model}.pdf"
+        ),
 
     log:
-        f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/rsw_correlations.log",
+        f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/figures/rsw_correlations/rsw_correlations.log",
 
     shell:
         """
         {PYTHON} scripts/plot_estimation_figure.py \
             --config-name initial_state_estimation/fig_rsw_correlations_{wildcards.pole_model} \
-            hydra.run.dir={INITIAL_ESTIMATION_FOLDER}/{wildcards.pole_model}/{wildcards.dynamics_model} \
+            hydra.run.dir={INITIAL_ESTIMATION_FOLDER}/{wildcards.pole_model}/{wildcards.dynamics_model}/figures/rsw_correlations \
             estimation_output={input.estimation_output} \
             bodies_to_create.Neptune.rotation_model.type={wildcards.pole_model} \
             dynamics={wildcards.dynamics_model} \
             kernels={params.kernels} \
-            output_file={params.output_file} \
+            +output_file={params.output_file} \
             > {log} 2>&1
         """
 ```
@@ -800,8 +900,14 @@ rule plot_radec_prefit_residuals_spice:
         python_dependencies("scripts/plot_residuals_figure.py"),
 
     output:
-        f"{STAGE}/figures/radec_prefit_residuals_spice/prefit_residuals_spice.pdf",
-        f"{STAGE}/figures/radec_prefit_residuals_spice/prefit_residuals_spice.fig",
+        f"{STAGE}/figures/radec_prefit_residuals_spice/chapter_5_prefit_residuals_spice.pdf",
+        f"{STAGE}/figures/radec_prefit_residuals_spice/chapter_5_prefit_residuals_spice.fig",
+
+    params:
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file="chapter_5_prefit_residuals_spice.pdf",
 
     log:
         f"{STAGE}/plot_radec_prefit_residuals_spice.log",
@@ -813,6 +919,7 @@ rule plot_radec_prefit_residuals_spice:
             hydra.run.dir={STAGE}/figures/radec_prefit_residuals_spice \
             observations={input[0]} \
             standard_frame={input[1]} \
+            +output_file={params.output_file} \
             > {log} 2>&1
         """
 ```
@@ -820,15 +927,67 @@ rule plot_radec_prefit_residuals_spice:
 **Notes**
 
 - **Two inputs, referenced positionally.** `{input[0]}` and `{input[1]}` are the observation collection and the standard frame. Naming them (`observations=`, `standard_frame=`) is clearer when the input list is long; positional is acceptable when it is short and the order is obvious.
-- **The `.fig` pickle is declared as an output here.** Every plotter writes both a `.pdf` and a `.fig` (see `BasePlot.publish`), but only this rule declares the `.fig`. Declaring it is the correct form — an undeclared output is invisible to Snakemake and can be silently stale. See [§8](#8-known-inconsistencies).
+- **The `.fig` pickle is declared as an output here.** Every plotter writes both a `.pdf` and a `.fig` (see `BasePlot.publish`). Declaring both is the correct form — an undeclared output is invisible to Snakemake and can be silently stale. See [§8](#8-known-inconsistencies).
 - **The figure gets its own `figures/<name>/` directory**, for the same provenance reason as [4.6.4](#464-rsw_vs_spice_per_model_stage--one-figure-per-variant).
+- **`group_by` picks what a series is.** Any standard-frame column works, so one plotter draws "per observatory" (`observatory_code`, the default), "per source" (`source_set_id`) or "per coordinate kind" without new code. Two figures over the same residuals that differ only in `group_by` are two rules and two configs, not one rule with a wildcard: they answer different questions and are read side by side.
+- **`group_labels` names the series when the grouping value is an identifier.** Grouping by `source_set_id` would otherwise print `nm0008` in the legend. The mapping is keyed by the column's value, and a figure composes the shared `conf/tables/_source_labels.yaml` rather than repeating it, so the figure and the tables cannot disagree about what a source is called:
+
+  ```yaml
+  defaults:
+    - /figures/_residuals
+    - /tables/_source_labels
+    - _self_
+
+  group_by: "source_set_id"
+  group_labels: ${source_labels}
+  ```
+
+  That file is written for LaTeX (`Walker \& Harrington`), because the tables emit it verbatim; the plotter undoes those escapes for the legend unless `text.usetex` is on. A value with no entry falls back to the column's own rendering, so a partial mapping is allowed. See [`final_ephemeris.smk`](../workflow/chapters/final_ephemeris.smk) `plot_postfit_radec_ground_based_by_source` for the worked example.
+- **`marker_by` adds a second encoding channel.** `group_by` picks the colour and `marker_by` the marker shape, and the two are resolved independently: two series that share a `group_by` value share a colour, two that share a `marker_by` value share a marker. A series is therefore one *combination* of the two columns, and the figure carries one legend per channel, stacked below the axes, because a single legend cannot say which channel a row belongs to:
+
+  ```yaml
+  group_by: "observatory_code"   # colour
+  marker_by: "source_set_id"     # marker shape
+  legend:
+    titles:
+      group_by: "Observatory"
+      marker_by: "Source"
+  ```
+
+  Without `marker_by` the marker cycles with the series index, which is the historical single-channel behaviour.
+- **Give the colour channel the column with fewer values.** A palette has to supply one distinguishable colour per value, while the marker cycle can repeat shapes across colours. The ground-based collection has eight stations and twenty-two sources, so the station is the colour and the source the marker; the reverse would need twenty-two colours and would leave the eight stations sharing shapes.
+- **Markers repeat across colours, never within one.** Two series that share a colour are told apart by their marker alone, so a repeat *within* a colour makes them indistinguishable, while a repeat *across* colours is harmless because the colour already separates them. The assignment is a greedy graph colouring: each `marker_by` value takes the first shape no other value sharing one of its colour groups has taken. A value that spans several colour groups (a source observed from two stations) keeps one shape everywhere, so the marker legend stays exact. Values are visited in sorted order, so the assignment is stable across runs and independent of draw order.
+- **The marker legend draws each entry in its station's colour.** Because the shape alone repeats, a black marker legend would show five identical bullets for five different sources. Each entry carries the colour of the station it was observed from, which is the pair the reader has to combine anyway; a source observed from several stations shows the first one's colour.
+- **`select` slices the rows, and a wildcard supplies the value.** A figure that must show one class of observation names a pandas query in `select`; the plotter applies it to the standard frame before grouping, so the slice decides which series exist. Writing the query against a config key lets one rule draw one figure per value:
+
+  ```yaml
+  observatory: "689"
+  select: "observatory_code == '${observatory}'"
+  titles:
+    suptitle: "${oc.select:observatory_labels.${observatory},${observatory}} Pre-Fit Residuals for {target_name}"
+  ```
+
+  The rule passes `observatory='{wildcards.observatory}'` and constrains the wildcard to the values that exist. Three details matter:
+
+  - **Quote the override.** `observatory=689` is an integer, and Hydra cannot interpolate an integer as a config key (`InterpolationResolutionError`). The same quoting is needed in `hydra_dependencies(..., overrides=[...])`, or the dependency list is composed for the wrong station.
+  - **Quote the value inside the query.** `observatory_code` is a string column, so `observatory_code == 083` is a number comparison and matches nothing.
+  - **`oc.select` gives the fallback.** `${observatory_labels.${observatory}}` raises `InterpolationKeyError` for a code the label file does not name; `oc.select` returns the second argument instead, so an unlabelled station still produces a figure.
+
+  The figure name carries the wildcard (`..._by_observatory_{observatory}.pdf`), so it cannot go in the chapter's plain figure list: that list is expanded into one path per name. Keep a separate list and expand it over both the figure names and the wildcard values. See [`prefit_residuals.smk`](../workflow/chapters/prefit_residuals.smk) `plot_radec_prefit_residuals_ground_based_by_observatory` for the worked example.
+- **A wildcard list may need narrowing per plotter.** The same station list drives every per-station figure, but the plotters do not all accept the same input: `ResidualDensity` estimates a kernel density, which needs at least two points per cluster, and raises when every cluster is that small. Kyiv's single observation therefore cannot be contoured, so the density figures are expanded over a filtered list (`DENSITY_OBSERVATORIES`) and their rule constrains its wildcard to it, while the plotters that draw a lone point happily keep the full list. Splitting the list is cheaper than making every plotter tolerate a degenerate cluster, and it keeps the failure out of the DAG instead of in a log.
+- **`styling.fill` switches the density contours and the marginals together.** Filled contours of several clusters overplot each other and the colours mix into one patch, so a figure that compares many datasets sets `fill: false` and `hist_element: "step"` to draw outlines only. The nesting of the iso-proportions still reads as density, and the individual shapes stay separable however many datasets there are. The overview figure keeps the filled contours, where the cluster is the station and there are fewer of them.
+- **`styling.levels` takes a count or an explicit list of iso-proportions.** A count (`levels: 8`) spaces that many contours evenly between `thresh` and 1, so which contour is which depends on the sample and two figures cannot be compared. A list fixes them: the sigma bands are the enclosed mass of a 2D Gaussian, `1 - exp(-k²/2)`, i.e. 39.3 % / 86.5 % / 98.9 % for 1/2/3 sigma. `orbitdet.visualization.residual_density.SIGMA_ISO_PROPORTIONS` holds the numbers and `_sigma_levels([1, 2, 3])` returns them ascending, so a config can write the bands it wants rather than the fractions.
+- **`axes.limits: contours` scales the axes to the contours, not the data.** A dataset can hold a few points far outside its bulk, and matplotlib's data-driven limits then stretch the axes until the contours — which describe the bulk — shrink into a patch in the middle of the figure. The box is taken from the drawn contour paths and padded by `axes.limits_pad` of the larger span, so a wide cloud and a tall one get the same visual margin. The marginals share their axes with the joint, so they narrow to the same window. `axes.limits: auto` (the default) keeps matplotlib's own limits, which is what the overview figure wants: there the outliers are the point.
+- **`styling.mean_marker` draws a scatter point at each cluster's mean.** The centre of a cloud is otherwise only readable by tracing the innermost contour, which is ambiguous when the contours are outlines. The point is small and half transparent with a contrasting edge: it marks the centre without competing with the contours it sits on. It is not labelled, because the legend already names the cluster and a second entry per cluster would double it. It is drawn in the joint axes only — the marginals carry the fitted curves, not the means.
+- **`styling.marginal` picks what the marginal axes draw.** `"hist"` bins the sample, so its shape moves with `n_bins` and a sparse cluster reads as a few tall bars. `"gaussian"` fits a normal to each cluster and draws the curve: the same shape whatever the binning, and its width is the cluster's own scatter, which is what makes two datasets' spreads comparable. The fit is the sample mean and standard deviation, because the marginals are drawn as densities and the normal's density is parameterised by exactly those two moments. A cluster with fewer than two points or no spread has no curve and is skipped.
+- **A plotter that colours by a continuous variable must recolour its legend.** `ResidualScatter` colours every point by its epoch on `styling.cmap`, so a legend proxy built from the axes' handles carries the colour of the first point of its cluster — one arbitrary date, which reads as if the series were that colour. Such a plotter passes `color_by_palette=True` (and the plotted `frame`) to `_figure_legend`, which builds the entries from the palette instead. The marker shape is what identifies a series there, so the shape is kept and only the colour is replaced. This is why the scatter figures set `styling.palette` even though the points themselves are coloured by `styling.cmap`: the palette is the legend's, not the data's.
 
 ---
 
 ### 4.9 Sweep figure
 
 **Script:** `scripts/plot_sweep_figure.py`
-**Example:** [`parameter_sweeps.smk:164`](../workflow/chapters/parameter_sweeps.smk)
+**Example:** [`parameter_sweeps.smk:209`](../workflow/chapters/parameter_sweeps.smk)
 
 ```python
 rule plot_parameter_sweep:
@@ -848,26 +1007,36 @@ rule plot_parameter_sweep:
         sweep_table=f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_group}}_sweep_comparison.csv",
 
     output:
-        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/specification_curve_{{sweep_group}}.pdf",
+        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/figures/specification_curve/"
+        f"parameter_sweeps_specification_curve_{{sweep_group}}.pdf",
 
     wildcard_constraints:
         sweep_group="|".join(SWEEP_GROUPS),
 
     params:
+        # Everything the shell needs is a param, so the toy pipeline can reuse
+        # this rule with ``use rule ... as ... with:`` instead of duplicating it.
         folder=PARAMETER_SWEEP_FOLDER,
         config_name=lambda wildcards: (
             f"parameter_sweeps/fig_specification_curve_{wildcards.sweep_group}"
         ),
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file=lambda wildcards: (
+            f"parameter_sweeps_specification_curve_{wildcards.sweep_group}.pdf"
+        ),
 
     log:
-        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/specification_curve.log",
+        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/figures/specification_curve/specification_curve.log",
 
     shell:
         """
         {PYTHON} scripts/plot_sweep_figure.py \
             --config-name {params.config_name} \
-            hydra.run.dir={params.folder}/{wildcards.sweep_group} \
+            hydra.run.dir={params.folder}/{wildcards.sweep_group}/figures/specification_curve \
             sweep_table={input.sweep_table} \
+            +output_file={params.output_file} \
             > {log} 2>&1
         """
 ```
@@ -876,6 +1045,7 @@ rule plot_parameter_sweep:
 
 - **It reads the comparison table, not the fits.** The table is written by the [analysis rule](#411-analysis), so the figure and the table cannot disagree about what a fit did.
 - **The figure config is a root config** composing `/figures/_sweep`, which supplies `/figures/_base` (logging, seed, run dir).
+- **The wildcard is in the file name as well as the folder**, because the flat upload flattens the folders away ([§4.6.5](#465-naming-the-output-from-the-rule)).
 
 ---
 
@@ -962,7 +1132,7 @@ rule gm_goodness_of_fit_table:
 **Notes**
 
 - **One `.tex` output per style.** `TABLE_STYLES` in [`_common.smk`](../workflow/chapters/_common.smk) lists `["booktabs", "aa"]`, and the table config's `writer.styles` must match. The rule declares both files.
-- **`output_name`** overrides the table config's `output_file` stem. A rule that writes the same table once per model sets it so the files do not overwrite each other.
+- **`output_name`** overrides the table config's `output_file` stem. A rule that writes the same table once per model sets it so the files do not overwrite each other. Tables keep their `output_file`; only figures moved it into the rule.
 - **A comparison table takes `estimation_outputs`, not `estimation_output`.** The keys are Hydra override paths, so they cannot contain spaces — hence the slug → label mapping in the table config's `labels:` block.
 - **`parameter_names`** is passed as an override when the parameter vector is longer than the six Cartesian elements and the names depend on which parameters the fit estimated.
 
@@ -971,7 +1141,7 @@ rule gm_goodness_of_fit_table:
 ### 4.11 Analysis
 
 **Script:** `scripts/analyse_parameter_sweep.py`, `scripts/analyse_validation.py`
-**Examples:** [`parameter_sweeps.smk:103`](../workflow/chapters/parameter_sweeps.smk), [`dynamics_validation.smk:158`](../workflow/chapters/dynamics_validation.smk)
+**Examples:** [`parameter_sweeps.smk:148`](../workflow/chapters/parameter_sweeps.smk), [`dynamics_validation.smk:158`](../workflow/chapters/dynamics_validation.smk)
 
 An analysis rule reads many results and writes a summary — a table, a JSON verdict, or a family figure — and may **fail the stage** on a tolerance.
 
@@ -1042,6 +1212,7 @@ rule analyse_parameter_sweep:
 - **The style list is expanded in `output:`, not left as a wildcard.** The rule's wildcard is the group; a second wildcard in the output would have to be filled by the caller, which no caller does.
 - **A missing fit is still listed.** The analysis reads the solver logs, so a specification whose fit produced no output appears as "not converged" rather than vanishing from the table.
 - **A gate belongs here.** `analyse_validation` fails the stage when a tolerance is exceeded. The sweep rule must be able to run every row; only the analysis knows what "good enough" means.
+- **An analysis script that draws figures names them from `output_names`.** `analyse_validation.py` calls `fig.savefig()` directly rather than going through `BasePlot.publish`, so it has no `output_file` to override. The rule passes a `+output_names={family:...,error_vs_time_family:...}` mapping instead, and the script falls back to its built-in names when the key is absent.
 
 ---
 
@@ -1077,6 +1248,7 @@ use rule estimate_parameter_sweep as estimate_toy_parameter_sweep with:
 **Notes**
 
 - **Only `input`, `output`, `params`, `log` and `resources` can be overridden.** The shell body, the wildcard constraints and the rule's docstring are inherited. This is why [§3.1](#31-why-params-instead-of-f-strings) insists that everything the shell needs is a param.
+- **A reused figure rule must override `params.output_file` as well as `output`.** The inherited shell passes `+output_file={params.output_file}`, so leaving the param alone would write the real chapter's file name into the toy run directory. Override both, and keep the toy name distinct ([§4.6.5](#465-naming-the-output-from-the-rule)).
 - **`as <new_name>` is mandatory.** Two rules cannot share a name, and the toy rule must be distinguishable in the DAG.
 - **The toy chapter must not re-declare the constants it inherits.** `SWEEP_GROUPS`, `SWEEP_PARAMSPACES` and `TABLE_STYLES` come from [`_common.smk`](../workflow/chapters/_common.smk); the toy chapter only declares its own folder and config names.
 - **The reused rule must be defined before the `use rule`.** Chapters are included in sorted order, so `toy_parameter_sweep.smk` (t) comes after `parameter_sweeps.smk` (p) — but a chapter whose name sorts earlier would need the rule moved to `_common.smk` or renamed.
@@ -1199,7 +1371,6 @@ central_body: Neptune
 # conf/terrestrial_planet_influence/prop_base.yaml:
 #   2 relative_position(Triton Spice, Triton)
 dependent_variable_index: 2
-output_file: "rsw_difference.pdf"
 labels:
   # One entry per comparison result, in the order the rule passes them:
   # every variant except the base, which is the reference.
@@ -1208,7 +1379,7 @@ labels:
 
 - **The header comment block is part of the pattern.** It names the script, states that the file is a root config, gives the `--config-name` the rule uses, and explains the kernel dependency.
 - **`defaults: /figures/_simulation`** brings in `/kernels`, `/figures/_base` (logging, seed, run dir) and the artifact defaults. A figure that composes an *experiment* config instead must **not** also compose `_simulation` — Hydra rejects the duplicate `/logging`.
-- **`output_file`** names the PDF. It is what the rule's `output:` must match, unless the rule overrides it ([§4.6.5](#465-overriding-a-static-output_file)).
+- **No `output_file`.** The rule names the PDF ([§4.6.5](#465-naming-the-output-from-the-rule)); a config that set one would give the key two owners.
 - **`labels`** is positional. Its length and order are dictated by the archetype ([§4.6](#46-simulation-figure)). When a variant is commented out of `VARIANTS`, its label must be commented out here too — and the comment should say so:
 
 ```yaml
@@ -1252,6 +1423,74 @@ writer:
 - **`writer.styles` must match `TABLE_STYLES`** in [`_common.smk`](../workflow/chapters/_common.smk), because the rule declares one output per style.
 - **`labels:`** maps a slug to a display name for a comparison table. The slug is the Hydra override key, so it cannot contain spaces.
 - **`parameter_names` is not set here** when the names depend on which parameters a fit estimated — the rule passes them as an override.
+- **`formats: parameter: "math"`** wraps a bare name such as `v_x` in `$...$`. A name that already carries its own delimiters — `"$\\alpha_0$"`, which is what a figure config needs for matplotlib mathtext — is passed through unchanged, so the same `parameter_names` list can serve both a figure and a table. Never wrap it twice: `$$...$$` is display math and breaks the table cell.
+
+#### Chapter-private table configs
+
+`conf/tables/` holds the tables several chapters share. A table that only one chapter writes belongs in that chapter's own folder instead — `conf/<stage>/<table>.yaml` — together with a root config for the table script, `conf/<stage>/write_<table>.yaml`:
+
+```yaml
+# @package _global_
+
+defaults:
+  - /logging: default
+  - _self_
+
+seed: 42
+
+table_config: "conf/<stage>/<table>.yaml"
+output_name: null
+estimation_output: "results/<stage>/estimation/estimation_output.tudat"
+
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+```
+
+The rule then selects it the way every other rule selects its config, and the table config stays a bare input because it is named by a plain key:
+
+```python
+input:
+    "conf/<stage>/<table>.yaml",
+    script=python_dependencies("scripts/write_estimation_table.py"),
+    config=hydra_dependencies("conf/<stage>/write_<table>.yaml"),
+    estimation_output=f"{ESTIMATION_FOLDER}/estimation_output.tudat",
+
+params:
+    config_name="<stage>/write_<table>",
+    table_config="conf/<stage>/<table>.yaml",
+
+shell:
+    """
+    {PYTHON} scripts/write_estimation_table.py \
+        --config-name {params.config_name} \
+        hydra.run.dir={params.folder} \
+        table_config={params.table_config} \
+        ...
+    """
+```
+
+Editing that table then cannot invalidate another chapter's table, and the chapter's configs stay in one folder.
+
+#### Producer options
+
+Everything outside `table`, `output_file`, `writer` and `columns` is passed to the producer as a keyword argument, so a table config can set producer options without the script knowing them. `EstimationParameterTable` takes, besides `parameter_names`:
+
+- **`angle_parameters`** — the indices of the parameters that are angles. The estimator stores them in radians.
+- **`angle_unit`** — `"rad"` (default) or `"deg"`. The a priori, final, change and formal-error columns are converted; the dimensionless ratios are not.
+
+```yaml
+angle_parameters:
+  - 6
+  - 7
+  - 8
+  - 9
+angle_unit: "deg"
+```
+
+A converted table should say so in the caption or in `writer.notes`, which the writers emit as a table note.
 
 ---
 
@@ -1263,8 +1502,8 @@ writer:
 - [ ] `conf/<stage>/README.md` — thesis section number and question
 - [ ] `conf/<stage>/prop_base.yaml` — `# @package _global_`, `defaults` ending in `_self_`, `dependent_variables`
 - [ ] `conf/<stage>/prop_<variant>.yaml` — one per non-base variant, `override` only what differs
-- [ ] `conf/<stage>/fig_<figure>.yaml` — one per figure rule, with the header comment block
-- [ ] `conf/tables/<table>.yaml` — one per table rule
+- [ ] `conf/<stage>/fig_<figure>.yaml` — one per figure rule, with the header comment block and no `output_file`
+- [ ] `conf/<stage>/<table>.yaml` + `conf/<stage>/write_<table>.yaml` — one pair per table rule the chapter alone writes, or `conf/tables/<table>.yaml` when several chapters share it
 
 **Wiring**
 
@@ -1278,6 +1517,7 @@ writer:
 - [ ] Every `labels` list has the count its archetype requires, in `VARIANTS` order
 - [ ] Commented-out variants are commented out in **both** `VARIANTS` and the matching `labels`
 - [ ] No two rules share a `hydra.run.dir`
+- [ ] Every figure output is `<stage>_<figure>[_<wildcard>].pdf` under a `figures/<figure>/` folder, so the flat upload has no collisions
 - [ ] Everything the shell needs is a `params:` entry
 - [ ] `all_<stage>` lists every artifact
 
@@ -1319,7 +1559,7 @@ Places where the existing chapters do not follow this document. Fix them when yo
 
 3. **Redundant variant overrides.** `conf/interior_moon_influence/prop_point_mass.yaml` and `prop_wang2023.yaml` restate `start_date`, `end_date` and `initial_epoch`, which `prop_base.yaml` already sets to the same values. `conf/terrestrial_planet_influence/prop_point_mass_terrestrial.yaml` is the correct form: only the `override` entries.
 
-4. **Undeclared `.fig` outputs.** Every plotter writes a `.fig` pickle alongside the PDF (`BasePlot.publish`), but only `chapter_5.smk` declares it. The other figure rules declare only the `.pdf`, so the pickle is invisible to Snakemake and can be stale. Declare both, as `chapter_5.smk` does.
+4. **Undeclared `.fig` outputs.** Every plotter writes a `.fig` pickle alongside the PDF (`BasePlot.publish`). `chapter_5.smk`, `final_ephemeris.smk`, `prefit_residuals.smk`, `gaia_prefit_residuals.smk`, `gaia_residual_systematics.smk` and the three `weighting_sensitivity_*.smk` chapters declare it; `interior_moon_influence.smk`, `terrestrial_planet_influence.smk`, `pole_comparison.smk`, `initial_state_estimation.smk`, `parameter_sweeps.smk`, `toy_parameter_sweep.smk`, `gm_sweep.smk` and `dynamics_validation.smk` declare only the `.pdf`, so their pickle is invisible to Snakemake and can be stale. Declare both.
 
 5. **`chapter_5.smk` predates the format.** It has no module docstring, uses `STAGE` instead of `<STAGE>_FOLDER`, has no rule docstrings, and its `all_chapter_5` uses `rules.<rule>.output` instead of listing paths. It is the one chapter that should be rewritten to match this document.
 

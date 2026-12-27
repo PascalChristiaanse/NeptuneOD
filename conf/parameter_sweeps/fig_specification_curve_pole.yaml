@@ -22,7 +22,6 @@ defaults:
 # parameter block, so the enumeration never marks both.
 
 plotter: "SpecificationCurve"
-output_file: "specification_curve_pole.pdf"
 
 specification_columns:
   - "iau_rotation_model_pole"

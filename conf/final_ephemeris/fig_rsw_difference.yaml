@@ -28,7 +28,6 @@ defaults:
 
 plotter: "RSWDistance"
 dependent_variable_index: 2
-output_file: "rsw_difference.pdf"
 central_body: "Neptune"
 figure:
   paper_size: half_height

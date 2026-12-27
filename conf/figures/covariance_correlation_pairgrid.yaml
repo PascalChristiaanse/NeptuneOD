@@ -11,7 +11,6 @@ defaults:
   - _self_
 
 plotter: "CovarianceCorrelationPairGrid"
-output_file: "covariance_correlation_pairgrid.pdf"
 rotate_to_rsw: true
 body_name: "Triton"
 central_body_name: "Neptune"

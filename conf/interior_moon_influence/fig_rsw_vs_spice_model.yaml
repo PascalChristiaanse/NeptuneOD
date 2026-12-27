@@ -22,7 +22,6 @@ central_body: "Neptune"
 # The reference is the SPICE ephemeris, so the line is how far this variant's
 # propagated Triton has drifted from SPICE.
 dependent_variable_index: 2
-output_file: "rsw_vs_spice.pdf"
 figure:
   paper_size: half_height
 styling:

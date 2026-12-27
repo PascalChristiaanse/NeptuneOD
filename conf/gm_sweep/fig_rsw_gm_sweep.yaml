@@ -19,7 +19,6 @@ central_body: Neptune
 # "SPICE minus propagated" for every variant.
 dependent_variable_index: 2
 comparison_dependent_variable_index: 2
-output_file: "rsw_gm_sweep.pdf"
 labels:
   # Must match the order the rule passes the results in: the initial state fit
   # first, then the three GM sets in GM_SETS order.

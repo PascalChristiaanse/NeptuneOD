@@ -21,7 +21,6 @@ defaults:
 # block, so they are one specification, not two independent switches.
 
 plotter: "SpecificationCurve"
-output_file: "specification_curve_gravity.pdf"
 
 specification_columns:
   - "neptune_GM"

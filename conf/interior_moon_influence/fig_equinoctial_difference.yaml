@@ -18,7 +18,6 @@ plotter: "DifferencedDependentVariablesPerResult"
 #   5 modified_equinoctial_state(Triton, Neptune)        <- comparison (propagated)
 dependent_variable_index: 5
 comparison_dependent_variable_index: 4
-output_file: "equinoctial_difference.pdf"
 # One legend entry per entry in cfg.simulation_results, in the same order.
 labels:
   - "Jacobson (2009)"

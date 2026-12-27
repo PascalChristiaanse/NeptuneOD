@@ -11,7 +11,6 @@ defaults:
   - _self_
 
 plotter: "ResidualScatter"
-output_file: "residual_scatter.pdf"
 # Standard-frame column(s) the marker shapes are grouped by.
 group_by: "observatory_code"
 figure:

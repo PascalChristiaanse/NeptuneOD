@@ -29,7 +29,6 @@ defaults:
   - _self_
 
 plotter: "TrueToFormalErrorRatio"
-output_file: "error_ratio.pdf"
 formal_errors: "results/final_ephemeris/estimation/propagated_formal_errors.npz"
 figure:
   paper_size: half_height

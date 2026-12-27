@@ -61,24 +61,29 @@ rule rsw_difference_interior_moons:
         ),
 
     output:
-        f"{INTERIOR_MOON_INFLUENCE_FOLDER}/rsw_difference.pdf",
+        f"{INTERIOR_MOON_INFLUENCE_FOLDER}/figures/rsw_difference/interior_moon_influence_rsw_difference.pdf",
 
     params:
         results=",".join(
             f"{INTERIOR_MOON_INFLUENCE_FOLDER}/{variant}/propagation_result.tudat"
             for variant in VARIANTS[1:]
         ),
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file="interior_moon_influence_rsw_difference.pdf",
 
     log:
-        f"{INTERIOR_MOON_INFLUENCE_FOLDER}/rsw_difference.log",
+        f"{INTERIOR_MOON_INFLUENCE_FOLDER}/figures/rsw_difference/rsw_difference.log",
 
     shell:
         """
         {PYTHON} scripts/plot_simulation_figure.py \
             --config-name interior_moon_influence/fig_rsw_difference \
-            hydra.run.dir={INTERIOR_MOON_INFLUENCE_FOLDER} \
+            hydra.run.dir={INTERIOR_MOON_INFLUENCE_FOLDER}/figures/rsw_difference \
             simulation_result={input.simulation_result} \
             +simulation_results=[{params.results}] \
+            +output_file={params.output_file} \
             > {log} 2>&1
         """
 
@@ -97,7 +102,7 @@ rule equinoctial_difference_interior_moons:
         ),
 
     output:
-        f"{INTERIOR_MOON_INFLUENCE_FOLDER}/equinoctial_difference.pdf",
+        f"{INTERIOR_MOON_INFLUENCE_FOLDER}/figures/equinoctial_difference/interior_moon_influence_equinoctial_difference.pdf",
 
     params:
         # Every variant's result, in VARIANTS order.  The figure config's
@@ -106,16 +111,21 @@ rule equinoctial_difference_interior_moons:
             f"{INTERIOR_MOON_INFLUENCE_FOLDER}/{variant}/propagation_result.tudat"
             for variant in VARIANTS
         ),
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file="interior_moon_influence_equinoctial_difference.pdf",
 
     log:
-        f"{INTERIOR_MOON_INFLUENCE_FOLDER}/equinoctial_difference.log",
+        f"{INTERIOR_MOON_INFLUENCE_FOLDER}/figures/equinoctial_difference/equinoctial_difference.log",
 
     shell:
         """
         {PYTHON} scripts/plot_simulation_figure.py \
             --config-name interior_moon_influence/fig_equinoctial_difference \
-            hydra.run.dir={INTERIOR_MOON_INFLUENCE_FOLDER} \
+            hydra.run.dir={INTERIOR_MOON_INFLUENCE_FOLDER}/figures/equinoctial_difference \
             +simulation_results=[{params.results}] \
+            +output_file={params.output_file} \
             > {log} 2>&1
         """
 
@@ -132,7 +142,7 @@ rule rsw_vs_spice_interior_moons:
         ),
 
     output:
-        f"{INTERIOR_MOON_INFLUENCE_FOLDER}/rsw_vs_spice.pdf",
+        f"{INTERIOR_MOON_INFLUENCE_FOLDER}/figures/rsw_vs_spice/interior_moon_influence_rsw_vs_spice.pdf",
 
     params:
         # Every variant's result, in VARIANTS order.  The figure config's
@@ -141,16 +151,21 @@ rule rsw_vs_spice_interior_moons:
             f"{INTERIOR_MOON_INFLUENCE_FOLDER}/{variant}/propagation_result.tudat"
             for variant in VARIANTS
         ),
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file="interior_moon_influence_rsw_vs_spice.pdf",
 
     log:
-        f"{INTERIOR_MOON_INFLUENCE_FOLDER}/rsw_vs_spice.log",
+        f"{INTERIOR_MOON_INFLUENCE_FOLDER}/figures/rsw_vs_spice/rsw_vs_spice.log",
 
     shell:
         """
         {PYTHON} scripts/plot_simulation_figure.py \
             --config-name interior_moon_influence/fig_rsw_vs_spice \
-            hydra.run.dir={INTERIOR_MOON_INFLUENCE_FOLDER} \
+            hydra.run.dir={INTERIOR_MOON_INFLUENCE_FOLDER}/figures/rsw_vs_spice \
             +simulation_results=[{params.results}] \
+            +output_file={params.output_file} \
             > {log} 2>&1
         """
 
@@ -175,10 +190,18 @@ rule rsw_vs_spice_per_model_interior_moons:
         simulation_result=f"{INTERIOR_MOON_INFLUENCE_FOLDER}/{{variant}}/propagation_result.tudat",
 
     output:
-        f"{INTERIOR_MOON_INFLUENCE_FOLDER}/{{variant}}/figures/rsw_vs_spice/rsw_vs_spice.pdf",
+        f"{INTERIOR_MOON_INFLUENCE_FOLDER}/{{variant}}/figures/rsw_vs_spice/interior_moon_influence_rsw_vs_spice_{{variant}}.pdf",
 
     wildcard_constraints:
         variant="|".join(VARIANTS),
+
+    params:
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file=lambda wildcards: (
+            f"interior_moon_influence_rsw_vs_spice_{wildcards.variant}.pdf"
+        ),
 
     log:
         f"{INTERIOR_MOON_INFLUENCE_FOLDER}/{{variant}}/figures/rsw_vs_spice/rsw_vs_spice.log",
@@ -189,6 +212,7 @@ rule rsw_vs_spice_per_model_interior_moons:
             --config-name interior_moon_influence/fig_rsw_vs_spice_model \
             hydra.run.dir={INTERIOR_MOON_INFLUENCE_FOLDER}/{wildcards.variant}/figures/rsw_vs_spice \
             simulation_result={input.simulation_result} \
+            +output_file={params.output_file} \
             > {log} 2>&1
         """
 
@@ -196,7 +220,10 @@ rule rsw_vs_spice_per_model_interior_moons:
 rule all_interior_moon_influence:
     input:
         expand(f"{INTERIOR_MOON_INFLUENCE_FOLDER}/{{variant}}/propagation_result.tudat", variant=VARIANTS),
-        f"{INTERIOR_MOON_INFLUENCE_FOLDER}/rsw_difference.pdf",
-        f"{INTERIOR_MOON_INFLUENCE_FOLDER}/equinoctial_difference.pdf",
-        f"{INTERIOR_MOON_INFLUENCE_FOLDER}/rsw_vs_spice.pdf",
-        expand(f"{INTERIOR_MOON_INFLUENCE_FOLDER}/{{variant}}/figures/rsw_vs_spice/rsw_vs_spice.pdf", variant=VARIANTS),
+        f"{INTERIOR_MOON_INFLUENCE_FOLDER}/figures/rsw_difference/interior_moon_influence_rsw_difference.pdf",
+        f"{INTERIOR_MOON_INFLUENCE_FOLDER}/figures/equinoctial_difference/interior_moon_influence_equinoctial_difference.pdf",
+        f"{INTERIOR_MOON_INFLUENCE_FOLDER}/figures/rsw_vs_spice/interior_moon_influence_rsw_vs_spice.pdf",
+        expand(
+            f"{INTERIOR_MOON_INFLUENCE_FOLDER}/{{variant}}/figures/rsw_vs_spice/interior_moon_influence_rsw_vs_spice_{{variant}}.pdf",
+            variant=VARIANTS,
+        ),

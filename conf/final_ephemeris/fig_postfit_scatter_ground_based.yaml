@@ -18,7 +18,6 @@ defaults:
   - _self_
 
 plotter: "ResidualScatter"
-output_file: "postfit_scatter_ground_based.pdf"
 # Standard-frame column(s) the marker shapes are grouped by.
 group_by: "observatory_code"
 figure:

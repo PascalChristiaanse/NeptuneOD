@@ -172,8 +172,10 @@ rule analyse_validation:
         ),
 
     output:
-        f"{DYNAMICS_VALIDATION_FOLDER}/{{dynamics_model}}/integrator_family_comparison.pdf",
-        f"{DYNAMICS_VALIDATION_FOLDER}/{{dynamics_model}}/integrator_error_vs_time_family.pdf",
+        f"{DYNAMICS_VALIDATION_FOLDER}/{{dynamics_model}}/figures/family/"
+        f"dynamics_validation_integrator_family_comparison_{{dynamics_model}}.pdf",
+        f"{DYNAMICS_VALIDATION_FOLDER}/{{dynamics_model}}/figures/family/"
+        f"dynamics_validation_integrator_error_vs_time_family_{{dynamics_model}}.pdf",
         f"{DYNAMICS_VALIDATION_FOLDER}/{{dynamics_model}}/validation_summary.json",
 
     wildcard_constraints:
@@ -182,6 +184,14 @@ rule analyse_validation:
     params:
         validation_dir=lambda wildcards: DYNAMICS_VALIDATION_FOLDER,
         dynamics_model=lambda wildcards: wildcards.dynamics_model,
+        # The script names its figures from these, so the rule owns the names
+        # and the files stay unique across the flat figure upload.
+        output_names=lambda wildcards: (
+            "+output_names={"
+            f"family:dynamics_validation_integrator_family_comparison_{wildcards.dynamics_model},"
+            f"error_vs_time_family:dynamics_validation_integrator_error_vs_time_family_{wildcards.dynamics_model}"
+            "}"
+        ),
 
     log:
         f"{DYNAMICS_VALIDATION_FOLDER}/{{dynamics_model}}/analyse.log",
@@ -190,9 +200,10 @@ rule analyse_validation:
         """
         {PYTHON} scripts/analyse_validation.py \
             --config-name dynamics_validation/analyse_validation \
-            hydra.run.dir={DYNAMICS_VALIDATION_FOLDER}/{wildcards.dynamics_model} \
+            hydra.run.dir={DYNAMICS_VALIDATION_FOLDER}/{wildcards.dynamics_model}/figures/family \
             validation_dir={params.validation_dir} \
             dynamics_model={params.dynamics_model} \
+            '{params.output_names}' \
             > {log} 2>&1
         """
 
@@ -213,8 +224,10 @@ rule plot_integrator_validation:
         ),
 
     output:
-        f"{DYNAMICS_VALIDATION_FOLDER}/{{dynamics_model}}/integrator_convergence_{{integrator_type}}.pdf",
-        f"{DYNAMICS_VALIDATION_FOLDER}/{{dynamics_model}}/integrator_error_vs_time_{{integrator_type}}.pdf",
+        f"{DYNAMICS_VALIDATION_FOLDER}/{{dynamics_model}}/figures/{{integrator_type}}/"
+        f"dynamics_validation_integrator_convergence_{{dynamics_model}}_{{integrator_type}}.pdf",
+        f"{DYNAMICS_VALIDATION_FOLDER}/{{dynamics_model}}/figures/{{integrator_type}}/"
+        f"dynamics_validation_integrator_error_vs_time_{{dynamics_model}}_{{integrator_type}}.pdf",
 
     wildcard_constraints:
         dynamics_model="|".join(DYNAMICS_MODELS),
@@ -224,6 +237,14 @@ rule plot_integrator_validation:
         validation_dir=lambda wildcards: DYNAMICS_VALIDATION_FOLDER,
         dynamics_model=lambda wildcards: wildcards.dynamics_model,
         integrator_type=lambda wildcards: wildcards.integrator_type,
+        # The script names its figures from these, so the rule owns the names
+        # and the files stay unique across the flat figure upload.
+        output_names=lambda wildcards: (
+            "+output_names={"
+            f"convergence:dynamics_validation_integrator_convergence_{wildcards.dynamics_model},"
+            f"error_vs_time:dynamics_validation_integrator_error_vs_time_{wildcards.dynamics_model}"
+            "}"
+        ),
 
     log:
         f"{DYNAMICS_VALIDATION_FOLDER}/{{dynamics_model}}/plot_{{integrator_type}}.log",
@@ -232,10 +253,11 @@ rule plot_integrator_validation:
         """
         {PYTHON} scripts/analyse_validation.py \
             --config-name dynamics_validation/analyse_validation \
-            hydra.run.dir={DYNAMICS_VALIDATION_FOLDER}/{wildcards.dynamics_model} \
+            hydra.run.dir={DYNAMICS_VALIDATION_FOLDER}/{wildcards.dynamics_model}/figures/{wildcards.integrator_type} \
             validation_dir={params.validation_dir} \
             dynamics_model={params.dynamics_model} \
             validation.integrator_type={params.integrator_type} \
+            '{params.output_names}' \
             > {log} 2>&1
         """
 
@@ -252,8 +274,16 @@ rule all_dynamics_validation:
         ),
         # One convergence and one error-over-time figure per (model, integrator).
         [
-            f"{DYNAMICS_VALIDATION_FOLDER}/{model}/integrator_{figure}_{integrator}.pdf"
+            f"{DYNAMICS_VALIDATION_FOLDER}/{model}/figures/{integrator}/"
+            f"dynamics_validation_integrator_{figure}_{model}_{integrator}.pdf"
             for model in DYNAMICS_MODELS
             for integrator in _integrators_for(model)
             for figure in ("convergence", "error_vs_time")
+        ],
+        # The two family figures, one pair per model.
+        [
+            f"{DYNAMICS_VALIDATION_FOLDER}/{model}/figures/family/"
+            f"dynamics_validation_{figure}_{model}.pdf"
+            for model in DYNAMICS_MODELS
+            for figure in ("integrator_family_comparison", "integrator_error_vs_time_family")
         ],

@@ -18,7 +18,6 @@ central_body: Neptune
 # That vector is already "SPICE minus propagated", so decomposing it into RSW
 # gives this specification's departure from the nep097 ephemeris directly.
 dependent_variable_index: 2
-output_file: "rsw_sweep.pdf"
 figure:
   paper_size: half_height
 styling:

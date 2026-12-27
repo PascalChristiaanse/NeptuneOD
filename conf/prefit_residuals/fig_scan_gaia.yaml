@@ -20,7 +20,6 @@ defaults:
   - _self_
 
 plotter: "ResidualsScan"
-output_file: "scan_gaia.pdf"
 # Standard-frame column(s) the series are grouped by (colour/marker/legend).
 group_by: "observatory_code"
 figure:

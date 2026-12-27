@@ -11,7 +11,6 @@ defaults:
   - _self_
 
 plotter: "StateHistory3D"
-output_file: "state_history_3d.pdf"
 equal_aspect: true
 figure:
   width: 10

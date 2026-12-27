@@ -20,7 +20,6 @@ central_body: Neptune
 # "SPICE minus propagated" for every specification.
 dependent_variable_index: 2
 comparison_dependent_variable_index: 2
-output_file: "rsw_sweep_pole.pdf"
 # ``labels`` is supplied per run by the rule, one per specification in the order
 # the results are passed, because the specifications are enumerated from
 # conf/parameter_sweeps/<group>.csv rather than written out here.

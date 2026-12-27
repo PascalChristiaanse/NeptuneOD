@@ -16,7 +16,6 @@ defaults:
 
 estimation_output: "results/parameter_sweeps/gravity/muN-True_muT-False_j2j4-False/estimation_output.tudat"
 plotter: "CovarianceCorrelationPairGrid"
-output_file: "rsw_correlations_gm_sweep_state_plus_neptune_GM.pdf"
 suptitle: "Covariance and correlation (1σ) [RSW frame]\nNeptune $G M$ only"
 rotate_to_rsw: true
 body_name: "Triton"

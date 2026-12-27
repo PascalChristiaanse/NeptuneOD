@@ -11,7 +11,6 @@ defaults:
   - _self_
 
 plotter: "ParameterHistoryPerIteration"
-output_file: "parameter_history_per_iteration.pdf"
 parameter_names:
   - "x"
   - "y"

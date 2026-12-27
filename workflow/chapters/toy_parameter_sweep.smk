@@ -59,22 +59,26 @@ rule all_toy_parameter_sweep:
             style=TABLE_STYLES,
         ),
         expand(
-            f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/specification_curve_{{sweep_group}}.pdf",
+            f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/figures/specification_curve/"
+            f"toy_parameter_sweep_specification_curve_{{sweep_group}}.pdf",
             sweep_group=SWEEP_GROUPS,
         ),
         # The RSW figures, one per fit plus one overlay per group.
         [
-            f"{TOY_PARAMETER_SWEEP_FOLDER}/{group}/{index}/rsw_correlations.pdf"
+            f"{TOY_PARAMETER_SWEEP_FOLDER}/{group}/{index}/figures/rsw_correlations/"
+            f"toy_parameter_sweep_rsw_correlations_{group}_{index}.pdf"
             for group in SWEEP_GROUPS
             for index in SWEEP_PARAMSPACES[group].instance_patterns
         ],
         [
-            f"{TOY_PARAMETER_SWEEP_FOLDER}/{group}/{index}/rsw_sweep.pdf"
+            f"{TOY_PARAMETER_SWEEP_FOLDER}/{group}/{index}/figures/rsw_sweep/"
+            f"toy_parameter_sweep_rsw_sweep_{group}_{index}.pdf"
             for group in SWEEP_GROUPS
             for index in SWEEP_PARAMSPACES[group].instance_patterns
         ],
         expand(
-            f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/rsw_sweep_{{sweep_group}}.pdf",
+            f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/figures/rsw_sweep/"
+            f"toy_parameter_sweep_rsw_sweep_{{sweep_group}}.pdf",
             sweep_group=SWEEP_GROUPS,
         ),
 
@@ -170,14 +174,18 @@ use rule plot_parameter_sweep as plot_toy_parameter_sweep with:
         ),
         sweep_table=f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_group}}_sweep_comparison.csv",
     output:
-        f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/specification_curve_{{sweep_group}}.pdf",
+        f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/figures/specification_curve/"
+        f"toy_parameter_sweep_specification_curve_{{sweep_group}}.pdf",
     params:
         folder=TOY_PARAMETER_SWEEP_FOLDER,
         config_name=lambda wildcards: (
             f"parameter_sweeps/fig_specification_curve_{wildcards.sweep_group}"
         ),
+        output_file=lambda wildcards: (
+            f"toy_parameter_sweep_specification_curve_{wildcards.sweep_group}.pdf"
+        ),
     log:
-        f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/specification_curve.log",
+        f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/figures/specification_curve/specification_curve.log",
 
 
 use rule rsw_correlations_parameter_sweep as rsw_correlations_toy_parameter_sweep with:
@@ -190,14 +198,19 @@ use rule rsw_correlations_parameter_sweep as rsw_correlations_toy_parameter_swee
             f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/estimation_output.tudat"
         ),
     output:
-        f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/rsw_correlations.pdf",
+        f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/figures/rsw_correlations/"
+        f"toy_parameter_sweep_rsw_correlations_{{sweep_group}}_{{sweep_spec}}.pdf",
     params:
         folder=TOY_PARAMETER_SWEEP_FOLDER,
         config_name=lambda wildcards: (
             f"parameter_sweeps/fig_rsw_correlations_sweep_{wildcards.sweep_group}"
         ),
+        output_file=lambda wildcards: (
+            f"toy_parameter_sweep_rsw_correlations_"
+            f"{wildcards.sweep_group}_{wildcards.sweep_spec}.pdf"
+        ),
     log:
-        f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/rsw_correlations.log",
+        f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/figures/rsw_correlations/rsw_correlations.log",
 
 
 use rule rsw_parameter_sweep as rsw_toy_parameter_sweep with:
@@ -212,10 +225,14 @@ use rule rsw_parameter_sweep as rsw_toy_parameter_sweep with:
             sweep_spec=list(SWEEP_PARAMSPACES[wildcards.sweep_group].instance_patterns),
         ),
     output:
-        f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/rsw_sweep_{{sweep_group}}.pdf",
+        f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/figures/rsw_sweep/"
+        f"toy_parameter_sweep_rsw_sweep_{{sweep_group}}.pdf",
     params:
         folder=TOY_PARAMETER_SWEEP_FOLDER,
         config_name=lambda wildcards: f"parameter_sweeps/fig_rsw_sweep_{wildcards.sweep_group}",
+        output_file=lambda wildcards: (
+            f"toy_parameter_sweep_rsw_sweep_{wildcards.sweep_group}.pdf"
+        ),
         results=lambda wildcards: ",".join(
             f"{TOY_PARAMETER_SWEEP_FOLDER}/{wildcards.sweep_group}/{spec}/final_iteration_simulation_results.tudat"
             for spec in SWEEP_PARAMSPACES[wildcards.sweep_group].instance_patterns
@@ -229,7 +246,7 @@ use rule rsw_parameter_sweep as rsw_toy_parameter_sweep with:
             ]
         ),
     log:
-        f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/rsw_sweep.log",
+        f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/figures/rsw_sweep/rsw_sweep.log",
 
 
 use rule rsw_parameter_sweep_fit as rsw_toy_parameter_sweep_fit with:
@@ -240,9 +257,13 @@ use rule rsw_parameter_sweep_fit as rsw_toy_parameter_sweep_fit with:
             f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/final_iteration_simulation_results.tudat"
         ),
     output:
-        f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/rsw_sweep.pdf",
+        f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/figures/rsw_sweep/"
+        f"toy_parameter_sweep_rsw_sweep_{{sweep_group}}_{{sweep_spec}}.pdf",
     params:
         folder=TOY_PARAMETER_SWEEP_FOLDER,
         config_name="parameter_sweeps/fig_rsw_sweep_fit",
+        output_file=lambda wildcards: (
+            f"toy_parameter_sweep_rsw_sweep_{wildcards.sweep_group}_{wildcards.sweep_spec}.pdf"
+        ),
     log:
-        f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/rsw_sweep.log",
+        f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/figures/rsw_sweep/rsw_sweep.log",

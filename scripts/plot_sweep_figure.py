@@ -21,9 +21,9 @@ Each figure config is a Hydra root config, so selecting it with ``--config-name`
 is all a rule has to do.
 
 The figure is written to ``<hydra.run.dir>/<output_file stem>.pdf`` plus a
-``.fig`` pickle for interactive inspection.  The stem comes from the figure
-config's ``output_file``, so the rule's declared output and the file the plotter
-writes cannot drift apart.
+``.fig`` pickle for interactive inspection.  The rule passes ``output_file`` as
+a Hydra override, so the rule's declared output and the file the plotter writes
+cannot drift apart; a standalone run falls back to the config's stem.
 """
 
 import logging

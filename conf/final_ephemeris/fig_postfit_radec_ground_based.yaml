@@ -15,7 +15,6 @@ defaults:
   - _self_
 
 plotter: "Residuals"
-output_file: "postfit_radec_ground_based.pdf"
 # Standard-frame column(s) the series are grouped by (colour/marker/legend).
 group_by: "observatory_code"
 figure:

@@ -11,4 +11,3 @@ defaults:
   - _self_
 
 plotter: "ResidualRMSPerIteration"
-output_file: "residual_rms_per_iteration.pdf"

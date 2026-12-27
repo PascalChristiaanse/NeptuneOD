@@ -178,7 +178,8 @@ rule plot_parameter_sweep:
         sweep_table=f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_group}}_sweep_comparison.csv",
 
     output:
-        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/specification_curve_{{sweep_group}}.pdf",
+        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/figures/specification_curve/"
+        f"parameter_sweeps_specification_curve_{{sweep_group}}.pdf",
 
     wildcard_constraints:
         sweep_group="|".join(SWEEP_GROUPS),
@@ -190,16 +191,23 @@ rule plot_parameter_sweep:
         config_name=lambda wildcards: (
             f"parameter_sweeps/fig_specification_curve_{wildcards.sweep_group}"
         ),
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file=lambda wildcards: (
+            f"parameter_sweeps_specification_curve_{wildcards.sweep_group}.pdf"
+        ),
 
     log:
-        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/specification_curve.log",
+        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/figures/specification_curve/specification_curve.log",
 
     shell:
         """
         {PYTHON} scripts/plot_sweep_figure.py \
             --config-name {params.config_name} \
-            hydra.run.dir={params.folder}/{wildcards.sweep_group} \
+            hydra.run.dir={params.folder}/{wildcards.sweep_group}/figures/specification_curve \
             sweep_table={input.sweep_table} \
+            +output_file={params.output_file} \
             > {log} 2>&1
         """
 
@@ -229,7 +237,8 @@ rule rsw_correlations_parameter_sweep:
         ),
 
     output:
-        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/rsw_correlations.pdf",
+        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/figures/rsw_correlations/"
+        f"parameter_sweeps_rsw_correlations_{{sweep_group}}_{{sweep_spec}}.pdf",
 
     wildcard_constraints:
         sweep_group="|".join(SWEEP_GROUPS),
@@ -242,16 +251,24 @@ rule rsw_correlations_parameter_sweep:
         config_name=lambda wildcards: (
             f"parameter_sweeps/fig_rsw_correlations_sweep_{wildcards.sweep_group}"
         ),
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file=lambda wildcards: (
+            f"parameter_sweeps_rsw_correlations_"
+            f"{wildcards.sweep_group}_{wildcards.sweep_spec}.pdf"
+        ),
 
     log:
-        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/rsw_correlations.log",
+        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/figures/rsw_correlations/rsw_correlations.log",
 
     shell:
         """
         {PYTHON} scripts/plot_estimation_figure.py \
             --config-name {params.config_name} \
-            hydra.run.dir={params.folder}/{wildcards.sweep_group}/{wildcards.sweep_spec} \
+            hydra.run.dir={params.folder}/{wildcards.sweep_group}/{wildcards.sweep_spec}/figures/rsw_correlations \
             estimation_output={input.estimation_output} \
+            +output_file={params.output_file} \
             > {log} 2>&1
         """
 
@@ -282,7 +299,8 @@ rule rsw_parameter_sweep:
         ),
 
     output:
-        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/rsw_sweep_{{sweep_group}}.pdf",
+        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/figures/rsw_sweep/"
+        f"parameter_sweeps_rsw_sweep_{{sweep_group}}.pdf",
 
     wildcard_constraints:
         sweep_group="|".join(SWEEP_GROUPS),
@@ -307,16 +325,24 @@ rule rsw_parameter_sweep:
             ]
         ),
 
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file=lambda wildcards: (
+            f"parameter_sweeps_rsw_sweep_{wildcards.sweep_group}.pdf"
+        ),
+
     log:
-        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/rsw_sweep.log",
+        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/figures/rsw_sweep/rsw_sweep.log",
 
     shell:
         """
         {PYTHON} scripts/plot_simulation_figure.py \
             --config-name {params.config_name} \
-            hydra.run.dir={params.folder}/{wildcards.sweep_group} \
+            hydra.run.dir={params.folder}/{wildcards.sweep_group}/figures/rsw_sweep \
             +simulation_results=[{params.results}] \
             '+labels={params.labels}' \
+            +output_file={params.output_file} \
             > {log} 2>&1
         """
 
@@ -337,7 +363,8 @@ rule rsw_parameter_sweep_fit:
         ),
 
     output:
-        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/rsw_sweep.pdf",
+        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/figures/rsw_sweep/"
+        f"parameter_sweeps_rsw_sweep_{{sweep_group}}_{{sweep_spec}}.pdf",
 
     wildcard_constraints:
         sweep_group="|".join(SWEEP_GROUPS),
@@ -346,16 +373,23 @@ rule rsw_parameter_sweep_fit:
     params:
         folder=PARAMETER_SWEEP_FOLDER,
         config_name="parameter_sweeps/fig_rsw_sweep_fit",
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file=lambda wildcards: (
+            f"parameter_sweeps_rsw_sweep_{wildcards.sweep_group}_{wildcards.sweep_spec}.pdf"
+        ),
 
     log:
-        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/rsw_sweep.log",
+        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/figures/rsw_sweep/rsw_sweep.log",
 
     shell:
         """
         {PYTHON} scripts/plot_simulation_figure.py \
             --config-name {params.config_name} \
-            hydra.run.dir={params.folder}/{wildcards.sweep_group}/{wildcards.sweep_spec} \
+            hydra.run.dir={params.folder}/{wildcards.sweep_group}/{wildcards.sweep_spec}/figures/rsw_sweep \
             simulation_result={input.simulation_result} \
+            +output_file={params.output_file} \
             > {log} 2>&1
         """
 
@@ -388,7 +422,8 @@ rule parameter_history_parameter_sweep:
         ),
 
     output:
-        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/parameter_history_{{sweep_group}}.pdf",
+        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/figures/parameter_history/"
+        f"parameter_sweeps_parameter_history_{{sweep_group}}.pdf",
 
     wildcard_constraints:
         sweep_group="|".join(SWEEP_GROUPS),
@@ -415,16 +450,24 @@ rule parameter_history_parameter_sweep:
             ]
         ),
 
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file=lambda wildcards: (
+            f"parameter_sweeps_parameter_history_{wildcards.sweep_group}.pdf"
+        ),
+
     log:
-        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/parameter_history.log",
+        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/figures/parameter_history/parameter_history.log",
 
     shell:
         """
         {PYTHON} scripts/plot_estimation_figure.py \
             --config-name {params.config_name} \
-            hydra.run.dir={params.folder}/{wildcards.sweep_group} \
+            hydra.run.dir={params.folder}/{wildcards.sweep_group}/figures/parameter_history \
             +estimation_outputs=[{params.results}] \
             '+labels={params.labels}' \
+            +output_file={params.output_file} \
             > {log} 2>&1
         """
 
@@ -448,26 +491,31 @@ rule all_parameter_sweeps:
             style=TABLE_STYLES,
         ),
         expand(
-            f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/specification_curve_{{sweep_group}}.pdf",
+            f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/figures/specification_curve/"
+            f"parameter_sweeps_specification_curve_{{sweep_group}}.pdf",
             sweep_group=SWEEP_GROUPS,
         ),
         # One RSW corner plot and one RSW separation figure per fit, plus one
         # RSW overlay per group.
         [
-            f"{PARAMETER_SWEEP_FOLDER}/{group}/{index}/rsw_correlations.pdf"
+            f"{PARAMETER_SWEEP_FOLDER}/{group}/{index}/figures/rsw_correlations/"
+            f"parameter_sweeps_rsw_correlations_{group}_{index}.pdf"
             for group in SWEEP_GROUPS
             for index in SWEEP_PARAMSPACES[group].instance_patterns
         ],
         [
-            f"{PARAMETER_SWEEP_FOLDER}/{group}/{index}/rsw_sweep.pdf"
+            f"{PARAMETER_SWEEP_FOLDER}/{group}/{index}/figures/rsw_sweep/"
+            f"parameter_sweeps_rsw_sweep_{group}_{index}.pdf"
             for group in SWEEP_GROUPS
             for index in SWEEP_PARAMSPACES[group].instance_patterns
         ],
         expand(
-            f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/rsw_sweep_{{sweep_group}}.pdf",
+            f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/figures/rsw_sweep/"
+            f"parameter_sweeps_rsw_sweep_{{sweep_group}}.pdf",
             sweep_group=SWEEP_GROUPS,
         ),
         expand(
-            f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/parameter_history_{{sweep_group}}.pdf",
+            f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/figures/parameter_history/"
+            f"parameter_sweeps_parameter_history_{{sweep_group}}.pdf",
             sweep_group=SWEEP_GROUPS,
         ),

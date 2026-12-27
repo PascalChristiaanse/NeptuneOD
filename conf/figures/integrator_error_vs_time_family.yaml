@@ -1,7 +1,6 @@
 # @package _global_
 
 integrator_error_vs_time_family:
-  output_file: "integrator_error_vs_time_family.pdf"
   figure:
     width: 10
     height: 7

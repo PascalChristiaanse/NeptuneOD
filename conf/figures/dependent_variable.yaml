@@ -13,7 +13,6 @@ defaults:
 plotter: "DependentVariable"
 # Index into the result's ordered dependent variables to plot.
 dependent_variable_index: 0
-output_file: "dependent_variable.pdf"
 figure:
   width: 10
   height: 15

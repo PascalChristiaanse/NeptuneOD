@@ -43,7 +43,7 @@ rule rsw_prop_two_poles:
         hydra_dependencies("conf/pole_comparison/fig_rsw_prop_two_poles.yaml"),
 
     output:
-        f"{POLE_COMPARISON_FOLDER}/rsw_prop_two_poles.pdf",
+        f"{POLE_COMPARISON_FOLDER}/figures/rsw_prop_two_poles/pole_comparison_rsw_prop_two_poles.pdf",
 
     params:
         results=",".join(
@@ -52,16 +52,21 @@ rule rsw_prop_two_poles:
                 pole_model=POLE_MODELS,
             )
         ),
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file="pole_comparison_rsw_prop_two_poles.pdf",
 
     log:
-        f"{POLE_COMPARISON_FOLDER}/rsw_prop_two_poles.log",
+        f"{POLE_COMPARISON_FOLDER}/figures/rsw_prop_two_poles/rsw_prop_two_poles.log",
 
     shell:
         """
         {PYTHON} scripts/plot_simulation_figure.py \
             --config-name pole_comparison/fig_rsw_prop_two_poles \
-            hydra.run.dir={POLE_COMPARISON_FOLDER} \
+            hydra.run.dir={POLE_COMPARISON_FOLDER}/figures/rsw_prop_two_poles \
             +simulation_results=[{params.results}] \
+            +output_file={params.output_file} \
             > {log} 2>&1
         """
 
@@ -78,7 +83,7 @@ rule keplerian_prop_two_poles:
         hydra_dependencies("conf/pole_comparison/fig_keplerian_prop_two_poles.yaml"),
 
     output:
-        f"{POLE_COMPARISON_FOLDER}/keplerian_prop_two_poles.pdf",
+        f"{POLE_COMPARISON_FOLDER}/figures/keplerian_prop_two_poles/pole_comparison_keplerian_prop_two_poles.pdf",
 
     params:
         results=",".join(
@@ -87,16 +92,21 @@ rule keplerian_prop_two_poles:
                 pole_model=POLE_MODELS,
             )
         ),
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file="pole_comparison_keplerian_prop_two_poles.pdf",
 
     log:
-        f"{POLE_COMPARISON_FOLDER}/keplerian_prop_two_poles.log",
+        f"{POLE_COMPARISON_FOLDER}/figures/keplerian_prop_two_poles/keplerian_prop_two_poles.log",
 
     shell:
         """
         {PYTHON} scripts/plot_simulation_figure.py \
             --config-name pole_comparison/fig_keplerian_prop_two_poles \
-            hydra.run.dir={POLE_COMPARISON_FOLDER} \
+            hydra.run.dir={POLE_COMPARISON_FOLDER}/figures/keplerian_prop_two_poles \
             +simulation_results=[{params.results}] \
+            +output_file={params.output_file} \
             > {log} 2>&1
         """
 
@@ -113,7 +123,7 @@ rule equinoctial_prop_two_poles:
         hydra_dependencies("conf/pole_comparison/fig_equinoctial_prop_two_poles.yaml"),
 
     output:
-        f"{POLE_COMPARISON_FOLDER}/equinoctial_prop_two_poles.pdf",
+        f"{POLE_COMPARISON_FOLDER}/figures/equinoctial_prop_two_poles/pole_comparison_equinoctial_prop_two_poles.pdf",
 
     params:
         # Every pole model's result, in POLE_MODELS order.  The figure config's
@@ -124,16 +134,21 @@ rule equinoctial_prop_two_poles:
                 pole_model=POLE_MODELS,
             )
         ),
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file="pole_comparison_equinoctial_prop_two_poles.pdf",
 
     log:
-        f"{POLE_COMPARISON_FOLDER}/equinoctial_prop_two_poles.log",
+        f"{POLE_COMPARISON_FOLDER}/figures/equinoctial_prop_two_poles/equinoctial_prop_two_poles.log",
 
     shell:
         """
         {PYTHON} scripts/plot_simulation_figure.py \
             --config-name pole_comparison/fig_equinoctial_prop_two_poles \
-            hydra.run.dir={POLE_COMPARISON_FOLDER} \
+            hydra.run.dir={POLE_COMPARISON_FOLDER}/figures/equinoctial_prop_two_poles \
             +simulation_results=[{params.results}] \
+            +output_file={params.output_file} \
             > {log} 2>&1
         """
 
@@ -150,7 +165,7 @@ rule rsw_between_pole_models:
         hydra_dependencies("conf/pole_comparison/fig_rsw_between_pole_models.yaml"),
 
     output:
-        f"{POLE_COMPARISON_FOLDER}/rsw_between_pole_models.pdf",
+        f"{POLE_COMPARISON_FOLDER}/figures/rsw_between_pole_models/pole_comparison_rsw_between_pole_models.pdf",
 
     params:
         reference=f"{POLE_COMPARISON_FOLDER}/{POLE_MODELS[0]}/propagation_result.tudat",
@@ -158,17 +173,22 @@ rule rsw_between_pole_models:
             f"{POLE_COMPARISON_FOLDER}/{pole_model}/propagation_result.tudat"
             for pole_model in POLE_MODELS[1:]
         ),
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file="pole_comparison_rsw_between_pole_models.pdf",
 
     log:
-        f"{POLE_COMPARISON_FOLDER}/rsw_between_pole_models.log",
+        f"{POLE_COMPARISON_FOLDER}/figures/rsw_between_pole_models/rsw_between_pole_models.log",
 
     shell:
         """
         {PYTHON} scripts/plot_simulation_figure.py \
             --config-name pole_comparison/fig_rsw_between_pole_models \
-            hydra.run.dir={POLE_COMPARISON_FOLDER} \
+            hydra.run.dir={POLE_COMPARISON_FOLDER}/figures/rsw_between_pole_models \
             simulation_result={params.reference} \
             +simulation_results=[{params.comparisons}] \
+            +output_file={params.output_file} \
             > {log} 2>&1
         """
 
@@ -179,7 +199,7 @@ rule all_pole_comparison:
             f"{POLE_COMPARISON_FOLDER}/{{pole_model}}/propagation_result.tudat",
             pole_model=POLE_MODELS,
         ),
-        f"{POLE_COMPARISON_FOLDER}/rsw_prop_two_poles.pdf",
-        f"{POLE_COMPARISON_FOLDER}/keplerian_prop_two_poles.pdf",
-        f"{POLE_COMPARISON_FOLDER}/equinoctial_prop_two_poles.pdf",
-        f"{POLE_COMPARISON_FOLDER}/rsw_between_pole_models.pdf",
+        f"{POLE_COMPARISON_FOLDER}/figures/rsw_prop_two_poles/pole_comparison_rsw_prop_two_poles.pdf",
+        f"{POLE_COMPARISON_FOLDER}/figures/keplerian_prop_two_poles/pole_comparison_keplerian_prop_two_poles.pdf",
+        f"{POLE_COMPARISON_FOLDER}/figures/equinoctial_prop_two_poles/pole_comparison_equinoctial_prop_two_poles.pdf",
+        f"{POLE_COMPARISON_FOLDER}/figures/rsw_between_pole_models/pole_comparison_rsw_between_pole_models.pdf",

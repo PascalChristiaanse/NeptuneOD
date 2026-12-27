@@ -152,6 +152,17 @@ def main(cfg: DictConfig):
     reference_line = cfg.validation.get("reference_line")
     tolerance = float(reference_line.value) if reference_line is not None else None
 
+    # The rule owns the figure names, so the same script can publish into a
+    # flat figure folder without the names colliding.  The defaults keep a
+    # standalone run working.
+    output_names = cfg.get("output_names") or {}
+    convergence_name = output_names.get("convergence", "integrator_convergence")
+    error_vs_time_name = output_names.get("error_vs_time", "integrator_error_vs_time")
+    family_name = output_names.get("family", "integrator_family_comparison")
+    family_error_name = output_names.get(
+        "error_vs_time_family", "integrator_error_vs_time_family"
+    )
+
     import matplotlib.pyplot as plt
 
     summary: dict[str, dict[str, float]] = {}
@@ -164,25 +175,29 @@ def main(cfg: DictConfig):
             len(type_results),
         )
 
-        plotter = IntegratorConvergence(
-            _load_figure_cfg("integrator_convergence", reference_line),
-            type_results,
-            integrator_type,
-            strategy="richardson",
-        )
-        fig, _ = plotter._make_figure()
-        fig.savefig(output_dir / f"integrator_convergence_{integrator_type}.pdf")
-        plt.close(fig)
+        # The per-integrator figures belong to their own rule, which runs this
+        # script once per integrator.  Drawing them here as well would write
+        # undeclared files into the family rule's run directory.
+        if only_integrator is not None:
+            plotter = IntegratorConvergence(
+                _load_figure_cfg("integrator_convergence", reference_line),
+                type_results,
+                integrator_type,
+                strategy="richardson",
+            )
+            fig, _ = plotter._make_figure()
+            fig.savefig(output_dir / f"{convergence_name}_{integrator_type}.pdf")
+            plt.close(fig)
 
-        plotter = IntegratorErrorVsTime(
-            _load_figure_cfg("integrator_error_vs_time", reference_line),
-            type_results,
-            integrator_type,
-            strategy="richardson",
-        )
-        fig, _ = plotter._make_figure()
-        fig.savefig(output_dir / f"integrator_error_vs_time_{integrator_type}.pdf")
-        plt.close(fig)
+            plotter = IntegratorErrorVsTime(
+                _load_figure_cfg("integrator_error_vs_time", reference_line),
+                type_results,
+                integrator_type,
+                strategy="richardson",
+            )
+            fig, _ = plotter._make_figure()
+            fig.savefig(output_dir / f"{error_vs_time_name}_{integrator_type}.pdf")
+            plt.close(fig)
 
         summary[integrator_type] = {}
         for timestep, series in sorted(type_results.items()):
@@ -203,7 +218,7 @@ def main(cfg: DictConfig):
             strategy="richardson",
         )
         fig, _ = plotter._make_figure()
-        fig.savefig(output_dir / "integrator_family_comparison.pdf")
+        fig.savefig(output_dir / f"{family_name}.pdf")
         plt.close(fig)
 
         plotter = IntegratorErrorVsTimeFamily(
@@ -212,7 +227,7 @@ def main(cfg: DictConfig):
             strategy="richardson",
         )
         fig, _ = plotter._make_figure()
-        fig.savefig(output_dir / "integrator_error_vs_time_family.pdf")
+        fig.savefig(output_dir / f"{family_error_name}.pdf")
         plt.close(fig)
 
     # The gate asks whether the model can be resolved at *any* swept timestep,

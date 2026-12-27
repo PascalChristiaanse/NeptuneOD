@@ -64,8 +64,14 @@ rule plot_radec_prefit_residuals_spice:
         hydra_dependencies("conf/chapter_5/fig_radec_prefit_residuals_spice.yaml"),
         python_dependencies("scripts/plot_residuals_figure.py"),
     output:
-        f"{STAGE}/figures/radec_prefit_residuals_spice/prefit_residuals_spice.pdf",
-        f"{STAGE}/figures/radec_prefit_residuals_spice/prefit_residuals_spice.fig",
+        f"{STAGE}/figures/radec_prefit_residuals_spice/chapter_5_prefit_residuals_spice.pdf",
+        f"{STAGE}/figures/radec_prefit_residuals_spice/chapter_5_prefit_residuals_spice.fig",
+
+    params:
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file="chapter_5_prefit_residuals_spice.pdf",
 
     log:
         f"{STAGE}/plot_radec_prefit_residuals_spice.log"
@@ -77,6 +83,7 @@ rule plot_radec_prefit_residuals_spice:
             hydra.run.dir={STAGE}/figures/radec_prefit_residuals_spice \
             observations={input[0]} \
             standard_frame={input[1]} \
+            +output_file={params.output_file} \
             > {log} 2>&1
         """
 # prefit heat Scatter jointplot with histogram plot 

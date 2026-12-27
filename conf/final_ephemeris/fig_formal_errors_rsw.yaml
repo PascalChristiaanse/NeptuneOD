@@ -27,7 +27,6 @@ defaults:
   - _self_
 
 plotter: "PropagatedFormalErrorsRSW"
-output_file: "formal_errors_rsw.pdf"
 formal_errors: "results/final_ephemeris/estimation/propagated_formal_errors.npz"
 figure:
   paper_size: half_height

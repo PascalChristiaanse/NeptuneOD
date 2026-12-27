@@ -12,7 +12,6 @@ defaults:
   - _self_
 plotter: "RSWDistanceComparison"
 dependent_variable_index: 2
-output_file: "rsw_prop_two_poles.pdf"
 central_body: "Neptune"
 labels:
   # Must match POLE_MODELS order in workflow/chapters/_common.smk, which is

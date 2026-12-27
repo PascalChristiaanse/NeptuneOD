@@ -18,7 +18,6 @@ plotter: "DependentVariable"
 #   2 relative_position(Triton Spice, Triton)
 #   3 relative_velocity(Triton Spice, Triton)
 dependent_variable_index: 1
-output_file: "trajectory_keplerian_triton.pdf"
 figure:
   width: 10
   height: 15

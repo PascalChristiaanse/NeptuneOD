@@ -16,7 +16,6 @@ central_body: Neptune
 # conf/interior_moon_influence/prop_base.yaml:
 #   2 relative_position(Triton Spice, Triton)
 dependent_variable_index: 2
-output_file: "rsw_difference.pdf"
 labels:
   # One entry per comparison result, in the order the rule passes them:
   # every variant except the base, which is the reference.

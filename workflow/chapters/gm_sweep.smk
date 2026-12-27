@@ -158,24 +158,29 @@ rule rsw_gm_sweep:
         ),
 
     output:
-        f"{GM_SWEEP_FOLDER}/rsw_gm_sweep.pdf",
+        f"{GM_SWEEP_FOLDER}/figures/rsw_gm_sweep/gm_sweep_rsw_gm_sweep.pdf",
 
     params:
         results=",".join(
             f"{PARAMETER_SWEEP_FOLDER}/gravity/{spec}/final_iteration_simulation_results.tudat"
             for spec in [BASELINE_SPEC, *GM_SETS.values()]
         ),
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file="gm_sweep_rsw_gm_sweep.pdf",
 
     log:
-        f"{GM_SWEEP_FOLDER}/rsw_gm_sweep.log",
+        f"{GM_SWEEP_FOLDER}/figures/rsw_gm_sweep/rsw_gm_sweep.log",
 
     shell:
         """
         {PYTHON} scripts/plot_simulation_figure.py \
             --config-name gm_sweep/fig_rsw_gm_sweep \
-            hydra.run.dir={GM_SWEEP_FOLDER} \
+            hydra.run.dir={GM_SWEEP_FOLDER}/figures/rsw_gm_sweep \
             simulation_result={input.simulation_result} \
             +simulation_results=[{params.results}] \
+            +output_file={params.output_file} \
             > {log} 2>&1
         """
 
@@ -200,20 +205,30 @@ rule rsw_correlations_gm_sweep:
         ),
 
     output:
-        f"{GM_SWEEP_FOLDER}/rsw_correlations_gm_sweep_{{gm_set}}.pdf",
+        f"{GM_SWEEP_FOLDER}/figures/rsw_correlations_gm_sweep_{{gm_set}}/"
+        f"gm_sweep_rsw_correlations_{{gm_set}}.pdf",
 
     wildcard_constraints:
         gm_set="|".join(GM_SETS),
 
+    params:
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file=lambda wildcards: (
+            f"gm_sweep_rsw_correlations_{wildcards.gm_set}.pdf"
+        ),
+
     log:
-        f"{GM_SWEEP_FOLDER}/rsw_correlations_gm_sweep_{{gm_set}}.log",
+        f"{GM_SWEEP_FOLDER}/figures/rsw_correlations_gm_sweep_{{gm_set}}/rsw_correlations.log",
 
     shell:
         """
         {PYTHON} scripts/plot_estimation_figure.py \
             --config-name gm_sweep/fig_rsw_correlations_gm_sweep_{wildcards.gm_set} \
-            hydra.run.dir={GM_SWEEP_FOLDER} \
+            hydra.run.dir={GM_SWEEP_FOLDER}/figures/rsw_correlations_gm_sweep_{wildcards.gm_set} \
             estimation_output={input.estimation_output} \
+            +output_file={params.output_file} \
             > {log} 2>&1
         """
 
@@ -234,8 +249,9 @@ rule all_gm_sweep:
             style=TABLE_STYLES,
         ),
         # RSW separation of every fit, and one corner plot each
-        f"{GM_SWEEP_FOLDER}/rsw_gm_sweep.pdf",
+        f"{GM_SWEEP_FOLDER}/figures/rsw_gm_sweep/gm_sweep_rsw_gm_sweep.pdf",
         expand(
-            f"{GM_SWEEP_FOLDER}/rsw_correlations_gm_sweep_{{gm_set}}.pdf",
+            f"{GM_SWEEP_FOLDER}/figures/rsw_correlations_gm_sweep_{{gm_set}}/"
+            f"gm_sweep_rsw_correlations_{{gm_set}}.pdf",
             gm_set=list(GM_SETS),
         ),

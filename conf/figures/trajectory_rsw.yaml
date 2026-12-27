@@ -14,7 +14,6 @@ plotter: "RSWDistance"
 # Index 2 is relative_position(Triton Spice, Triton) in the order declared in
 # ``conf/propagate_trajectory.yaml``.
 dependent_variable_index: 2
-output_file: "trajectory_rsw.pdf"
 central_body: "Neptune"
 figure:
   paper_size: half_height

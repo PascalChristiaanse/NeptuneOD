@@ -11,7 +11,6 @@ defaults:
   - _self_
 
 plotter: "ResidualQQ"
-output_file: "residual_qq.pdf"
 # Standard-frame column(s) the Q-Q series are grouped by.
 group_by: "observatory_code"
 figure:

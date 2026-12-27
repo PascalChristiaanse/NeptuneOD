@@ -14,7 +14,6 @@ plotter: RSWDistanceDifference
 central_body: Neptune
 dependent_variable_index: 2
 comparison_dependent_variable_index: 2
-output_file: "rsw_between_pole_models.pdf"
 labels:
   - "IAU 2015 pole - Jacobson (2009) pole"
 figure: 

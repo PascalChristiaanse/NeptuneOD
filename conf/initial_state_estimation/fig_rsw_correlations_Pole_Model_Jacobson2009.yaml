@@ -16,7 +16,6 @@ defaults:
 
 estimation_output: "results/initial_state_estimation/Pole_Model_Jacobson2009/jacobson2009/estimation_output.tudat"
 plotter: "CovarianceCorrelationPairGrid"
-output_file: "rsw_correlations_Pole_Model_Jacobson2009.pdf"
 suptitle: "Covariance and correlation (1σ) [RSW frame]\nJacobson (2009) pole"
 rotate_to_rsw: true
 body_name: "Triton"

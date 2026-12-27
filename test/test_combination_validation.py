@@ -339,7 +339,7 @@ class TestCombinationPlotter:
 
         plt.close(fig)
 
-    def test_titles_fall_back_when_config_is_missing(self):
+    def test_suptitle_is_blank_when_config_is_missing(self):
         epochs = np.arange(0.0, 10.0, 1.0)
         states = _kepler_like_state(epochs)
         reference = make_outcome(epochs, states, label="ref")
@@ -351,7 +351,7 @@ class TestCombinationPlotter:
         plotter = CombinationComparison(OmegaConf.create({}), comparison, reference, test)
         fig, axes = plotter._make_figure()
 
-        assert "Combination validation" in fig._suptitle.get_text()
+        assert fig._suptitle is None or fig._suptitle.get_text() == ""
         assert axes[0].get_ylabel() == "||Δr|| [m]"
 
         import matplotlib.pyplot as plt

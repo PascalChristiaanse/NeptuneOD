@@ -1,7 +1,7 @@
 import matplotlib.pyplot as plt
 import numpy as np
 
-from orbitdet.visualization.estimation_base import EstimationPlot
+from orbitdet.visualization.estimation_base import EstimationPlot, _cfg_get
 
 
 class ResidualRMSPerIteration(EstimationPlot):
@@ -28,6 +28,6 @@ class ResidualRMSPerIteration(EstimationPlot):
         ax.plot(rms_per_iteration, marker="o")
         ax.set_xlabel("Iteration")
         ax.set_ylabel("RMS of Residuals")
-        ax.set_title("RMS of Residuals per Iteration")
-        ax.grid()
+        ax.set_title(_cfg_get(self.cfg, "titles", "suptitle", default=""))
+        ax.grid(which="both")
         return fig, ax

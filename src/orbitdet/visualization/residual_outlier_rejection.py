@@ -27,7 +27,7 @@ import numpy as np
 import pandas as pd
 from matplotlib.lines import Line2D
 
-from orbitdet.visualization.base import _make_hover_formatter
+from orbitdet.visualization.base import _make_hover_formatter, _set_suptitle
 from orbitdet.visualization.residual_base import ResidualPlot, _cfg_get
 
 logger = logging.getLogger(__name__)
@@ -219,9 +219,9 @@ class ResidualOutlierRejection(ResidualPlot):
         # entry, so the crosses are named without repeating them per cluster.
         # The rejected overlay carries no label of its own (it is one artist for
         # every cluster), so its entry is passed to the helper explicitly.
-        extra = None
+        extra = []
         if n_rejected:
-            extra = [
+            extra.append(
                 (
                     Line2D(
                         [],
@@ -233,8 +233,12 @@ class ResidualOutlierRejection(ResidualPlot):
                     ),
                     f"Rejected ({n_rejected})",
                 )
-            ]
-        self._figure_legend(fig, axs[0], extra=extra)
+            )
+        # Event markers (e.g. Voyager 2's Triton encounter) are drawn on both
+        # panels and enter the legend through the proxies, so they sit alongside
+        # the series rather than replacing them.
+        extra.extend(self._draw_epoch_markers(axs))
+        self._figure_legend(fig, axs[0], extra=extra or None)
 
         suptitle = _cfg_get(
             plot_cfg,
@@ -252,6 +256,6 @@ class ResidualOutlierRejection(ResidualPlot):
                 )
         except Exception:
             pass
-        fig.suptitle(suptitle)
+        _set_suptitle(fig, suptitle)
 
         return fig, axs

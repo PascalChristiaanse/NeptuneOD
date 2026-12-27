@@ -15,7 +15,7 @@ import numpy as np
 from scipy import stats
 
 from orbitdet.analysis.distribution import density_histogram, normality_test
-from orbitdet.visualization.base import _make_hover_formatter
+from orbitdet.visualization.base import _make_hover_formatter, _set_suptitle, finalize_layout
 from orbitdet.visualization.residual_base import ResidualPlot, _cfg_get, _colormap
 
 logger = logging.getLogger(__name__)
@@ -147,8 +147,8 @@ class ResidualHistogram(_HistogramBase):
 
         self._legend(axs[0])
         self._legend(axs[1])
-        fig.suptitle(self._suptitle(frame, "suptitle", "Residual Histograms for {target_name}"))
-        fig.set_tight_layout(True)
+        _set_suptitle(fig, self._suptitle(frame, "suptitle", ""))
+        finalize_layout(fig)
         return fig, axs
 
 
@@ -270,12 +270,13 @@ class ResidualScanHistogram(_HistogramBase):
 
         self._legend(axs[0])
         self._legend(axs[1])
-        fig.suptitle(
+        _set_suptitle(
+            fig,
             self._suptitle(
                 frame,
                 "suptitle_scan_hist",
-                "Scan Residual Histograms for {target_name}",
-            )
+                "",
+            ),
         )
-        fig.set_tight_layout(True)
+        finalize_layout(fig)
         return fig, axs

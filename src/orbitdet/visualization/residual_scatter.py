@@ -119,13 +119,18 @@ class ResidualScatter(ResidualPlot):
                 edgecolors="none",
             )
 
-        title = self._suptitle(frame, "title", "RA vs DEC Residuals for {target_name}")
+        title = self._suptitle(frame, "title", "")
 
         x_label = _cfg_get(plot_cfg, "axes", "x_label", default=f"RA Residual [{unit}]")
         y_label = _cfg_get(plot_cfg, "axes", "y_label", default=f"DEC Residual [{unit}]")
         ax.set_xlabel(x_label)
         ax.set_ylabel(y_label)
         ax.set_title(title)
+
+        # The layout engine must be chosen before the colourbar is created:
+        # matplotlib refuses to swap engines once a colourbar exists, because
+        # the colourbar's gridspec belongs to the engine that made it.
+        fig.set_layout_engine("constrained")
 
         # Colourbar mapping colour back to an observation date.
         sm = plt.cm.ScalarMappable(

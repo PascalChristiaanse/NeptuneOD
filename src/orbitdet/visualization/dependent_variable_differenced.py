@@ -6,7 +6,11 @@ from tudatpy.dynamics import propagation as prop
 from tudatpy.dynamics import propagation_setup as prop_setup
 
 from orbitdet.utility import dependent_variable_columns
-from orbitdet.visualization.base import _make_hover_formatter
+from orbitdet.visualization.base import (
+    _make_hover_formatter,
+    _set_suptitle,
+    finalize_layout,
+)
 from orbitdet.visualization.RSW_distance import add_panel_legend, color_collection, color_for
 from orbitdet.visualization.simulation_base import SimulationPlot, _cfg_get
 
@@ -247,7 +251,7 @@ class DifferencedDependentVariables(SimulationPlot):
             if len(hover_y_labels) < number_of_plots:
                 hover_y_labels += [hover_y_labels[-1]] * (number_of_plots - len(hover_y_labels))
 
-        suptitle = _cfg_get(plot_cfg, "titles", "suptitle", default=default_plot_title)
+        suptitle = _cfg_get(plot_cfg, "titles", "suptitle", default="")
         # Allow templates like "{dependent_variable_name} for {associated_body}" in config
         try:
             if isinstance(suptitle, str):
@@ -293,19 +297,17 @@ class DifferencedDependentVariables(SimulationPlot):
             axes[i].set_title(component_title)
             axes[i].set_ylabel(y_labels[i])
             axes[i].grid()
-            axes[i].legend()
+
+        # One legend for the whole figure, not one per panel: the same series
+        # are drawn in every panel, so repeating the legend six times is noise.
+        add_panel_legend(axes, plot_cfg, len(comparison_names))
 
         # Hover formatter (per-axis when multiple y-labels are provided)
         for ax, hy_label in zip(axes, hover_y_labels):
             ax.format_coord = _make_hover_formatter(hover_x_label, hy_label)
 
-        fig.suptitle(suptitle)
-        fig.set_tight_layout(True)
-
-        # Optionally save to file
-        out = _cfg_get(plot_cfg, "output_file", default=None)
-        if out:
-            fig.savefig(out)
+        _set_suptitle(fig, suptitle)
+        finalize_layout(fig)
 
         return fig, axes
 
@@ -402,6 +404,7 @@ class DifferencedDependentVariablesPerResult(SimulationPlot):
         # resample each onto the first result's epoch grid.  The results need
         # not share a cadence: the integrator differs per dynamics model, so a
         # result can have far more epochs than the first one.
+        #
         # The difference is taken on the flat saved arrays rather than on the
         # per-epoch ``{epoch: array}`` dictionary: building that dictionary
         # costs seconds per result on a densely sampled arc, and the difference
@@ -440,13 +443,7 @@ class DifferencedDependentVariablesPerResult(SimulationPlot):
         associated_body = reference_dv.associated_body
         secondary_body = reference_dv.secondary_body
 
-        default_suptitle = (
-            f"Difference in {dependent_variable_name} for {associated_body}"
-            if secondary_body is None
-            else f"Difference in {dependent_variable_name} for "
-            f"{associated_body} w.r.t. {secondary_body}"
-        )
-        suptitle = _cfg_get(plot_cfg, "titles", "suptitle", default=default_suptitle)
+        suptitle = _cfg_get(plot_cfg, "titles", "suptitle", default="")
         try:
             if isinstance(suptitle, str):
                 suptitle = suptitle.format(
@@ -553,7 +550,7 @@ class DifferencedDependentVariablesPerResult(SimulationPlot):
         # with the x-axis tick labels.
         add_panel_legend(axes, plot_cfg, len(self.labels))
 
-        fig.suptitle(suptitle)
+        _set_suptitle(fig, suptitle)
 
         # Line the y-axis labels up.  Each panel's tick labels have their own
         # width (a panel reading 1e-6 needs more room than one reading 1e-3), so
@@ -561,7 +558,7 @@ class DifferencedDependentVariablesPerResult(SimulationPlot):
         fig.align_ylabels(axes)
 
         # Leave room for the suptitle, which otherwise overlaps the first
-        # panel's title.
-        fig.tight_layout(rect=(0, 0, 1, 0.98))
+        # panel's title, and for an outside legend.
+        finalize_layout(fig, rect=(0, 0, 1, 0.98))
 
         return fig, axes

@@ -14,7 +14,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from orbitdet.analysis.distribution import qq_points
-from orbitdet.visualization.base import _make_hover_formatter
+from orbitdet.visualization.base import _make_hover_formatter, _set_suptitle, finalize_layout
 from orbitdet.visualization.residual_base import ResidualPlot, _cfg_get
 
 logger = logging.getLogger(__name__)
@@ -111,6 +111,6 @@ class ResidualQQ(ResidualPlot):
         self._legend(axs[0])
         self._legend(axs[1])
 
-        fig.suptitle(self._suptitle(frame, "suptitle", "Residual Q-Q Plot for {target_name}"))
-        fig.set_tight_layout(True)
+        _set_suptitle(fig, self._suptitle(frame, "suptitle", ""))
+        finalize_layout(fig)
         return fig, axs

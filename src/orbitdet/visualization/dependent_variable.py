@@ -5,7 +5,7 @@ import pandas as pd
 from tudatpy.dynamics import propagation_setup as prop_setup
 
 from orbitdet.utility import dependent_variable_columns
-from orbitdet.visualization.base import _make_hover_formatter
+from orbitdet.visualization.base import _make_hover_formatter, _set_suptitle, finalize_layout
 from orbitdet.visualization.simulation_base import SimulationPlot, _cfg_get
 
 
@@ -120,7 +120,7 @@ class DependentVariable(SimulationPlot):
             if len(hover_y_labels) < number_of_plots:
                 hover_y_labels += [hover_y_labels[-1]] * (number_of_plots - len(hover_y_labels))
 
-        suptitle = _cfg_get(plot_cfg, "titles", "suptitle", default=default_plot_title)
+        suptitle = _cfg_get(plot_cfg, "titles", "suptitle", default="")
         # Allow templates like "{dependent_variable_name} for {associated_body}" in config
         try:
             if isinstance(suptitle, str):
@@ -167,12 +167,7 @@ class DependentVariable(SimulationPlot):
         for ax, hy_label in zip(axes, hover_y_labels):
             ax.format_coord = _make_hover_formatter(hover_x_label, hy_label)
 
-        fig.suptitle(suptitle)
-        fig.set_tight_layout(True)
-
-        # Optionally save to file
-        out = _cfg_get(plot_cfg, "output_file", default=None)
-        if out:
-            fig.savefig(out)
+        _set_suptitle(fig, suptitle)
+        finalize_layout(fig)
 
         return fig, axes

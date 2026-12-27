@@ -36,7 +36,15 @@ from orbitdet.preprocessing.observatories import (
     normalize_observatory_code,
     observatories_file_path,
 )
-from orbitdet.visualization.base import Plot, _snake_case
+from orbitdet.visualization.base import (
+    Plot,
+    _snake_case,
+    add_figure_legend,
+    add_figure_legend_groups,
+    legend_enabled,
+    legend_position,
+)
+from orbitdet.visualization.base import legend_ncols as legend_ncols_from_cfg
 from orbitdet.visualization.palettes import PALETTES
 
 logger = logging.getLogger(__name__)
@@ -317,11 +325,25 @@ class ResidualPlot(Plot):
         return colors, marker_size, MARKER_TYPES
 
     def _legend(self, ax: plt.Axes) -> None:
-        """Apply the configured legend layout to an axes."""
-        try:
-            legend_ncols = int(_cfg_get(self.cfg, "legend", "ncols", default=2))
-        except Exception:
-            legend_ncols = 2
+        """Apply the configured legend layout to an axes.
+
+        Honours ``legend.enabled`` and ``legend.position``: with ``"bottom"``
+        the entries move to one figure legend centred below the axes, instead of
+        an axes-anchored legend that can overlap the tick labels.
+        """
+        if not legend_enabled(self.cfg):
+            return
+
+        if legend_position(self.cfg) == "bottom":
+            # The plotters call this once per panel; the bottom placement is a
+            # single figure legend, so only the first call draws it.
+            if ax.figure.legends:
+                return
+            handles, labels = ax.get_legend_handles_labels()
+            add_figure_legend(ax.figure, handles, labels, self.cfg)
+            return
+
+        legend_ncols = legend_ncols_from_cfg(self.cfg)
         bbox = _cfg_get(self.cfg, "legend", "bbox_to_anchor", default={"x": 0.5, "y": -0.15})
         try:
             # Hydra hands a mapping as a ``DictConfig``, not a ``dict``, so the
@@ -416,6 +438,9 @@ class ResidualPlot(Plot):
             whose extra series are drawn without a label (an overlay marker, a
             threshold band) and so would otherwise be missing from the legend.
         """
+        if not legend_enabled(self.cfg):
+            return
+
         handles, labels = ax.get_legend_handles_labels()
         if extra:
             for handle, label in extra:
@@ -423,26 +448,21 @@ class ResidualPlot(Plot):
                 labels.append(label)
         if not handles:
             return
-        try:
-            legend_ncols = int(_cfg_get(self.cfg, "legend", "ncols", default=2))
-        except Exception:
-            legend_ncols = 2
 
-        legend = None
-        for ncols in range(max(1, legend_ncols), 0, -1):
-            if legend is not None:
-                legend.remove()
-            legend = fig.legend(
+        if legend_position(self.cfg, default="bottom") == "panel":
+            # ``panel`` keeps the legend inside the axes, anchored to the
+            # configured corner, for figures where the bottom band is needed
+            # for something else.
+            ax.legend(
                 handles,
                 labels,
-                ncols=ncols,
-                loc="outside lower center",
+                ncols=legend_ncols_from_cfg(self.cfg),
+                loc=str(_cfg_get(self.cfg, "legend", "loc", default="upper right")),
                 frameon=False,
             )
-            fig.canvas.draw()
-            width = legend.get_window_extent().width
-            if width <= fig.bbox.width:
-                break
+            return
+
+        add_figure_legend(fig, handles, labels, self.cfg, extra_kwargs={"frameon": False})
 
 
 __all__ = [

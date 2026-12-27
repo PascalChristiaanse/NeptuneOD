@@ -3,7 +3,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from orbitdet.visualization.base import _make_hover_formatter
+from orbitdet.visualization.base import _make_hover_formatter, add_axes_legend, finalize_layout
 from orbitdet.visualization.simulation_base import ArrayPlot, _cfg_get
 
 
@@ -71,9 +71,7 @@ class PropagatedFormalErrorsCartesian(ArrayPlot):
                 ax.axvline(dt_start, color="b", linestyle="--", alpha=0.5)
                 ax.axvline(dt_end, color="b", linestyle="--", alpha=0.5)
 
-        title = _cfg_get(
-            plot_cfg, "titles", "title", default="Propagated Formal Errors - Cartesian"
-        )
+        title = _cfg_get(plot_cfg, "titles", "title", default="")
         x_label = _cfg_get(plot_cfg, "axes", "x_label", default="Epoch")
         y_label = _cfg_get(plot_cfg, "axes", "y_label", default="Formal Error [m]")
         hover_x_label = _cfg_get(plot_cfg, "axes", "hover_x_label", default=x_label)
@@ -81,12 +79,12 @@ class PropagatedFormalErrorsCartesian(ArrayPlot):
 
         ax.set_title(title)
         ax.set_ylabel(y_label)
-        ax.legend()
+        add_axes_legend(ax, plot_cfg)
         ax.grid(True, alpha=0.3)
         ax.format_coord = _make_hover_formatter(hover_x_label, hover_y_label)
         _configure_datetime_axis(ax)
         ax.set_xlabel(x_label)
 
-        fig.set_tight_layout(True)
+        finalize_layout(fig)
 
         return fig, ax

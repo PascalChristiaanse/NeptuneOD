@@ -9,7 +9,14 @@ from tudatpy.dynamics import propagation as prop
 from tudatpy.dynamics import propagation_setup as prop_setup
 
 from orbitdet.utility import dependent_variable_columns, history_to_array
-from orbitdet.visualization.base import _make_hover_formatter
+from orbitdet.visualization.base import (
+    _make_hover_formatter,
+    _set_suptitle,
+    add_figure_legend,
+    finalize_layout,
+    legend_enabled,
+    legend_position,
+)
 from orbitdet.visualization.envelope import envelope_window_seconds, moving_window_extrema
 from orbitdet.visualization.palettes import palette
 from orbitdet.visualization.simulation_base import SimulationPlot, _cfg_get
@@ -547,13 +554,14 @@ def plot_envelope(
 
 
 def add_panel_legend(axes, plot_cfg, n_entries: int) -> None:
-    """Draw one legend inside the configured panel.
+    """Draw one legend for the grid, honouring the configured placement.
 
-    A figure-level legend below the axes is what clipped the x-axis labels; an
-    in-panel legend cannot, because it lives inside the axes box.
+    By default the legend sits inside one of the panels, on a semi-transparent
+    box, so the curves behind it stay partly visible instead of being hidden by
+    an opaque patch.  ``legend.position: "bottom"`` moves it below the axes,
+    centred on the figure, where it cannot cover the data.
 
-    The legend sits on a semi-transparent box by default, so the curves behind
-    it stay partly visible instead of being hidden by an opaque patch.
+    ``legend.enabled: false`` draws no legend at all.
 
     Parameters
     ----------
@@ -564,11 +572,18 @@ def add_panel_legend(axes, plot_cfg, n_entries: int) -> None:
     n_entries : int
         Number of legend entries, used to pick a sensible column count.
     """
-    panel_index, loc = legend_placement(plot_cfg)
+    if not legend_enabled(plot_cfg):
+        return
 
     handles, labels = axes[0].get_legend_handles_labels()
     if not handles:
         return
+
+    if legend_position(plot_cfg) == "bottom":
+        add_figure_legend(axes[0].figure, handles, labels, plot_cfg)
+        return
+
+    panel_index, loc = legend_placement(plot_cfg)
 
     # Keep the legend compact: one column for a couple of series, two beyond.
     ncols = int(_cfg_get(plot_cfg, "legend", "ncols", default=1 if n_entries <= 3 else 2))
@@ -765,12 +780,7 @@ class RSWDistance(SimulationPlot):
             "w": _cfg_get(plot_cfg, "titles", "w", default="Cross-track (W)"),
             "norm": _cfg_get(plot_cfg, "titles", "norm", default="L2 Norm of RSW"),
         }
-        suptitle = _cfg_get(
-            plot_cfg,
-            "titles",
-            "suptitle",
-            default=f"RSW Distance for {position_dependent_variable.associated_body}",
-        )
+        suptitle = _cfg_get(plot_cfg, "titles", "suptitle", default="")
         central = _cfg_get(plot_cfg, "central_body", default=central_body)
         try:
             if isinstance(suptitle, str):
@@ -830,12 +840,13 @@ class RSWDistance(SimulationPlot):
             _configure_datetime_axis(ax)
             ax.set_xlabel(x_label)
 
-        fig.suptitle(
+        _set_suptitle(
+            fig,
             suptitle,
             fontsize=14,
         )
         fig.align_ylabels(axes)
-        fig.set_tight_layout(True)
+        finalize_layout(fig)
 
         return fig, axes
 
@@ -915,12 +926,7 @@ class RSWDistanceComparison(SimulationPlot):
             "w": _cfg_get(plot_cfg, "titles", "w", default="Cross-track (W)"),
             "norm": _cfg_get(plot_cfg, "titles", "norm", default="L2 Norm of RSW"),
         }
-        suptitle = _cfg_get(
-            plot_cfg,
-            "titles",
-            "suptitle",
-            default=f"RSW Distance for {position_dependent_variable.associated_body}",
-        )
+        suptitle = _cfg_get(plot_cfg, "titles", "suptitle", default="")
         central = _cfg_get(plot_cfg, "central_body", default=central_body)
         try:
             if isinstance(suptitle, str):
@@ -998,9 +1004,9 @@ class RSWDistanceComparison(SimulationPlot):
         # collide with the x-axis tick labels.
         add_panel_legend(axes, plot_cfg, len(self.labels))
 
-        fig.suptitle(suptitle, fontsize=14)
+        _set_suptitle(fig, suptitle, fontsize=14)
         fig.align_ylabels(axes)
-        fig.set_tight_layout(True)
+        finalize_layout(fig)
 
         return fig, axes
 
@@ -1108,12 +1114,7 @@ class RSWDistanceDifference(SimulationPlot):
             "w": _cfg_get(plot_cfg, "titles", "w", default="Cross-track (W)"),
             "norm": _cfg_get(plot_cfg, "titles", "norm", default="L2 Norm of RSW"),
         }
-        suptitle = _cfg_get(
-            plot_cfg,
-            "titles",
-            "suptitle",
-            default=f"RSW Difference for {position_dependent_variable.associated_body}",
-        )
+        suptitle = _cfg_get(plot_cfg, "titles", "suptitle", default="")
         central = _cfg_get(plot_cfg, "central_body", default=central_body)
         try:
             if isinstance(suptitle, str):
@@ -1192,8 +1193,8 @@ class RSWDistanceDifference(SimulationPlot):
         # collide with the x-axis tick labels.
         add_panel_legend(axes, plot_cfg, len(self.labels))
 
-        fig.suptitle(suptitle, fontsize=14)
+        _set_suptitle(fig, suptitle, fontsize=14)
         fig.align_ylabels(axes)
-        fig.set_tight_layout(True)
+        finalize_layout(fig)
 
         return fig, axes

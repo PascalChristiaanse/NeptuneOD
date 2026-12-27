@@ -16,6 +16,8 @@ class ParameterCorrelationHeatmap(EstimationPlot):
         The estimation output whose correlation matrix is plotted.
     """
 
+    uses_parameter_names = True
+
     def _make_figure(self):
         plot_cfg = self.cfg
         estimation_output = self.estimation_output
@@ -58,7 +60,7 @@ class ParameterCorrelationHeatmap(EstimationPlot):
                         fontsize=9,
                     )
 
-        ax.set_title("Parameter Correlation Heatmap")
+        ax.set_title(_cfg_get(plot_cfg, "titles", "suptitle", default=""))
         ax.set_xlabel("Parameter")
         ax.set_ylabel("Parameter")
 

@@ -31,13 +31,19 @@ import logging
 
 import matplotlib.pyplot as plt
 
-from orbitdet.analysis import ObservationAccess, analysis_frame
+from orbitdet.analysis.access import ObservationAccess
+from orbitdet.analysis.frames import analysis_frame
 from orbitdet.analysis.transit import (
     DEFAULT_TRANSIT_GAP_SECONDS,
     TransitErrorComponents,
     compute_transit_error_components,
 )
-from orbitdet.visualization.base import _make_hover_formatter
+from orbitdet.visualization.base import (
+    _make_hover_formatter,
+    _set_suptitle,
+    add_axes_legend,
+    finalize_layout,
+)
 from orbitdet.visualization.residual_base import ResidualPlot, _cfg_get
 from orbitdet.visualization.residuals import (
     _configure_datetime_axis,
@@ -185,7 +191,7 @@ class GaiaTransitErrorComponents(ResidualPlot):
                 fontsize=9,
                 bbox={"boxstyle": "round", "facecolor": "white", "alpha": 0.8},
             )
-            ax.legend(loc="upper right", fontsize=8)
+            add_axes_legend(ax, plot_cfg, loc="upper right", fontsize=8)
 
             hover_x = _cfg_get(plot_cfg, "axes", "hover_x_label", default="Epoch")
             hover_y = _cfg_get(plot_cfg, "axes", "hover_y_label", default=f"Residual [{unit}]")
@@ -195,8 +201,8 @@ class GaiaTransitErrorComponents(ResidualPlot):
             plot_cfg,
             "titles",
             "suptitle",
-            default="Gaia Transit Error Components (scan frame)",
+            default="",
         )
-        fig.suptitle(suptitle)
-        fig.set_tight_layout(True)
+        _set_suptitle(fig, suptitle)
+        finalize_layout(fig)
         return fig, axs

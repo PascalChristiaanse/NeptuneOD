@@ -39,7 +39,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from orbitdet.visualization.base import Plot, _cfg_get
+from orbitdet.visualization.base import Plot, _cfg_get, add_axes_legend
 from orbitdet.visualization.palettes import palette
 
 __all__ = ["SpecificationCurve"]
@@ -53,7 +53,7 @@ _ROW_HEIGHT = 0.34
 
 
 def _output_name(cfg) -> str | None:
-    """Derive the output stem from the config's ``output_file``, if present."""
+    """Derive the output stem from ``output_file``, if the rule supplied one."""
     output_file = _cfg_get(cfg, "output_file", default=None)
     if not output_file:
         return None
@@ -326,7 +326,7 @@ class SpecificationCurve(Plot):
         )
         # The carets sit along the top edge and the outcomes along the bottom,
         # so the legend goes in the empty middle of the panel.
-        ax.legend(loc="center right", frameon=False, fontsize=8)
+        add_axes_legend(ax, self.cfg, loc="center right", frameon=False, fontsize=8)
 
         if bool(_cfg_get(self.cfg, "axes", "outcome_annotate_max", default=False)):
             # One label for the largest cut-off value, so its magnitude is not
@@ -419,7 +419,7 @@ class SpecificationCurve(Plot):
                     label=None if not placed.empty else "did not converge",
                 )
 
-            ax.legend(loc="lower right", frameon=False, fontsize=8)
+            add_axes_legend(ax, self.cfg, loc="lower right", frameon=False, fontsize=8)
 
         if bool(_cfg_get(self.cfg, "show_median", default=True)):
             known = frame[outcome_column].dropna()

@@ -21,6 +21,18 @@ defaults:
 
 seed: 42
 
+# Legend defaults shared by every figure.  A figure config overrides any of
+# these under its own ``legend`` block.
+legend:
+  # Draw the legend at all.  ``false`` leaves the figure without one.
+  enabled: true
+  # ``panel`` keeps the legend inside the axes, anchored to a corner.
+  # ``bottom`` moves it below the axes, centred on the figure, outside the
+  # plotting area, so it never covers the data.
+  position: "panel"
+  # Upper bound on the number of columns; reduced until the legend fits.
+  ncols: 2
+
 hydra:
   run:
     dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}

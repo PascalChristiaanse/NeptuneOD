@@ -17,7 +17,13 @@ import numpy as np
 import pandas as pd
 from omegaconf import DictConfig
 
-from orbitdet.visualization.base import Plot, _make_hover_formatter
+from orbitdet.visualization.base import (
+    Plot,
+    _make_hover_formatter,
+    _set_suptitle,
+    add_axes_legend,
+    finalize_layout,
+)
 
 
 def _cfg_get(cfg: DictConfig | dict | None, *keys, default=None):
@@ -203,12 +209,10 @@ class IntegratorConvergence(Plot):
         if strategy == "forward_backward":
             diff_label = "Round-trip Position Error Over Time"
             rms_label = "RMS Round-trip Position Error vs Timestep"
-            suptitle_prefix = "Forward-Backward"
             y_label = "||Δr_roundtrip|| [m]"
         else:
             diff_label = "Position Error Over Time"
             rms_label = "RMS Position Error vs Timestep"
-            suptitle_prefix = "Richardson"
             y_label = "||Δr|| [m]"
 
         # ---- Panel 1: Difference over time (log y) ----
@@ -229,7 +233,7 @@ class IntegratorConvergence(Plot):
         )
         ax1.set_ylabel(_cfg_get(plot_cfg, "axes", "y_label_diff", default=y_label))
         _add_reference_line(ax1, plot_cfg)
-        ax1.legend(fontsize=8)
+        add_axes_legend(ax1, plot_cfg, fontsize=8)
         ax1.grid(True, alpha=0.3, which="both")
         ax1.format_coord = _make_hover_formatter(
             _cfg_get(plot_cfg, "axes", "hover_x_label", default="Epoch"),
@@ -261,7 +265,7 @@ class IntegratorConvergence(Plot):
                 ha="center",
             )
 
-        ax2.legend(fontsize=8)
+        add_axes_legend(ax2, plot_cfg, fontsize=8)
         ax2.set_title(
             _cfg_get(
                 plot_cfg,
@@ -279,16 +283,17 @@ class IntegratorConvergence(Plot):
             _cfg_get(plot_cfg, "axes", "hover_y_label_rms", default="||Δr|| [m]"),
         )
 
-        fig.suptitle(
+        _set_suptitle(
+            fig,
             _cfg_get(
                 plot_cfg,
                 "titles",
                 "suptitle",
-                default=f"{suptitle_prefix} Convergence — {integrator_type}",
+                default="",
             ),
             fontsize=14,
         )
-        fig.set_tight_layout(True)
+        finalize_layout(fig)
 
         return fig, axes
 
@@ -349,7 +354,7 @@ class InterpolatorConvergence(Plot):
         )
         ax1.set_ylabel(_cfg_get(plot_cfg, "axes", "y_label_diff", default="||Δr|| [m]"))
         _add_reference_line(ax1, plot_cfg)
-        ax1.legend(fontsize=8)
+        add_axes_legend(ax1, plot_cfg, fontsize=8)
         ax1.grid(True, alpha=0.3, which="both")
         ax1.format_coord = _make_hover_formatter(
             _cfg_get(plot_cfg, "axes", "hover_x_label", default="Epoch"),
@@ -380,7 +385,7 @@ class InterpolatorConvergence(Plot):
                 ha="center",
             )
 
-        ax2.legend(fontsize=8)
+        add_axes_legend(ax2, plot_cfg, fontsize=8)
         ax2.set_title(
             _cfg_get(
                 plot_cfg,
@@ -398,16 +403,17 @@ class InterpolatorConvergence(Plot):
             _cfg_get(plot_cfg, "axes", "hover_y_label_rms", default="||Δr|| [m]"),
         )
 
-        fig.suptitle(
+        _set_suptitle(
+            fig,
             _cfg_get(
                 plot_cfg,
                 "titles",
                 "suptitle",
-                default=f"Interpolator Convergence — {interpolator_type}",
+                default="",
             ),
             fontsize=14,
         )
-        fig.set_tight_layout(True)
+        finalize_layout(fig)
 
         return fig, axes
 
@@ -441,7 +447,6 @@ class IntegratorFamilyComparison(Plot):
     def _make_figure(self):
         cfg = self.cfg
         results_by_type = self.results_by_type
-        strategy = self.strategy
 
         plot_cfg = _cfg_get(cfg, "integrator_family_comparison", default=None)
         fig_w, fig_h = self._figure_size(cfg=plot_cfg)
@@ -499,20 +504,19 @@ class IntegratorFamilyComparison(Plot):
             plotted_lines.append((line_rms, integrator_type, "RMS", timesteps_arr, rms_arr))
             plotted_lines.append((line_max, integrator_type, "Max", timesteps_arr, max_arr))
 
-        strategy_label = "Forward-Backward" if strategy == "forward_backward" else "Richardson"
         ax.set_title(
             _cfg_get(
                 plot_cfg,
                 "titles",
                 "title",
-                default=f"Integrator Family Comparison — {strategy_label}",
+                default="",
             )
         )
         ax.set_xlabel(_cfg_get(plot_cfg, "axes", "x_label", default="Timestep Δt [s]"))
         ax.set_ylabel(_cfg_get(plot_cfg, "axes", "y_label", default="||Δr|| [m]"))
         _add_reference_line(ax, plot_cfg)
         ax.grid(True, alpha=0.3, which="both")
-        ax.legend(fontsize=7, ncol=2)
+        add_axes_legend(ax, plot_cfg, fontsize=7, ncols=2)
 
         # Interactive hover annotation
         hover_annot = ax.annotate(
@@ -560,16 +564,17 @@ class IntegratorFamilyComparison(Plot):
 
         fig.canvas.mpl_connect("motion_notify_event", _on_hover)
 
-        fig.suptitle(
+        _set_suptitle(
+            fig,
             _cfg_get(
                 plot_cfg,
                 "titles",
                 "suptitle",
-                default=f"Integrator Family Comparison — {strategy_label}",
+                default="",
             ),
             fontsize=14,
         )
-        fig.set_tight_layout(True)
+        finalize_layout(fig)
 
         return fig, ax
 
@@ -595,8 +600,6 @@ class IntegratorErrorVsTime(Plot):
     def _make_figure(self):
         cfg = self.cfg
         results = self.results
-        integrator_type = self.integrator_type
-        strategy = self.strategy
 
         plot_cfg = _cfg_get(cfg, "integrator_error_vs_time", default=None)
         fig_w, fig_h = self._figure_size(cfg=plot_cfg)
@@ -619,13 +622,12 @@ class IntegratorErrorVsTime(Plot):
                 ha="center",
             )
 
-        strategy_label = "Forward-Backward" if strategy == "forward_backward" else "Richardson"
         ax.set_title(
             _cfg_get(
                 plot_cfg,
                 "titles",
                 "title",
-                default=f"Max Error vs Integration Time — {integrator_type} ({strategy_label})",
+                default="",
             )
         )
         ax.set_xlabel(_cfg_get(plot_cfg, "axes", "x_label", default="Integration Time [s]"))
@@ -637,16 +639,17 @@ class IntegratorErrorVsTime(Plot):
             _cfg_get(plot_cfg, "axes", "hover_y_label", default="Max ||Δr|| [m]"),
         )
 
-        fig.suptitle(
+        _set_suptitle(
+            fig,
             _cfg_get(
                 plot_cfg,
                 "titles",
                 "suptitle",
-                default=f"Max Error vs Integration Time — {integrator_type} ({strategy_label})",
+                default="",
             ),
             fontsize=14,
         )
-        fig.set_tight_layout(True)
+        finalize_layout(fig)
 
         return fig, ax
 
@@ -670,7 +673,6 @@ class IntegratorErrorVsTimeFamily(Plot):
     def _make_figure(self):
         cfg = self.cfg
         results_by_type = self.results_by_type
-        strategy = self.strategy
 
         plot_cfg = _cfg_get(cfg, "integrator_error_vs_time_family", default=None)
         fig_w, fig_h = self._figure_size(cfg=plot_cfg)
@@ -704,35 +706,35 @@ class IntegratorErrorVsTimeFamily(Plot):
                 label=integrator_type,
             )
 
-        strategy_label = "Forward-Backward" if strategy == "forward_backward" else "Richardson"
         ax.set_title(
             _cfg_get(
                 plot_cfg,
                 "titles",
                 "title",
-                default=f"Max Error vs Integration Time — {strategy_label}",
+                default="",
             )
         )
         ax.set_xlabel(_cfg_get(plot_cfg, "axes", "x_label", default="Integration Time [s]"))
         ax.set_ylabel(_cfg_get(plot_cfg, "axes", "y_label", default="Max ||Δr|| [m]"))
         _add_reference_line(ax, plot_cfg)
         ax.grid(True, alpha=0.3, which="both")
-        ax.legend(fontsize=8)
+        add_axes_legend(ax, plot_cfg, fontsize=8)
         ax.format_coord = _make_hover_formatter(
             _cfg_get(plot_cfg, "axes", "hover_x_label", default="Time [s]"),
             _cfg_get(plot_cfg, "axes", "hover_y_label", default="Max ||Δr|| [m]"),
         )
 
-        fig.suptitle(
+        _set_suptitle(
+            fig,
             _cfg_get(
                 plot_cfg,
                 "titles",
                 "suptitle",
-                default=f"Max Error vs Integration Time — {strategy_label}",
+                default="",
             ),
             fontsize=14,
         )
-        fig.set_tight_layout(True)
+        finalize_layout(fig)
 
         return fig, ax
 
@@ -822,14 +824,14 @@ class InterpolatorFamilyComparison(Plot):
                 plot_cfg,
                 "titles",
                 "title",
-                default="Interpolator Family Comparison",
+                default="",
             )
         )
         ax.set_xlabel(_cfg_get(plot_cfg, "axes", "x_label", default="Timestep Δt [s]"))
         ax.set_ylabel(_cfg_get(plot_cfg, "axes", "y_label", default="||Δr|| [m]"))
         _add_reference_line(ax, plot_cfg)
         ax.grid(True, alpha=0.3, which="both")
-        ax.legend(fontsize=7, ncol=2)
+        add_axes_legend(ax, plot_cfg, fontsize=7, ncols=2)
 
         # Interactive hover annotation
         hover_annot = ax.annotate(
@@ -875,16 +877,17 @@ class InterpolatorFamilyComparison(Plot):
 
         fig.canvas.mpl_connect("motion_notify_event", _on_hover)
 
-        fig.suptitle(
+        _set_suptitle(
+            fig,
             _cfg_get(
                 plot_cfg,
                 "titles",
                 "suptitle",
-                default="Interpolator Family Comparison",
+                default="",
             ),
             fontsize=14,
         )
-        fig.set_tight_layout(True)
+        finalize_layout(fig)
 
         return fig, ax
 
@@ -992,7 +995,7 @@ class CombinationComparison(Plot):
             )
         )
         ax_rsw.set_ylabel(_cfg_get(plot_cfg, "axes", "y_label_rsw", default="Δ component [m]"))
-        ax_rsw.legend(fontsize=8)
+        add_axes_legend(ax_rsw, plot_cfg, fontsize=8)
         ax_rsw.grid(True, alpha=0.3, which="both")
         ax_rsw.format_coord = _make_hover_formatter(
             _cfg_get(plot_cfg, "axes", "hover_x_label", default="Epoch"),
@@ -1031,7 +1034,7 @@ class CombinationComparison(Plot):
             plot_cfg,
             "titles",
             "suptitle",
-            default="Combination validation: {test} vs reference {reference}",
+            default="",
         )
         try:
             if isinstance(suptitle, str):
@@ -1043,9 +1046,9 @@ class CombinationComparison(Plot):
         except Exception:
             pass
 
-        fig.suptitle(f"{suptitle}\n({mode_note})", fontsize=13)
+        _set_suptitle(fig, f"{suptitle}\n({mode_note})" if suptitle else "", fontsize=13)
         fig.align_ylabels(axes)
-        fig.set_tight_layout(True)
+        finalize_layout(fig)
 
         return fig, axes
 

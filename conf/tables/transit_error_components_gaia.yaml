@@ -1,0 +1,38 @@
+# Table: random and systematic error components of the Gaia residuals.
+#
+# Gaia samples Triton several times within one transit and revisits it in later
+# transits: 420 observations in 52 transits over 1841 days.  The 30 min gap sits
+# between the tens of seconds a transit spans and the ~106 min between successive
+# transits, so a cluster here is one transit.
+#
+# ``basis: scan`` because Gaia's errors are physically defined in the scan frame:
+# along-scan is the precise direction, across-scan is coarse.  Collapsing the two
+# into RA/Dec would average a sub-mas axis with a ~mas one and hide the
+# structure, so this table is deliberately not in the same basis as the
+# ground-based and Voyager 2 ones.
+#
+# This is the same computation as ``gaia_transit_error_components.yaml``, which
+# reports in mas because Gaia's along-scan errors are sub-mas.  This table
+# reports in arcseconds so the three per-source tables share a unit; the
+# along-scan random term is then small but not rounded away.
+
+defaults:
+  - _transit_error_components
+  - _self_
+
+table: "GaiaTransitErrorComponentsTable"
+output_file: "transit_error_components_gaia"
+
+basis: "scan"
+transit_gap_seconds: 1800.0
+
+# The pre-fit collections never had outlier rejection applied, so they carry no
+# ``rejected`` flag and every row contributes.  The flag is kept for the case
+# where a rule passes a filtered collection alongside.
+include_rejected: false
+
+to_unit: "arcsec"
+
+writer:
+  caption: "Random and systematic error components of the Gaia pre-fit residuals in the scan frame."
+  label: "tab:transit_error_components_gaia"

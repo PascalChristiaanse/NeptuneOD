@@ -1,0 +1,33 @@
+# Table: random and systematic error components of the Voyager 2 residuals.
+#
+# Voyager 2 observed Triton across the 1989 Neptune encounter: 413 observations
+# over 500 days, with a median cadence of about half an hour inside a tracking
+# pass and days between passes.  The 8 h gap is the one the weighting uses for
+# its timeframes, so a cluster here is the same unit the fit partitions on - one
+# tracking pass.
+#
+# ``basis: radec`` because the Voyager 2 astrometry is reduced RA/Dec and records
+# no scan angle.  The components are therefore the canonical ``(alpha, delta)``
+# pair, not a scan-frame pair - which is why this table is not directly
+# comparable with the Gaia one.
+
+defaults:
+  - _transit_error_components
+  - _self_
+
+table: "GaiaTransitErrorComponentsTable"
+output_file: "transit_error_components_voyager"
+
+basis: "radec"
+transit_gap_seconds: 28800.0
+
+# The pre-fit collections never had outlier rejection applied, so they carry no
+# ``rejected`` flag and every row contributes.  The flag is kept for the case
+# where a rule passes a filtered collection alongside.
+include_rejected: false
+
+to_unit: "arcsec"
+
+writer:
+  caption: "Random and systematic error components of the Voyager 2 pre-fit residuals."
+  label: "tab:transit_error_components_voyager"

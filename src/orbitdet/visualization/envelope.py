@@ -109,21 +109,33 @@ def moving_window_extrema(
     # Bin index per sample, relative to the first epoch, so the windows tile the
     # arc without depending on an absolute calendar boundary.
     bins = np.floor((epochs - epochs[0]) / window_seconds).astype(int)
-    unique_bins = np.unique(bins)
 
-    centres = np.empty(unique_bins.size)
-    lows = [np.full(unique_bins.size, np.nan) for _ in series]
-    highs = [np.full(unique_bins.size, np.nan) for _ in series]
+    # Group the samples by bin once, then reduce each contiguous run.  The
+    # obvious ``bins == bin_index`` per window rescans the whole array for every
+    # window, which is quadratic in the number of windows; on a densely sampled
+    # arc that dominates the figure.  Sorting by bin and using ``reduceat`` is
+    # linear in the number of samples.
+    order = np.argsort(bins, kind="stable")
+    sorted_bins = bins[order]
+    starts = np.flatnonzero(np.r_[True, sorted_bins[1:] != sorted_bins[:-1]])
+    counts = np.diff(np.r_[starts, bins.size])
 
-    for position, bin_index in enumerate(unique_bins):
-        mask = bins == bin_index
-        centres[position] = epochs[mask].mean()
-        for index, values in enumerate(series):
-            window = values[mask]
-            finite = window[np.isfinite(window)]
-            if finite.size:
-                lows[index][position] = finite.min()
-                highs[index][position] = finite.max()
+    centres = np.add.reduceat(epochs[order], starts) / counts
+
+    lows = []
+    highs = []
+    for values in series:
+        sorted_values = values[order]
+        finite = np.isfinite(sorted_values)
+        # ``reduceat`` propagates NaN, so a non-finite sample is replaced by the
+        # identity of the reduction and the window is marked empty afterwards.
+        window_low = np.minimum.reduceat(np.where(finite, sorted_values, np.inf), starts)
+        window_high = np.maximum.reduceat(np.where(finite, sorted_values, -np.inf), starts)
+        empty = ~np.isfinite(window_low)
+        window_low[empty] = np.nan
+        window_high[empty] = np.nan
+        lows.append(window_low)
+        highs.append(window_high)
 
     return centres, lows, highs
 

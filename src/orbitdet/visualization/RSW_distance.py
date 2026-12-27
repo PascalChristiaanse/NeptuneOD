@@ -5,11 +5,10 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from omegaconf import DictConfig
-from tudatpy.astro import frame_conversion as fc
 from tudatpy.dynamics import propagation as prop
 from tudatpy.dynamics import propagation_setup as prop_setup
 
-from orbitdet.utility import create_dependent_variable_dictionary
+from orbitdet.utility import dependent_variable_columns, history_to_array
 from orbitdet.visualization.base import _make_hover_formatter
 from orbitdet.visualization.envelope import envelope_window_seconds, moving_window_extrema
 from orbitdet.visualization.palettes import palette
@@ -611,52 +610,73 @@ def compute_rsw_components(
         ``(times, rsw_components, rsw_norm)`` where ``times`` is a
         :class:`pandas.DatetimeIndex`, ``rsw_components`` has shape
         ``(n_epochs, 3)`` and ``rsw_norm`` has shape ``(n_epochs,)``.
+
+    Notes
+    -----
+    The decomposition is fully vectorised.  Building the per-epoch
+    ``{epoch: array}`` dictionary that
+    :func:`~orbitdet.utility.create_dependent_variable_dictionary` returns costs
+    seconds per result on a densely sampled arc (hundreds of thousands of
+    epochs), and the per-epoch loop over it costs as much again.  The saved
+    histories are already flat arrays, so they are read once with
+    :func:`~orbitdet.utility.dependent_variable_columns` and
+    :func:`~orbitdet.utility.history_to_array` instead.
     """
-    dep_var_dict = create_dependent_variable_dictionary(sim_results)
+    dependent_variable_epochs, relative_position = dependent_variable_columns(
+        sim_results, position_dependent_variable
+    )
+    state_epochs, state_values = history_to_array(sim_results.state_history)
 
-    try:
-        dep_var_dict[position_dependent_variable]
-    except KeyError as e:
+    n_epochs = relative_position.shape[0]
+    if state_values.shape[0] != n_epochs:
         raise ValueError(
-            f"Dependent variable not found in results object. "
-            f"Dependent variable: {position_dependent_variable}."
-        ) from e
-
-    pos_value_dict = dep_var_dict[position_dependent_variable]
-
-    epochs = list(dep_var_dict.time_history)
-    n_epochs = len(epochs)
-    times = _seconds_since_j2000_to_datetimes(np.asarray(epochs))
-
-    state_history = sim_results.state_history
-    if len(state_history) != n_epochs:
-        raise ValueError(
-            f"Mismatch between state history ({len(state_history)} entries) and "
+            f"Mismatch between state history ({state_values.shape[0]} entries) and "
             f"dependent variable history ({n_epochs} entries)."
         )
+    # The two histories are read as parallel arrays, so their epochs must line
+    # up row for row.  Indexing by epoch key (as the per-epoch loop did) made
+    # this implicit; checking it keeps a misaligned result from silently
+    # producing a wrong frame.
+    if not np.array_equal(state_epochs, dependent_variable_epochs):
+        raise ValueError(
+            "State history and dependent variable history do not share the same epochs."
+        )
 
-    rsw_components = np.zeros((n_epochs, 3))
-    skipped_epochs = 0
-    for i, epoch in enumerate(epochs):
-        inertial_state = np.asarray(state_history[epoch])
-        # A degenerate state (position parallel to velocity) has no RSW frame.
-        radius = inertial_state[:3]
-        velocity = inertial_state[3:]
-        cross_norm = np.linalg.norm(np.cross(radius, velocity))
-        if cross_norm == 0.0:
-            skipped_epochs += 1
-            rsw_components[i, :] = np.nan
-            continue
-        rot = fc.inertial_to_rsw_rotation_matrix(inertial_state)
-        rel_pos = np.asarray(pos_value_dict[epoch]).flatten()
-        rsw_components[i, :] = rot @ rel_pos
+    times = _seconds_since_j2000_to_datetimes(dependent_variable_epochs)
 
+    position = state_values[:, :3]
+    velocity = state_values[:, 3:6]
+
+    # RSW basis: R along the radius, W along the orbit normal, S completes the
+    # right-handed set.  This is the same basis
+    # ``frame_conversion.inertial_to_rsw_rotation_matrix`` builds per epoch.
+    radius_norm = np.linalg.norm(position, axis=1)
+    cross = np.cross(position, velocity)
+    cross_norm = np.linalg.norm(cross, axis=1)
+
+    # A degenerate state (position parallel to velocity) has no RSW frame.
+    degenerate = cross_norm == 0.0
+    skipped_epochs = int(degenerate.sum())
     if skipped_epochs > 0:
         warnings.warn(
             f"Skipped {skipped_epochs} / {n_epochs} epoch(s) where "
             f"position and velocity are parallel (cannot form RSW frame)."
         )
 
+    with np.errstate(invalid="ignore", divide="ignore"):
+        radial = position / radius_norm[:, None]
+        cross_track = cross / cross_norm[:, None]
+        transverse = np.cross(cross_track, radial)
+
+        rsw_components = np.column_stack(
+            [
+                np.einsum("ij,ij->i", radial, relative_position),
+                np.einsum("ij,ij->i", transverse, relative_position),
+                np.einsum("ij,ij->i", cross_track, relative_position),
+            ]
+        )
+
+    rsw_components[degenerate, :] = np.nan
     rsw_norm = np.linalg.norm(rsw_components, axis=1)
     return times, rsw_components, rsw_norm
 
@@ -1071,10 +1091,7 @@ class RSWDistanceDifference(SimulationPlot):
         # integrator differs per dynamics model, so a comparison can have far
         # more epochs than the reference.  Subtracting them element-wise would
         # only work if the grids matched.
-        ref_epochs = np.asarray(
-            list(create_dependent_variable_dictionary(self.reference_result).time_history),
-            dtype=float,
-        )
+        ref_epochs, _ = history_to_array(self.reference_result.dependent_variable_history)
         decomposed = [
             _resample_rsw(
                 compute_rsw_components(result, position_dependent_variable),

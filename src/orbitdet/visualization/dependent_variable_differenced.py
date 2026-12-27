@@ -5,7 +5,7 @@ import pandas as pd
 from tudatpy.dynamics import propagation as prop
 from tudatpy.dynamics import propagation_setup as prop_setup
 
-from orbitdet.utility import create_dependent_variable_dictionary
+from orbitdet.utility import dependent_variable_columns
 from orbitdet.visualization.base import _make_hover_formatter
 from orbitdet.visualization.RSW_distance import add_panel_legend, color_collection, color_for
 from orbitdet.visualization.simulation_base import SimulationPlot, _cfg_get
@@ -163,41 +163,34 @@ class DifferencedDependentVariables(SimulationPlot):
         if comparison_names is None:
             comparison_names = [f"Comparison {i}" for i in range(len(comparison_results))]
 
-        # Create dependent variable dictionaries for all results
-        reference_dv_dict = create_dependent_variable_dictionary(reference_result)
-        comparison_dv_dicts = [create_dependent_variable_dictionary(r) for r in comparison_results]
+        # Read the variables straight off the saved histories.  Building the
+        # per-epoch ``{epoch: array}`` dictionary instead costs seconds per
+        # result on a densely sampled arc, and the difference is a plain
+        # column-wise subtraction.
+        epochs, reference_values = dependent_variable_columns(
+            reference_result, reference_dependent_variable
+        )
 
-        # Check if dependent variable is available in all results objects
-        try:
-            reference_dv_dict[reference_dependent_variable]
-        except KeyError as e:
-            raise ValueError(
-                "Dependent variable not found in reference result. "
-                f"Reference dependent variable: {reference_dependent_variable}."
-            ) from e
-        for i, (dvd, dv) in enumerate(zip(comparison_dv_dicts, comparison_dependent_variables)):
-            try:
-                dvd[dv]
-            except KeyError as e:
-                raise ValueError(
-                    "Dependent variable not found in comparison result "
-                    f"{i}. Dependent variable: {dv}."
-                ) from e
-
-        # Compute the differences (one per comparison)
+        # Compute the differences (one per comparison).  The comparison results
+        # need not share the reference cadence, so each is resampled onto the
+        # reference grid before subtracting.
         difference_dicts = []
-        for dvd, dv in zip(comparison_dv_dicts, comparison_dependent_variables):
-            diff = {
-                epoch: reference_dv_dict[reference_dependent_variable][epoch] - dvd[dv][epoch]
-                for epoch in reference_dv_dict.time_history
-            }
-            difference_dicts.append(diff)
+        for result, dv in zip(comparison_results, comparison_dependent_variables):
+            comparison_epochs, comparison_values = dependent_variable_columns(result, dv)
+            difference_dicts.append(
+                _resample_difference(comparison_epochs, comparison_values, epochs)
+            )
+        difference_dicts = [reference_values - values for _, values in difference_dicts]
 
         # Check how large the dependent variable is to determine how many plots to make
-        number_of_plots = difference_dicts[0][reference_dv_dict.time_history[0]].size
+        number_of_plots = difference_dicts[0].shape[1]
 
-        # Load plotting configuration
-        fig_w, fig_h = self._figure_size(panels=number_of_plots)
+        # The configured size is the size of the *whole* figure, so the panels
+        # share one page rather than each getting a page of its own.  This is
+        # why ``panels`` is not passed: it multiplies the height, which would
+        # turn ``paper_size: half_height`` into three A4 pages for a six-panel
+        # figure.  Same convention as DifferencedDependentVariablesPerResult.
+        fig_w, fig_h = self._figure_size()
 
         fig, axes = plt.subplots(number_of_plots, 1, figsize=(fig_w, fig_h))
 
@@ -267,7 +260,6 @@ class DifferencedDependentVariables(SimulationPlot):
             pass
 
         # Plot each component with all comparisons overlaid
-        time_history = reference_dv_dict.time_history
         for i in range(number_of_plots):
             # Per-component title (configurable), with fallback to default
             component_title = _cfg_get(
@@ -288,20 +280,16 @@ class DifferencedDependentVariables(SimulationPlot):
                 pass
 
             if i < number_of_plots - 1:
-                x_data = time_history
+                x_data = epochs
                 axes[i].tick_params(axis="x", which="both", labelbottom=False)
             else:
-                x_data = _seconds_since_j2000_to_datetimes(np.asarray(time_history))
+                x_data = _seconds_since_j2000_to_datetimes(epochs)
                 axes[i].set_xlabel(x_label)
                 _configure_datetime_axis(axes[i])
 
             # Plot each comparison as a separate line
-            for diff_dict, name in zip(difference_dicts, comparison_names):
-                axes[i].plot(
-                    x_data,
-                    [np.atleast_1d(diff_dict[epoch])[i] for epoch in time_history],
-                    label=name,
-                )
+            for difference, name in zip(difference_dicts, comparison_names):
+                axes[i].plot(x_data, difference[:, i], label=name)
             axes[i].set_title(component_title)
             axes[i].set_ylabel(y_labels[i])
             axes[i].grid()
@@ -322,28 +310,45 @@ class DifferencedDependentVariables(SimulationPlot):
         return fig, axes
 
 
-def _resample_difference(difference: dict, target_epochs: np.ndarray) -> dict:
-    """Resample a per-epoch difference dict onto *target_epochs*.
+def _resample_difference(
+    source_epochs: np.ndarray,
+    values: np.ndarray,
+    target_epochs: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Resample a differenced array onto *target_epochs*.
 
     The components are interpolated linearly in time.  This is only used to put
     results with different integration cadences on a common grid; the
     underlying trajectories are sampled far more densely than the differenced
     elements vary, so linear interpolation is adequate.
+
+    Parameters
+    ----------
+    source_epochs : np.ndarray
+        Epochs [s since J2000] of *values*, ascending.
+    values : np.ndarray
+        The differenced components, shape ``(n_epochs, n_components)``.
+    target_epochs : np.ndarray
+        Epochs [s since J2000] to resample onto.
+
+    Returns
+    -------
+    tuple
+        ``(target_epochs, resampled)`` with ``resampled`` of shape
+        ``(len(target_epochs), n_components)``.
     """
-    source_epochs = np.asarray(list(difference.keys()), dtype=float)
     if len(source_epochs) == len(target_epochs) and np.allclose(
         source_epochs, target_epochs, rtol=0.0, atol=1e-6
     ):
-        return difference
+        return target_epochs, values
 
-    values = np.array([np.atleast_1d(difference[epoch]) for epoch in source_epochs])
     resampled = np.column_stack(
         [
             np.interp(target_epochs, source_epochs, values[:, column])
             for column in range(values.shape[1])
         ]
     )
-    return {epoch: resampled[i] for i, epoch in enumerate(target_epochs)}
+    return target_epochs, resampled
 
 
 class DifferencedDependentVariablesPerResult(SimulationPlot):
@@ -397,25 +402,25 @@ class DifferencedDependentVariablesPerResult(SimulationPlot):
         # resample each onto the first result's epoch grid.  The results need
         # not share a cadence: the integrator differs per dynamics model, so a
         # result can have far more epochs than the first one.
+        # The difference is taken on the flat saved arrays rather than on the
+        # per-epoch ``{epoch: array}`` dictionary: building that dictionary
+        # costs seconds per result on a densely sampled arc, and the difference
+        # is a plain column-wise subtraction.
+        settings = list(self.results[0].ordered_dependent_variable_settings.values())
+        reference_dv = settings[reference_index]
+        comparison_dv = settings[comparison_index]
+
         differences = []
         for result in self.results:
-            dv_dict = create_dependent_variable_dictionary(result)
-            settings = list(result.ordered_dependent_variable_settings.values())
-            reference_dv = settings[reference_index]
-            comparison_dv = settings[comparison_index]
-            differences.append(
-                {
-                    epoch: dv_dict[reference_dv][epoch] - dv_dict[comparison_dv][epoch]
-                    for epoch in dv_dict.time_history
-                }
-            )
+            epochs, reference_values = dependent_variable_columns(result, reference_dv)
+            _, comparison_values = dependent_variable_columns(result, comparison_dv)
+            differences.append((epochs, reference_values - comparison_values))
 
-        time_history = create_dependent_variable_dictionary(self.results[0]).time_history
-        target_epochs = np.asarray(list(time_history), dtype=float)
+        target_epochs = differences[0][0]
         differences = [
-            _resample_difference(difference, target_epochs) for difference in differences
+            _resample_difference(epochs, values, target_epochs) for epochs, values in differences
         ]
-        number_of_plots = np.atleast_1d(differences[0][target_epochs[0]]).size
+        number_of_plots = differences[0][1].shape[1]
 
         # The configured size is the size of the *whole* figure, so the panels
         # share one page rather than each getting a page of its own.  This is
@@ -429,8 +434,6 @@ class DifferencedDependentVariablesPerResult(SimulationPlot):
 
         # Titles and labels, with the same per-component conventions as
         # DifferencedDependentVariables.
-        settings = list(self.results[0].ordered_dependent_variable_settings.values())
-        reference_dv = settings[reference_index]
         dependent_variable_name = (
             reference_dv.dependent_variable_type.name.replace("_", " ").replace(" type", "").title()
         )
@@ -520,15 +523,15 @@ class DifferencedDependentVariablesPerResult(SimulationPlot):
                 pass
 
             if i < number_of_plots - 1:
-                x_data = time_history
+                x_data = target_epochs
                 axes[i].tick_params(axis="x", which="both", labelbottom=False)
             else:
-                x_data = _seconds_since_j2000_to_datetimes(np.asarray(time_history))
+                x_data = _seconds_since_j2000_to_datetimes(target_epochs)
                 axes[i].set_xlabel(x_label)
                 _configure_datetime_axis(axes[i])
 
-            for index, (difference, label) in enumerate(zip(differences, self.labels)):
-                values = np.array([np.atleast_1d(difference[epoch])[i] for epoch in time_history])
+            for index, ((_, difference), label) in enumerate(zip(differences, self.labels)):
+                values = difference[:, i]
                 if i in wrap_components:
                     values = wrap_to_pi(values)
                 axes[i].plot(

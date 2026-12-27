@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 from tudatpy.dynamics import propagation_setup as prop_setup
 
-from orbitdet.utility import create_dependent_variable_dictionary
+from orbitdet.utility import dependent_variable_columns
 from orbitdet.visualization.base import _make_hover_formatter
 from orbitdet.visualization.simulation_base import SimulationPlot, _cfg_get
 
@@ -50,23 +50,13 @@ class DependentVariable(SimulationPlot):
         sim_results = self.result
         dependent_variable = self.dependent_variable
 
-        # Create dependent variable dictionary
-        dependent_variable_dict = create_dependent_variable_dictionary(sim_results)
-
-        # Check if dependent variable is available in results object
-        try:
-            dependent_variable_dict[dependent_variable]
-        except KeyError as e:
-            raise ValueError(
-                f"Dependent variable not found in results object. "
-                f"Dependent variable: {dependent_variable}."
-            ) from e
-
-        # Extract the dependent variable values
-        value_dict = dependent_variable_dict[dependent_variable]
+        # Read the variable straight off the saved history.  Building the
+        # per-epoch ``{epoch: array}`` dictionary instead costs seconds per
+        # result on a densely sampled arc, and the plot only needs the columns.
+        epochs, values = dependent_variable_columns(sim_results, dependent_variable)
 
         # Check how large the dependent variable is to determine how many plots to make
-        number_of_plots = value_dict[dependent_variable_dict.time_history[0]].size
+        number_of_plots = values.shape[1]
 
         # Load plotting configuration
         fig_w, fig_h = self._figure_size(panels=number_of_plots)
@@ -162,18 +152,13 @@ class DependentVariable(SimulationPlot):
                 pass
 
             if i < number_of_plots - 1:
-                x_data = dependent_variable_dict.time_history
+                x_data = epochs
                 axes[i].tick_params(axis="x", which="both", labelbottom=False)
             else:
-                x_data = _seconds_since_j2000_to_datetimes(
-                    np.asarray(dependent_variable_dict.time_history)
-                )
+                x_data = _seconds_since_j2000_to_datetimes(epochs)
                 axes[i].set_xlabel(x_label)
                 _configure_datetime_axis(axes[i])
-            axes[i].plot(
-                x_data,
-                [value_dict[epoch][i] for epoch in dependent_variable_dict.time_history],
-            )
+            axes[i].plot(x_data, values[:, i])
             axes[i].set_title(component_title)
             axes[i].set_ylabel(y_labels[i])
             axes[i].grid()

@@ -38,11 +38,10 @@ second propagation.
 
 SPICE kernels
 -------------
-``create_dependent_variable_dictionary`` builds a degenerate system of bodies to
-resolve each variable's shape, which reads body radii from the kernel pool.  The
-script therefore furnishes the kernels named by ``cfg.kernels`` before drawing
-anything; without them the dependent-variable figures fail with
-``BODY10_RADII could not be found``.
+The plotters read the saved histories as flat arrays, so they no longer build a
+system of bodies to resolve a variable's shape.  The kernels named by
+``cfg.kernels`` are still furnished before drawing, because a figure config may
+name a kernel-dependent option and loading is cheap and idempotent.
 
 Plotter selection
 -----------------
@@ -289,13 +288,12 @@ def _load_results_with_labels(
 
 
 def _furnish_kernels(cfg: DictConfig) -> None:
-    """Furnish SPICE before any dependent-variable figure is drawn.
+    """Furnish the SPICE kernels named by ``cfg.kernels``.
 
-    ``create_dependent_variable_dictionary`` builds a degenerate system of
-    bodies to resolve each variable's shape, which reads body radii from the
-    kernel pool.  Without kernels furnished it fails with
-    ``BODY10_RADII could not be found``.  Loading is cheap and idempotent, so it
-    runs for every figure rather than only the ones that need it.
+    The plotters read the saved histories as flat arrays, so they no longer
+    build a system of bodies to resolve a variable's shape.  Furnishing is kept
+    because a figure config may name a kernel-dependent option, and loading is
+    cheap and idempotent.
     """
     logger.info("Furnishing SPICE kernels...")
     km: KernelManager = KernelManager(cfg)

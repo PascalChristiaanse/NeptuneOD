@@ -5,8 +5,8 @@ Plots the Cartesian position history (x, y, z) of a
 """
 
 import matplotlib.pyplot as plt
-import numpy as np
 
+from orbitdet.utility import history_to_array
 from orbitdet.visualization.simulation_base import SimulationPlot, _cfg_get
 
 
@@ -31,7 +31,7 @@ class StateHistory3D(SimulationPlot):
         if not state_history:
             raise ValueError("SimulationResults.state_history is empty; nothing to plot.")
 
-        states = np.array([np.asarray(state).flatten() for state in state_history.values()])
+        _, states = history_to_array(state_history)
         if states.shape[1] < 3:
             raise ValueError(
                 f"state_history entries must have at least 3 components (position). "

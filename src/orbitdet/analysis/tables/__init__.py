@@ -51,7 +51,26 @@ from .sweep_comparison import (
     summarise_fit,
 )
 from .view import TableView
+from .weight_assignment import (
+    COLUMNS as WEIGHT_ASSIGNMENT_COLUMNS,
+)
+from .weight_assignment import (
+    OVERVIEW_COLUMNS as WEIGHT_OVERVIEW_COLUMNS,
+)
+from .weight_assignment import (
+    WeightAssignmentTable,
+    WeightOverviewTable,
+    build_weight_assignment_frame,
+    build_weight_overview_frame,
+)
 from .weight_summary import WeightSummary, coordinate_axis_labels
+from .weighting_sensitivity import (
+    COLUMNS as WEIGHTING_SENSITIVITY_COLUMNS,
+)
+from .weighting_sensitivity import (
+    WeightingSensitivityTable,
+    build_weighting_sensitivity_frame,
+)
 
 __all__ = [
     "Table",
@@ -83,6 +102,15 @@ __all__ = [
     "ObservatoryResidualSummary",
     "WeightSummary",
     "coordinate_axis_labels",
+    "WeightAssignmentTable",
+    "WEIGHT_ASSIGNMENT_COLUMNS",
+    "WeightOverviewTable",
+    "WEIGHT_OVERVIEW_COLUMNS",
+    "build_weight_assignment_frame",
+    "build_weight_overview_frame",
+    "WeightingSensitivityTable",
+    "WEIGHTING_SENSITIVITY_COLUMNS",
+    "build_weighting_sensitivity_frame",
     "SweepComparisonTable",
     "COMPARISON_COLUMNS",
     "build_sweep_frame",

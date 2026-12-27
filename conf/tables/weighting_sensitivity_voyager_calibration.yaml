@@ -1,0 +1,88 @@
+# Table: calibration of each Voyager 2 weighting scheme.
+#
+# ``table`` names the producer class, ``columns`` selects which of the columns
+# that producer derives are shown, and ``writer`` describes how the selection is
+# typeset.  Everything outside those keys is passed to the producer as a keyword
+# argument, so a table can add options without the script knowing them.
+#
+# The producer derives one row per strategy:
+#
+#   strategy, n_observations, n_parameters, rms, rms_z, chi2, reduced_chi2,
+#   sigma_correction, p_underweighted, p_overweighted, mean_residual_first,
+#   mean_residual_second, ljung_box, ljung_box_p
+#
+# This table is the calibration companion to ``weighting_sensitivity_voyager``.
+# That one reports the plain residual RMS and the mean normalized residual, which
+# say how well each scheme fitted; this one reports the chi-squared and its two
+# tail probabilities, which say whether the sigmas each scheme assigned are
+# honest.  The two questions are different: a scheme can fit well and still be
+# badly calibrated, and the self-normalizing schemes (``id``, ``timeframe``) are
+# exactly that case.
+#
+# ``select`` scopes the scored rows to the Voyager 2 observations.  The
+# ground-based and Gaia sets keep the weighting the final ephemeris uses, so they
+# are identical across the fits and would only dilute the comparison.
+#
+# ``lags`` is the Ljung-Box lag count.  Voyager 2 has 411 scored observations
+# over a 500-day span, so a lag of one is a few hours of spacecraft time; twenty
+# lags spans a few days, which is the scale the pre/post-encounter sections
+# operate on.  The statistic is computed on the whitened residuals, so it is
+# valid for ``fixed_components``, whose weight matrix correlates every pair of
+# observations within a tracking pass.
+
+table: "WeightingSensitivityTable"
+output_file: "weighting_sensitivity_voyager_calibration"
+
+select: "observatory_code == 'Voyager 2'"
+lags: 20
+
+# Display names for the strategy keys.  The keys are the
+# ``weighting_sensitivity_voyager/scheme`` config group entries, which Hydra's
+# override grammar forbids spaces in, so the labels live here.
+labels:
+  id: "Per file"
+  timeframe: "Per timeframe"
+  hybrid_geometric_v2: "Scaled hybrid geometric"
+  fixed_0p5: "Fixed $0.5\\sigma$"
+  fixed_1p0: "Fixed $1.0\\sigma$"
+  fixed_1p5: "Fixed $1.5\\sigma$"
+  fixed_components: "Fixed components"
+  reported: "Reported (Jacobson 1991)"
+
+columns:
+  - "strategy"
+  - "n_observations"
+  - "rms_z"
+  - "chi2"
+  - "reduced_chi2"
+  - "sigma_correction"
+  - "p_underweighted"
+  - "p_overweighted"
+  - "ljung_box"
+
+writer:
+  styles:
+    - "booktabs"
+    - "aa"
+  caption: "Calibration of each Voyager 2 weighting scheme. $R$ is the reduced chi-squared, the observed statistic divided by its $\\nu = 2N - p$ degrees of freedom, so $R = 1$ is a correctly weighted set. $\\sqrt{R}$ is the factor by which the scheme's sigmas must be multiplied to reach that. The two probability columns are the lower and upper tails of the chi-squared distribution with $\\nu$ degrees of freedom evaluated at the observed statistic; they sum to one, and a value below $10^{-300}$ is shown as an upper bound because it underflows."
+  label: "tab:weighting_sensitivity_voyager_calibration"
+  headers:
+    strategy: "Scheme"
+    n_observations: "$N$"
+    rms_z: "$\\mathrm{RMS}(z)$"
+    chi2: "$\\chi^2$"
+    reduced_chi2: "$R$"
+    sigma_correction: "$\\sqrt{R}$"
+    p_underweighted: "$P_{\\mathrm{under}}$"
+    p_overweighted: "$P_{\\mathrm{over}}$"
+    ljung_box: "$Q_{20}$"
+  formats:
+    rms_z: ".3f"
+    chi2: ".1f"
+    reduced_chi2: ".3f"
+    sigma_correction: ".3f"
+    p_underweighted: "probability"
+    p_overweighted: "probability"
+    ljung_box: ".1f"
+  alignments:
+    strategy: "l"

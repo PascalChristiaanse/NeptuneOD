@@ -20,6 +20,7 @@ the publishing below, so callers only need::
 from __future__ import annotations
 
 import logging
+import math
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from pathlib import Path
@@ -31,7 +32,64 @@ from orbitdet.analysis.tables.latex import LatexTableWriter
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["Table"]
+__all__ = ["Table", "source_label"]
+
+
+def _first_line(text) -> str:
+    """Return the first non-empty line of a bibliographic record."""
+    if text is None or (isinstance(text, float) and not math.isfinite(text)):
+        return ""
+    for line in str(text).splitlines():
+        stripped = line.strip()
+        if stripped:
+            return stripped
+    return ""
+
+
+def _column_value(group: pd.DataFrame, column: str) -> str:
+    """Return the first non-null value of *column* in *group*, or ``""``."""
+    if column not in group.columns:
+        return ""
+    values = group[column].dropna()
+    if values.empty:
+        return ""
+    return str(values.iloc[0]).strip()
+
+
+def source_label(
+    group_id: str,
+    group: pd.DataFrame,
+    overrides: Mapping[str, str] | None = None,
+) -> str:
+    """Resolve the displayed name of one source group.
+
+    The parsed ``reference_key`` is the authority: it is the APA in-text citation
+    of the paper the dataset publishes, derived from the descriptor rather than
+    typed by hand.  An explicit ``overrides`` entry wins, which is how a source
+    whose descriptor states no author - Gaia, Voyager 2, a communication note -
+    is named.  The remaining fallbacks exist for a frame built before the column
+    was written.
+
+    Precedence: ``overrides``, then ``reference_key``, then
+    ``reference_citation``, then the first line of ``reference``, then the
+    identifier.
+
+    Args:
+        group_id: The grouping value, normally a ``source_set_id``.
+        group: The rows of that group.
+        overrides: Displayed names keyed by ``group_id``.
+
+    Returns:
+        The label to show.
+    """
+    if overrides and group_id in overrides:
+        return str(overrides[group_id])
+    for column in ("reference_key", "reference_citation"):
+        value = _column_value(group, column)
+        if value:
+            return value
+    value = _first_line(_column_value(group, "reference"))
+    return value or str(group_id)
 
 
 class Table(ABC):

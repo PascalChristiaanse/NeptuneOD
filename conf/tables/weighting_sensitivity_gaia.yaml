@@ -1,0 +1,69 @@
+# Table: goodness of fit per Gaia weighting scheme.
+#
+# ``table`` names the producer class, ``columns`` selects which of the columns
+# that producer derives are shown, and ``writer`` describes how the selection is
+# typeset.  Everything outside those keys is passed to the producer as a keyword
+# argument, so a table can add options without the script knowing them.
+#
+# The producer derives one row per strategy:
+#
+#   strategy, n_observations, n_parameters, rms, chi2, reduced_chi2,
+#   mean_residual_first, mean_residual_second, ljung_box, ljung_box_p
+#
+# ``select`` scopes the scored rows to the Gaia observations.  The ground-based
+# and Voyager 2 sets keep the weighting the final ephemeris uses, so they are
+# identical across the fits and would only dilute the comparison.
+#
+# ``lags`` is the Ljung-Box lag count.  Gaia has 420 observations over a 22-day
+# span in 52 transits, so a lag of one is a few minutes of spacecraft time;
+# twenty lags spans a few transits, which is the scale the systematic component
+# operates on.
+
+table: "WeightingSensitivityTable"
+output_file: "weighting_sensitivity_gaia"
+
+select: "data_source == 'gaia_archive'"
+lags: 20
+
+# Display names for the strategy keys.  The keys are the
+# ``weighting_sensitivity_gaia/scheme`` config group entries, which Hydra's
+# override grammar forbids spaces in, so the labels live here.
+labels:
+  per_set: "Per set"
+  reported: "Reported (Gaia archive)"
+  fixed_alac: "Fixed AL/AC"
+  fixed_alac_components: "Fixed AL/AC components"
+  scaled_reported_2p: "Scaled reported (2p)"
+  scaled_reported_4p: "Scaled reported (4p)"
+
+columns:
+  - "strategy"
+  - "n_observations"
+  - "rms"
+  - "reduced_chi2"
+  - "mean_residual_first"
+  - "mean_residual_second"
+  - "ljung_box"
+
+writer:
+  styles:
+    - "booktabs"
+    - "aa"
+  caption: "Goodness of fit per Gaia weighting scheme."
+  label: "tab:weighting_sensitivity_gaia"
+  headers:
+    strategy: "Scheme"
+    n_observations: "$N$"
+    rms: "RMS [\\si{\\arcsecond}]"
+    reduced_chi2: "$\\chi^2_{\\nu}$"
+    mean_residual_first: "$\\bar{z}_{\\alpha}$"
+    mean_residual_second: "$\\bar{z}_{\\delta}$"
+    ljung_box: "$Q_{20}$"
+  formats:
+    rms: ".4f"
+    reduced_chi2: ".3f"
+    mean_residual_first: ".3f"
+    mean_residual_second: ".3f"
+    ljung_box: ".1f"
+  alignments:
+    strategy: "l"

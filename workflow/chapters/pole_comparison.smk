@@ -153,6 +153,49 @@ rule equinoctial_prop_two_poles:
         """
 
 
+rule equinoctial_between_pole_models:
+    """Modified equinoctial elements of the propagated state, IAU pole minus Jacobson pole."""
+
+    input:
+        expand(
+            f"{POLE_COMPARISON_FOLDER}/{{pole_model}}/propagation_result.tudat",
+            pole_model=POLE_MODELS,
+        ),
+        python_dependencies("scripts/plot_simulation_figure.py"),
+        hydra_dependencies("conf/pole_comparison/fig_equinoctial_between_pole_models.yaml"),
+
+    output:
+        f"{POLE_COMPARISON_FOLDER}/figures/equinoctial_between_pole_models/pole_comparison_equinoctial_between_pole_models.pdf",
+
+    params:
+        # The first pole model is the reference; the rest are subtracted from
+        # it.  The figure config's ``labels`` must list the comparisons in this
+        # same order.
+        reference=f"{POLE_COMPARISON_FOLDER}/{POLE_MODELS[0]}/propagation_result.tudat",
+        comparisons=",".join(
+            f"{POLE_COMPARISON_FOLDER}/{pole_model}/propagation_result.tudat"
+            for pole_model in POLE_MODELS[1:]
+        ),
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file="pole_comparison_equinoctial_between_pole_models.pdf",
+
+    log:
+        f"{POLE_COMPARISON_FOLDER}/figures/equinoctial_between_pole_models/equinoctial_between_pole_models.log",
+
+    shell:
+        """
+        {PYTHON} scripts/plot_simulation_figure.py \
+            --config-name pole_comparison/fig_equinoctial_between_pole_models \
+            hydra.run.dir={POLE_COMPARISON_FOLDER}/figures/equinoctial_between_pole_models \
+            simulation_result={params.reference} \
+            +simulation_results=[{params.comparisons}] \
+            +output_file={params.output_file} \
+            > {log} 2>&1
+        """
+
+
 rule rsw_between_pole_models:
     """RSW separation between the two pole models over time."""
 
@@ -202,4 +245,5 @@ rule all_pole_comparison:
         f"{POLE_COMPARISON_FOLDER}/figures/rsw_prop_two_poles/pole_comparison_rsw_prop_two_poles.pdf",
         f"{POLE_COMPARISON_FOLDER}/figures/keplerian_prop_two_poles/pole_comparison_keplerian_prop_two_poles.pdf",
         f"{POLE_COMPARISON_FOLDER}/figures/equinoctial_prop_two_poles/pole_comparison_equinoctial_prop_two_poles.pdf",
+        f"{POLE_COMPARISON_FOLDER}/figures/equinoctial_between_pole_models/pole_comparison_equinoctial_between_pole_models.pdf",
         f"{POLE_COMPARISON_FOLDER}/figures/rsw_between_pole_models/pole_comparison_rsw_between_pole_models.pdf",

@@ -77,41 +77,41 @@ rule rsw_difference_terrestrial_planets:
         """
 
 
-rule equinoctial_difference_terrestrial_planets:
-    """Propagated minus SPICE equinoctial elements, one line per variant."""
+# rule equinoctial_difference_terrestrial_planets:
+#     """Propagated minus SPICE equinoctial elements, one line per variant."""
 
-    input:
-        python_dependencies("scripts/plot_simulation_figure.py"),
-        hydra_dependencies(
-            "conf/terrestrial_planet_influence/fig_equinoctial_difference.yaml"
-        ),
-        expand(
-            f"{TERRESTRIAL_PLANET_INFLUENCE_FOLDER}/{{variant}}/propagation_result.tudat",
-            variant=VARIANTS,
-        ),
+#     input:
+#         python_dependencies("scripts/plot_simulation_figure.py"),
+#         hydra_dependencies(
+#             "conf/terrestrial_planet_influence/fig_equinoctial_difference.yaml"
+#         ),
+#         expand(
+#             f"{TERRESTRIAL_PLANET_INFLUENCE_FOLDER}/{{variant}}/propagation_result.tudat",
+#             variant=VARIANTS,
+#         ),
 
-    output:
-        f"{TERRESTRIAL_PLANET_INFLUENCE_FOLDER}/equinoctial_difference.pdf",
+#     output:
+#         f"{TERRESTRIAL_PLANET_INFLUENCE_FOLDER}/equinoctial_difference.pdf",
 
-    params:
-        # Every variant's result, in VARIANTS order.  The figure config's
-        # ``labels`` must list them in this same order.
-        results=",".join(
-            f"{TERRESTRIAL_PLANET_INFLUENCE_FOLDER}/{variant}/propagation_result.tudat"
-            for variant in VARIANTS
-        ),
+#     params:
+#         # Every variant's result, in VARIANTS order.  The figure config's
+#         # ``labels`` must list them in this same order.
+#         results=",".join(
+#             f"{TERRESTRIAL_PLANET_INFLUENCE_FOLDER}/{variant}/propagation_result.tudat"
+#             for variant in VARIANTS
+#         ),
 
-    log:
-        f"{TERRESTRIAL_PLANET_INFLUENCE_FOLDER}/equinoctial_difference.log",
+#     log:
+#         f"{TERRESTRIAL_PLANET_INFLUENCE_FOLDER}/equinoctial_difference.log",
 
-    shell:
-        """
-        {PYTHON} scripts/plot_simulation_figure.py \
-            --config-name terrestrial_planet_influence/fig_equinoctial_difference \
-            hydra.run.dir={TERRESTRIAL_PLANET_INFLUENCE_FOLDER} \
-            +simulation_results=[{params.results}] \
-            > {log} 2>&1
-        """
+#     shell:
+#         """
+#         {PYTHON} scripts/plot_simulation_figure.py \
+#             --config-name terrestrial_planet_influence/fig_equinoctial_difference \
+#             hydra.run.dir={TERRESTRIAL_PLANET_INFLUENCE_FOLDER} \
+#             +simulation_results=[{params.results}] \
+#             > {log} 2>&1
+#         """
 
 
 rule all_terrestrial_planet_influence:
@@ -121,4 +121,4 @@ rule all_terrestrial_planet_influence:
             variant=VARIANTS,
         ),
         f"{TERRESTRIAL_PLANET_INFLUENCE_FOLDER}/figures/rsw_difference/terrestrial_planet_influence_rsw_difference.pdf",
-        f"{TERRESTRIAL_PLANET_INFLUENCE_FOLDER}/equinoctial_difference.pdf",
+        # f"{TERRESTRIAL_PLANET_INFLUENCE_FOLDER}/equinoctial_difference.pdf",

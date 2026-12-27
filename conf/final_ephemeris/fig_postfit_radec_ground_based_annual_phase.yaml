@@ -1,0 +1,22 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name final_ephemeris/fig_postfit_radec_ground_based_annual_phase``.
+#
+# ``fig_postfit_radec_ground_based`` with the epoch replaced by the day of the
+# year, so every year overlays and an annually repeating systematic lines up in
+# one column.  The residuals, the grouping and the panels are the same; only the
+# x axis changes.
+
+defaults:
+  - fig_postfit_radec_ground_based
+  - _self_
+
+plotter: "ResidualsAnnualPhase"
+axes:
+  x_label: "Day of Year"
+  hover_x_label: "Day of Year"
+titles:
+  suptitle: "Ground-Based Post-Fit Residuals for {target_name} by Day of Year"

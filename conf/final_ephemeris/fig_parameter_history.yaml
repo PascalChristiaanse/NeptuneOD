@@ -1,0 +1,46 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_estimation_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name final_ephemeris/fig_parameter_history``.  The base supplies
+# logging, the seed and the artifact defaults; the keys below describe this
+# figure.
+#
+# The figure shows how each estimated parameter moves from iteration to
+# iteration, normalized to its pre-estimation value, which is how the update of
+# each parameter is read.
+#
+# The parameter vector is ten elements long, in this order:
+#   0..5  initial state            [x, y, z, v_x, v_y, v_z]
+#   6..7  pole position            [alpha_0, delta_0]
+#   8..9  pole librations order 1  [alpha_1, delta_1]
+#
+# ``parameter_names`` must cover all ten; the six-name default would leave the
+# pole block labelled ``p6``..``p9``.
+
+defaults:
+  - /figures/_estimation
+  - _self_
+
+plotter: "ParameterHistoryPerIteration"
+parameter_names:
+  - "$x$"
+  - "$y$"
+  - "$z$"
+  - "$v_x$"
+  - "$v_y$"
+  - "$v_z$"
+  - "$\\alpha_0$"
+  - "$\\delta_0$"
+  - "$\\alpha_1$"
+  - "$\\delta_1$"
+normalize: true
+y_label: "Relative Parameter Value (normalized to initial)"
+figure:
+  paper_size: quarter_square
+legend:
+  # Ten entries do not fit inside a quarter-corner axes without squeezing the
+  # plot to half its width, so the legend goes below the axes.
+  position: "bottom"
+  ncols: 5

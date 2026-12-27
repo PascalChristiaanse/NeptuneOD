@@ -50,12 +50,24 @@ Artifact written into the Hydra run directory:
     convention :class:`~orbitdet.visualization.RSWDistance` uses, so the
     components and the sigmas describe the same frame.
 
+    ``output_file`` overrides the archive's name and location, relative to the
+    Hydra run directory.  A stage that runs several fits side by side (the
+    weighting-sensitivity study) points it at the fit's own folder, so each
+    archive sits next to the fit it describes while the run directory stays
+    free for the stage's own metadata.
+
+A diverged fit has no covariance to propagate: the stage logs the reason and
+writes no archive, and the rule ``touch()``es the declared output instead.  The
+figures that read the archive drop the missing ones, so a diverged fit is
+skipped rather than failing the chapter.
+
 The stage is self-contained: it furnishes SPICE itself, because kernel state is
 process-local and cannot be handed to another process.
 """
 
 import logging
 import os
+from pathlib import Path
 
 import hydra
 import numpy as np
@@ -65,10 +77,28 @@ from tudatpy.astro import frame_conversion
 from tudatpy.astro.time_representation import iso_string_to_epoch_time_object
 from tudatpy.estimation import estimation_analysis as est_an
 
+from orbitdet.estimation import read_divergence_report
 from orbitdet.reproducibility import RuntimeContext, enforce_initialization, initialize
 from orbitdet.utility import load_tudat_object
 
 logger = logging.getLogger(__name__)
+
+
+def _archive_path(cfg: DictConfig, output_dir: str) -> str:
+    """Return the path the ``.npz`` archive is written to.
+
+    ``output_file`` names the archive relative to the Hydra run directory, so a
+    rule can keep the run directory for the stage's own metadata and put the
+    archive next to the fit it describes.  Without it the archive keeps its
+    historical name in the run directory.
+    """
+    name = cfg.get("output_file")
+    if name is None:
+        return os.path.join(output_dir, "propagated_formal_errors.npz")
+    # ``normpath`` so a rule that points the archive at the fit's own folder
+    # (``../propagated_formal_errors.npz`` from a stage subfolder) writes the
+    # path the rule declared, not one that only resolves to it.
+    return os.path.normpath(os.path.join(output_dir, str(name)))
 
 
 def _output_times(cfg: DictConfig) -> np.ndarray:
@@ -218,6 +248,19 @@ def main(cfg: DictConfig):
     ctx.end_epoch = iso_string_to_epoch_time_object(cfg.end_date)
     ctx.initial_epoch = iso_string_to_epoch_time_object(cfg.initial_epoch)
 
+    # A diverged fit leaves no estimation output, only a sidecar saying so.  The
+    # rule still declares an archive, so the stage logs the reason and returns;
+    # the rule ``touch()``es the declared output and the figures that read the
+    # archive drop it.
+    report = read_divergence_report(Path(str(cfg.estimation_output)).parent)
+    if report is not None:
+        logger.warning(
+            "The fit at %s diverged, so there is no covariance to propagate: %s",
+            Path(str(cfg.estimation_output)).parent,
+            report.get("reason", report.get("exception", "no detail recorded")),
+        )
+        return
+
     logger.info("Loading estimation output from %s", cfg.estimation_output)
     estimation_output = load_tudat_object(est_an.EstimationOutput, cfg.estimation_output)
 
@@ -265,7 +308,8 @@ def main(cfg: DictConfig):
     rsw_sigma = formal_errors_rsw[:, :3]
 
     # -- Artifact ------------------------------------------------------
-    archive_path = os.path.join(output_dir, "propagated_formal_errors.npz")
+    archive_path = _archive_path(cfg, output_dir)
+    Path(archive_path).parent.mkdir(parents=True, exist_ok=True)
     np.savez(
         archive_path,
         epochs=epochs,

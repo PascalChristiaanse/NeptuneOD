@@ -1,0 +1,43 @@
+# @package _global_
+
+# Config for ``scripts/write_estimation_table.py``: the final ephemeris
+# post-fit residual summary.
+#
+# This is the rule's private root config.  It composes the logging pipeline and
+# names the table config beside it, so editing this table cannot invalidate
+# another chapter's table.  The rule selects it with
+# ``--config-name final_ephemeris/write_postfit_residual_summary``.
+#
+# The table config is named by a plain key rather than a defaults entry, so
+# ``hydra_dependencies`` does not see it; the rule declares it as a bare input
+# path.
+
+defaults:
+  - /logging: default
+  - _self_
+
+seed: 42
+
+# The table's own config file, beside this one.  Its stem is the table's name.
+table_config: "conf/tables/postfit_residual_summary.yaml"
+
+# Override the output file stem.  Left null, the table config's ``output_file``
+# names the output.
+output_name: null
+
+# Artifacts to read.  Snakemake overrides them with the paths of the rule's
+# inputs.
+#
+# ``observations`` is the *filtered* collection: its sets carry the weights the
+# fit applied, and its observation order is the order ``final_residuals`` is laid
+# out in.  The pre-rejection collection would not align with the residuals.
+estimation_output: "results/final_ephemeris/estimation/estimation_output.tudat"
+observations: "results/final_ephemeris/estimation/filtered_observations.tudat"
+standard_frame: "results/final_ephemeris/observation_collection/standard_frame.parquet"
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false

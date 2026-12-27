@@ -1,0 +1,35 @@
+# @package _global_
+
+# Subset: the ground-based astrometry of Triton, for the post-fit residuals.
+#
+# The residual plotters draw every row of the collection they are given, so the
+# ground-based figure needs a collection holding the ground-based astrometry
+# only.  Voyager 2 and Gaia have their own subsets.
+#
+# The slice is taken from the estimation stage's post-rejection collection, not
+# rebuilt from the dataset configs: a rebuilt collection never saw the outlier
+# rejection, so the figure would draw the observations the fit discarded.
+#
+# ``data_source == 'nsdb'`` is the NSDB ground-based astrometry.  It covers both
+# the absolute RA/Dec sets and the relative (position-angle/separation) sets,
+# which are the same observations in a different coordinate kind.
+
+defaults:
+  - /logging: default
+  - _self_
+
+seed: 42
+
+# The collection to slice, and the frame it was built from.  The rule overrides
+# both with the paths of its inputs.
+observations: "results/final_ephemeris/estimation/filtered_observations.tudat"
+standard_frame: "results/final_ephemeris/observation_collection/standard_frame.parquet"
+
+select: "data_source == 'nsdb'"
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false

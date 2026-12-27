@@ -1,0 +1,71 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name final_ephemeris/fig_postfit_radec_ground_based_by_observatory``
+# and names the station with ``observatory=<code>``.
+#
+# One figure per observing station, drawn from the same post-fit residuals as
+# ``fig_postfit_radec_ground_based_by_source``, but sliced to a single station.
+# The by-source figure answers "how well does the fit explain each published
+# dataset" across the whole collection; this one answers the narrower question
+# the by-source figure cannot, because its series are spread over eight stations:
+# do the datasets measured *on the same instrument* agree with each other?  A
+# station that published several datasets - Flagstaff, Sheshan, Pico dos Dias -
+# is where a systematic in one reduction shows up as one series sitting off the
+# others.
+#
+# The grouping is inherited from ``fig_postfit_radec_ground_based_by_source``
+# rather than repeated: this figure is that one with a ``select`` added, so the
+# two cannot drift apart in what a series means or what it is called.
+#
+# The *channels* are overridden, because the slice makes one of them degenerate.
+# The parent encodes the station as the colour and the source as the marker; here
+# every row is the same station, so a station colour would be one flat colour and
+# the marker would be doing all the work.  The source therefore takes the colour
+# channel and the marker channel is dropped, which is what this figure is for: it
+# compares the datasets measured on one instrument.
+#
+# ``select`` is the slice.  It is a pandas query over the standard frame, which
+# is where ``observatory_code`` lives, and it is written against the
+# ``observatory`` key so the rule only has to override that one value.  The code
+# is quoted inside the query because the column is a string: an unquoted ``083``
+# would be read as a number.
+#
+# The suptitle names the station, because eight figures that differ only in their
+# points are otherwise indistinguishable once they are uploaded as one flat
+# folder.  ``oc.select`` falls back to the bare code for a station the label file
+# does not name, so an unlabelled code still produces a figure instead of failing
+# the interpolation.
+
+defaults:
+  - fig_postfit_radec_ground_based_by_source
+  - /tables/_observatory_labels
+  - _self_
+
+# The station this figure shows.  The rule overrides it per figure; the default
+# is the station with the most datasets, so a standalone run draws something
+# representative.
+observatory: "689"
+
+# Rows of one station only.  ``observatory_code`` is a string column, so the code
+# is quoted.
+select: "observatory_code == '${observatory}'"
+
+# The source is the series; the station is the slice, not a channel.
+group_by: "source_set_id"
+marker_by: null
+
+# Okabe & Ito rather than the inherited ``tol_muted``.  The overview figure gives
+# every one of the twenty-two sources a colour from a long ramp, so a station's
+# datasets arrive here already carrying colours the reader has seen elsewhere -
+# and ``tol_muted``'s low-saturation neighbours are hard to tell apart at the five
+# or six series a busy station has.  This figure is read on its own, to compare
+# the datasets of one instrument, so it takes the high-contrast colourblind-safe
+# set and does not try to match the overview.
+styling:
+  palette: "okabe_ito"
+
+titles:
+  suptitle: "${oc.select:observatory_labels.${observatory},${observatory}} Post-Fit Residuals for {target_name}"

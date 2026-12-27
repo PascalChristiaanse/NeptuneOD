@@ -23,6 +23,10 @@
 #
 # ``parameter_names`` must cover all ten; the six-name default would leave the
 # pole block labelled ``p6``..``p9``.
+#
+# The estimator stores the pole angles in radians.  ``angle_parameters`` names
+# the four angular entries and ``angle_unit: "deg"`` reports them in degrees;
+# the initial state stays in metres and metres per second.
 
 table: "EstimationParameterTable"
 output_file: "final_ephemeris_parameters"
@@ -48,12 +52,21 @@ parameter_names:
   - "$\\alpha_1$"
   - "$\\delta_1$"
 
+angle_parameters:
+  - 6
+  - 7
+  - 8
+  - 9
+angle_unit: "deg"
+
 writer:
   styles:
     - "booktabs"
     - "aa"
   caption: "Final Triton ephemeris parameter solution."
   label: "tab:final_ephemeris_parameters"
+  notes:
+    - "Angular parameters are reported in degrees."
   headers:
     parameter: "Parameter"
     initial: "A priori"

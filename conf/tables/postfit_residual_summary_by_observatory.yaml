@@ -1,0 +1,39 @@
+# Table: post-fit residual statistics, one row per observing station.
+#
+# The variant of ``postfit_residual_summary`` that groups by ``observatory_code``
+# instead of by ``source_set_id``.  The two answer different questions about the
+# same fit: the per-source table says how well it explains each published
+# dataset, this one says how well it explains each station, pooling the several
+# datasets a station published into one row.  A station that published twice -
+# Flagstaff, Pico dos Dias, Sheshan - therefore contributes one row here and two
+# or more there.
+#
+# The producer, the clustering, the column selection and the formats are shared
+# through ``_postfit_residual_summary``, so the two tables cannot drift apart.
+#
+# The statistics are pooled over the group's sets, and the cluster gap is still
+# looked up per set from its ``source_set_id``: a station group that spans
+# several sources keeps each set's own gap, so the independent count is the sum
+# of the per-set counts rather than a re-clustering of the pooled epochs.
+#
+# ``observatory_labels`` names the stations.  Without it the rows would print the
+# raw MPC code, which is unambiguous but unreadable; the spacecraft identifiers
+# (``Gaia``, ``Voyager 2``) have no catalogue entry and fall back to themselves.
+
+defaults:
+  - _postfit_residual_summary
+  - _observatory_labels
+  - _self_
+
+output_file: "postfit_residual_summary_by_observatory"
+
+by: "observatory_code"
+
+writer:
+  caption: "Post-fit residual statistics per observing station."
+  label: "tab:postfit_residual_summary_by_observatory"
+  headers:
+    source: "Observatory"
+  # The labels are plain text with the code in parentheses, so they are escaped
+  # rather than emitted verbatim.
+  raw: []

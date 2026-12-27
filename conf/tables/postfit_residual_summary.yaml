@@ -1,0 +1,44 @@
+# Table: post-fit residual statistics, one row per reference.
+#
+# The producer, the clustering, the column selection and the formats are shared
+# with the observatory-grouped variant through ``_postfit_residual_summary``;
+# this file only says what a row is and how the table is captioned.
+#
+# ``by`` is the grouping column.  ``source_set_id`` gives one row per academic
+# source, which is the reading the thesis wants: it answers "how well does the
+# fit explain each published dataset".  The observatory-grouped variant answers
+# the other question - "how well does it explain each station" - and pools the
+# several datasets one station published into one row.
+#
+# The shared source-name mapping is composed rather than repeated so the three
+# tables that name a source cannot drift apart.
+
+defaults:
+  - _postfit_residual_summary
+  - _source_labels
+  - _self_
+
+output_file: "postfit_residual_summary"
+
+by: "source_set_id"
+
+# The station(s) each source's observations came from.  A source is normally one
+# station, but a paper reporting from two sites gives a comma-separated list
+# rather than being split into two rows, which would break the one-row-per-source
+# reading.  The observatory-grouped variant does not need the column: its row
+# label already names the station.
+columns:
+  - "source"
+  - "observatory_code"
+  - "n_observations"
+  - "n_independent"
+  - "rms"
+  - "reduced_chi2"
+  - "reduced_chi2_nominal"
+  - "mean_residual_first"
+  - "mean_residual_second"
+  - "ljung_box"
+
+writer:
+  caption: "Post-fit residual statistics per source."
+  label: "tab:postfit_residual_summary"

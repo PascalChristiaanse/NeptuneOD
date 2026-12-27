@@ -34,6 +34,8 @@ from .parameter_table import (
     EstimationParameterTable,
     build_parameter_frame,
 )
+from .postfit_residual_summary import COLUMNS as POSTFIT_RESIDUAL_COLUMNS
+from .postfit_residual_summary import PostfitResidualSummaryTable
 from .prefit_residual_summary import COLUMNS as PREFIT_RESIDUAL_COLUMNS
 from .prefit_residual_summary import PrefitResidualSummaryTable, component_labels
 from .residual_summary import (
@@ -94,6 +96,8 @@ __all__ = [
     "GAIA_TRANSIT_ERROR_COLUMNS",
     "OutlierRejectionTable",
     "OUTLIER_REJECTION_COLUMNS",
+    "PostfitResidualSummaryTable",
+    "POSTFIT_RESIDUAL_COLUMNS",
     "PrefitResidualSummaryTable",
     "PREFIT_RESIDUAL_COLUMNS",
     "component_labels",

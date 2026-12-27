@@ -1,0 +1,29 @@
+# @package _global_
+
+# Displayed observatory names, keyed by ``observatory_code``.
+#
+# Read by the observatory-grouped post-fit residual summary, which otherwise
+# prints the raw MPC code.  A code is unambiguous but unreadable, and the
+# residual figures already name the stations, so the table names them too.
+#
+# The names are the MPC catalogue's (``data/other/observatories.txt``), shortened
+# where the catalogue entry is a full postal address, and the code is kept in
+# parentheses so a row can be matched against the figures, which print
+# ``Name (code)`` from that catalogue.  A code with no entry here falls back to
+# the code itself, which is what the spacecraft identifiers (``Gaia``,
+# ``Voyager 2``) do - they are not ground stations and have no MPC entry.
+#
+# The keys are quoted so YAML reads them as strings: an unquoted ``083`` is an
+# octal integer, and the producer looks the code up as the string the frame
+# carries.
+
+observatory_labels:
+  "083": "Kyiv (083)"
+  "119": "Abastuman (119)"
+  "188": "Maidanak (188)"
+  "286": "Yunnan (286)"
+  "327": "Xinglong (327)"
+  "337": "Sheshan (337)"
+  "673": "Table Mountain (673)"
+  "689": "Flagstaff (689)"
+  "874": "Pico dos Dias (874)"

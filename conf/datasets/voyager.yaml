@@ -5,6 +5,23 @@ defaults:
   - jacobson1991_table_3_manual@ancillary_files
 
 type: voyager
+reference: >-
+  Jacobson R. A. (1991)
+  Triton and Nereid astrographic observations from Voyager 2.
+  Astronomy and Astrophysics Supplement Series. V. 90. P. 541-563.
+  1991A&AS...90..541J
+references:
+  - authors: "Jacobson R. A."
+    year: 1991
+    title: "Triton and Nereid astrographic observations from Voyager 2."
+    journal: "Astronomy and Astrophysics Supplement Series"
+    volume: "90"
+    pages: "541-563"
+    bibcode: "1991A&AS...90..541J"
+    citation: "Jacobson R. A. (1991)"
+    apa_citation: "Jacobson (1991)"
+reference_citation: "Jacobson (1991)"
+reference_key: "Jacobson (1991)"
 dates:
   start_year: 1988
   end_year: 1989

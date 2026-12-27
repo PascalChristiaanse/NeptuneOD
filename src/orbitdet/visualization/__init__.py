@@ -40,6 +40,7 @@ from .simulation_base import ArrayPlot, SimulationPlot
 from .specification_curve import SpecificationCurve
 from .state_history_3d import StateHistory3D
 from .style import DEFAULT_STYLE, apply_style, available_styles
+from .weight_comparison import AssignedSigmaComparison
 from .validation import (
     CombinationComparison,
     IntegratorConvergence,
@@ -88,6 +89,7 @@ __all__ = [
     "ResidualsScan",
     "NormalizedResiduals",
     "NormalizedResidualScan",
+    "AssignedSigmaComparison",
     "WhitenedResidualScatter",
     "SymmetricWhitenedResiduals",
     "MahalanobisResiduals",

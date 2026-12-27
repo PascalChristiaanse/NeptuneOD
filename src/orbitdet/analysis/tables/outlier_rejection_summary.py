@@ -9,13 +9,16 @@ Where the counts come from
 --------------------------
 A collection saved after outlier rejection no longer holds the rejected
 observations, so it cannot say how many were removed.  The table therefore reads
-the complementary pair the estimation stage writes:
+a complementary pair:
 
-``prefit_residuals_observations.tudat``
+``observations``
     The collection *with* its pre-fit residuals, before rejection.  Every row is
     present, so it supplies the total.
-``filtered_observations.tudat``
+``filtered_observations``
     The post-rejection collection.  Diffing the two marks the rejected rows.
+
+Either stage that records a rejection can supply the pair: the estimation stage
+saves both, and so does the standalone outlier-rejection component.
 
 :meth:`~orbitdet.analysis.access.ObservationAccess.mark_rejected_against` does
 the diff, so the counts here are the same ones the figure draws.
@@ -29,7 +32,7 @@ from collections.abc import Mapping, Sequence
 import pandas as pd
 
 from orbitdet.analysis.access import ObservationAccess
-from orbitdet.analysis.tables.base import Table
+from orbitdet.analysis.tables.base import Table, source_label
 
 logger = logging.getLogger(__name__)
 
@@ -141,10 +144,9 @@ class OutlierRejectionTable(Table):
                 record["set"] = "_".join(str(value) for value in key_values)
                 # The displayed source name, so the rows read in publication
                 # order rather than by set identifier.
-                if self.source_labels:
-                    record["source"] = self.source_labels.get(
-                        str(key_values[0]), str(key_values[0])
-                    )
+                record["source"] = source_label(
+                    str(key_values[0]), group, self.source_labels
+                )
 
             group_rejected = rejected.loc[group.index]
             n_total = int(len(group))

@@ -30,7 +30,7 @@ import numpy as np
 import pandas as pd
 
 from orbitdet.analysis.access import ObservationAccess
-from orbitdet.analysis.tables.base import Table
+from orbitdet.analysis.tables.base import Table, source_label
 
 logger = logging.getLogger(__name__)
 
@@ -112,17 +112,6 @@ def _rms(values: np.ndarray) -> float:
     if finite.size == 0:
         return float("nan")
     return float(np.sqrt(np.mean(finite**2)))
-
-
-def _first_line(text) -> str:
-    """Return the first non-empty line of a bibliographic record."""
-    if text is None or (isinstance(text, float) and not np.isfinite(text)):
-        return ""
-    for line in str(text).splitlines():
-        stripped = line.strip()
-        if stripped:
-            return stripped
-    return ""
 
 
 class PrefitResidualSummaryTable(Table):
@@ -296,17 +285,8 @@ class PrefitResidualSummaryTable(Table):
     def _source_name(self, group_id: str, group: pd.DataFrame, fallback: str) -> str:
         """Resolve the displayed source name for one group.
 
-        Precedence: an explicit ``source_labels`` override, then the first line
-        of the frame's ``reference``, then the group id, then the source label.
+        Precedence: an explicit ``source_labels`` override, then the parsed
+        ``reference_key``, then ``reference_citation``, then the first line of
+        the frame's ``reference``, then the group id, then the source label.
         """
-        if group_id in self.source_labels:
-            return str(self.source_labels[group_id])
-        if "reference" in group.columns:
-            citation = (
-                _first_line(group["reference"].dropna().iloc[0])
-                if group["reference"].notna().any()
-                else ""
-            )
-            if citation:
-                return citation
-        return group_id or fallback
+        return source_label(group_id, group, self.source_labels) or fallback

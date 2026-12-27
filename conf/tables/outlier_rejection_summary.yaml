@@ -11,8 +11,8 @@
 #
 # plus a ``Total`` row, so the reader does not have to add up a column of counts.
 #
-# The counts come from the complementary pair the estimation stage writes: the
-# collection saved *with* its pre-fit residuals (every row present, so it
+# The counts come from the complementary pair the outlier-rejection stage writes:
+# the collection saved *with* its pre-fit residuals (every row present, so it
 # supplies the total) and the post-rejection collection (diffing the two marks
 # the rejected rows).  This is the same diff the outlier-rejection figure uses,
 # so the table and the figure cannot disagree.
@@ -62,10 +62,7 @@ writer:
     rejected_percent: "Rejected [\\%]"
   formats:
     rejected_percent: ".2f"
-  # The source names carry their own LaTeX (``\&``), so they are emitted
-  # verbatim rather than escaped a second time.
-  raw:
-    - "source"
+  raw: []
   alignments:
     source: "l"
   style_options:

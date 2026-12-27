@@ -132,7 +132,8 @@ class TestOutlierRejectionTable:
         frame = OutlierRejectionTable(full, filtered)._build()
 
         total = frame.iloc[-1]
-        assert total["set"] == "Total"
+        # ``source`` is always derived now, so the totals label goes there.
+        assert total["source"] == "Total"
         assert total["n_total"] == 5
         assert total["n_accepted"] == 2
         assert total["n_rejected"] == 3

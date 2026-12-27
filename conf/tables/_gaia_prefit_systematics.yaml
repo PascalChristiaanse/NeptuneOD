@@ -1,0 +1,46 @@
+# @package _global_
+
+# Shared writer block for the four per-body pre-fit systematics tables.
+#
+# The four tables differ only in which body they describe, so the caption and the
+# label are the only keys a per-body config sets; everything else - the column
+# selection, the formats, the alignments, the A&A typesize - is shared here so
+# the four cannot drift apart.
+#
+# A table config composes this file through its ``defaults`` list and then
+# overrides ``writer.caption`` and ``writer.label``.  ``_load_with_defaults``
+# merges the fragments first and the file's own keys last, so the per-body keys
+# win.
+
+columns:
+  - "diagnostic"
+  - "component"
+  - "statistic"
+  - "value"
+  - "p_value"
+  - "n_transits"
+  - "verdict"
+
+writer:
+  styles:
+    - "aa"
+  headers:
+    diagnostic: "Diagnostic"
+    component: "Component"
+    statistic: "Statistic"
+    value: "Value"
+    p_value: "$p$"
+    n_transits: "$N_{\\mathrm{transits}}$"
+    verdict: "Verdict"
+  formats:
+    value: ".3g"
+    p_value: ".2g"
+    n_transits: "int"
+  alignments:
+    diagnostic: "l"
+    component: "l"
+    statistic: "l"
+    verdict: "l"
+  style_options:
+    aa:
+      typesize: "\\scriptsize"

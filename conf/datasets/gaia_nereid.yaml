@@ -1,0 +1,20 @@
+identifier: gaia_nereid
+
+type: gaia
+target: Nereid
+# Gaia source_id for Nereid (from the Gaia DR4 archive).  Gaia assigns MPC
+# number 0 to every natural satellite, so Nereid is keyed and queried by its
+# source_id exactly as Triton is.
+source_ids: [-4293959294]
+
+# Keep all rows returned by the archive (no astrometric_outcome filtering).
+# Nereid is fainter than Triton (G ~ 19.4 against ~ 14), so a larger fraction of
+# its rows carry astrometric_outcome_ccd/transit != 1; filtering would discard
+# 73 of the 452 archived rows.
+filter_outcomes: false
+
+light_deflection: ["Sun"]
+correct_photocenter: True
+# Nereid mean radius 170 km (pck00010.tpc), so ~ 340 km across.  Used for the
+# photo-center to center-of-mass correction.
+diameter: 340000.0

@@ -1,0 +1,43 @@
+# @package _global_
+
+# Collection: the Gaia astrometry of Nereid.
+#
+# The Nereid counterpart of ``coll_gaia``.  Gaia is a spacecraft, so its
+# observations are collected on their own: the ground-based figure must not show
+# them, and the two Nereid figures must show nothing else.  Collecting them
+# separately is also what gives the scan-frame figure a frame in which every row
+# carries a scan angle.
+#
+# ``jacobson2009_gaia_nereid`` is the chapter-5 dynamical model plus Nereid and
+# Gaia's tabulated ephemeris, which is what the observation model needs to
+# resolve both link ends.  The kernel set adds ``nep105.bsp`` for Nereid's
+# ephemeris; ``nep097.bsp`` still supplies Triton, so the Triton reference the
+# rest of the chapter uses is untouched.
+
+defaults:
+  - /collection: gaia_nereid_collection
+  - /dynamics: jacobson2009_gaia_nereid
+  - /kernels: nep097_gaia_nereid
+  - /logging: default
+  - _self_
+
+seed: 42
+
+propagation:
+  set_integrated_result: false
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+
+# Time settings — Gaia's first light to the end of the nominal mission.  The
+# window is the same one the Triton Gaia configs use rather than one narrowed to
+# Nereid's own 2014-2019 observations, so the two Gaia collections are built
+# against the same environment and cannot differ for a reason unrelated to the
+# target.
+start_date: 2014-1-1T12:00:00
+end_date: 2026-1-1T12:00:00
+initial_epoch: 2014-1-1T12:00:00

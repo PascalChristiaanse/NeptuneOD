@@ -1,0 +1,5 @@
+# @package _global_
+defaults:
+  - /datasets/gaia_nereid@datasets.gaia_nereid
+
+name: "Gaia Nereid Data"

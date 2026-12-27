@@ -79,6 +79,7 @@ rule estimate_initial_state:
             ],
         ),
         f"{INITIAL_ESTIMATION_FOLDER}/prefit_observations.tudat",
+        f"{INITIAL_ESTIMATION_FOLDER}/prefit_standard_frame.parquet",
 
     output:
         # ``touch()`` for the same reason as the sweep rule: a diverged fit
@@ -107,6 +108,7 @@ rule estimate_initial_state:
             --config-name initial_state_estimation/estimation_pole_models \
             hydra.run.dir={INITIAL_ESTIMATION_FOLDER}/{wildcards.pole_model}/{wildcards.dynamics_model} \
             observations={INITIAL_ESTIMATION_FOLDER}/prefit_observations.tudat \
+            standard_frame={INITIAL_ESTIMATION_FOLDER}/prefit_standard_frame.parquet \
             bodies_to_create.Neptune.rotation_model.type={wildcards.pole_model} \
             dynamics={wildcards.dynamics_model} \
             kernels={params.kernels} \

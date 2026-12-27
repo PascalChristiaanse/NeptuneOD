@@ -22,10 +22,12 @@ seed: 42
 propagation:
   set_integrated_result: false
 
-# Artifact names written into the Hydra run directory.
+# Artifact names written into the Hydra run directory.  The rule pins the run
+# directory to the toy sweep's collection folder, so these are the names the toy
+# fits read.
 output:
-  observations: "prefit_observations"
-  standard_frame: "prefit_standard_frame.parquet"
+  observations: "observations"
+  standard_frame: "standard_frame.parquet"
 
 # Hydra settings
 hydra:

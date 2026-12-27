@@ -23,15 +23,18 @@
 # groups estimate disjoint parameter sets and have different conditioning
 # problems, so sharing one file coupled them for no benefit.
 #
-# Everything else - dynamics, kernels, epochs, dependent variables - is
-# inherited from the initial state estimation config, so a pole fit differs
-# from the state-only fit in exactly one thing: which parameters are estimated.
+# Everything else - dynamics, kernels, epochs, dependent variables - comes from
+# ``estimation_base.yaml``, which this chapter owns, so a pole fit differs from
+# the state-only fit in exactly one thing: which parameters are estimated.  The
+# base deliberately does not compose the initial state estimation config: that
+# would make every sweep fit a declared consumer of another chapter's experiment
+# file, so editing it would invalidate all the fits.
 #
 # It deliberately composes NO figure configs: the estimation stage saves the
 # EstimationOutput and nothing else, and the figures are separate rules.
 
 defaults:
-  - /initial_state_estimation: estimation_pole_models
+  - /parameter_sweeps: estimation_base
   - _self_
 
 # No a priori regularization.

@@ -30,6 +30,13 @@ TABLE_STYLES = ["booktabs", "aa"]
 #: gravity group's fits from here rather than running its own.
 PARAMETER_SWEEP_FOLDER = f"{RESULTS_ROOT}/parameter_sweeps"
 
+#: The sweep chapter's own observation collection.  It is deliberately not
+#: ``INITIAL_ESTIMATION_FOLDER``: that folder belongs to another chapter, and
+#: reading from it would put that chapter's rules in the sweep's DAG.  The
+#: sweep builds the collection it consumes, and the GM sweep chapter reads the
+#: same one because it scores the same fits.
+PARAMETER_SWEEP_COLLECTION_FOLDER = f"{PARAMETER_SWEEP_FOLDER}/observation_collection"
+
 #: The parameter-combination sweep groups.  One CSV per group: a row per fit, a
 #: column per parameter, True meaning that fit estimates it.
 SWEEP_GROUPS = ["gravity", "pole"]

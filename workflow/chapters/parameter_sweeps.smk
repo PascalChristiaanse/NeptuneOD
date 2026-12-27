@@ -2,6 +2,14 @@
 
 Fit the Triton initial state once per combination of estimated parameters, and
 compare the fits within each sweep group.
+
+The chapter owns its observation collection.  It fits the same synthetic
+observations the initial state estimation stage fits, but it builds them itself
+rather than consuming that stage's artifacts: a shared artifact made every sweep
+fit depend on a rule in another chapter, so re-running the initial state
+collection invalidated the whole sweep for no reason.  The collection config
+composes the same dataset, dynamics and kernel groups, so the observations are
+identical without the two stages sharing a rule.
 """
 
 import json
@@ -20,15 +28,49 @@ SWEEP_ESTIMATION_CONFIGS = {
 }
 
 
+rule generate_parameter_sweep_observations:
+    """Build the synthetic observation collection every sweep fit consumes.
+
+    The collection is the sweep's own, so the fits depend on a rule in this
+    chapter rather than on the initial state estimation stage.  The config
+    composes the same dataset, dynamics and kernel groups that stage uses, so
+    the observations are the same ones without the cross-chapter dependency.
+    """
+
+    input:
+        python_dependencies("scripts/generate_observation_collection.py"),
+        hydra_dependencies("conf/parameter_sweeps/coll_synthetic.yaml"),
+
+    output:
+        f"{PARAMETER_SWEEP_COLLECTION_FOLDER}/observations.tudat",
+        f"{PARAMETER_SWEEP_COLLECTION_FOLDER}/standard_frame.parquet",
+
+    params:
+        config_name="parameter_sweeps/coll_synthetic",
+        folder=PARAMETER_SWEEP_COLLECTION_FOLDER,
+
+    log:
+        f"{PARAMETER_SWEEP_FOLDER}/generate_observations.log",
+
+    shell:
+        """
+        {PYTHON} scripts/generate_observation_collection.py \
+            --config-name {params.config_name} \
+            hydra.run.dir={params.folder} \
+            > {log} 2>&1
+        """
+
+
 rule estimate_parameter_sweep:
     """Fit the Triton initial state for one parameter-combination specification.
 
     The specification is the only thing that varies.  Dynamics, kernels, epochs
-    and dependent variables are inherited from the initial state estimation
-    config, so a sweep fit differs from the state-only fit in exactly one thing:
-    which parameters are estimated.  Initial values come from the force and
-    rotation models (SPICE and the configured gravity field) unless the
-    specification gives a ``value``.
+    and dependent variables come from the sweep's own estimation config, which
+    composes the same groups the initial state estimation config does, so a
+    sweep fit differs from the state-only fit in exactly one thing: which
+    parameters are estimated.  Initial values come from the force and rotation
+    models (SPICE and the configured gravity field) unless the specification
+    gives a ``value``.
 
     The solver log is an output, not just a log: the analysis reads it to decide
     whether the fit converged, because the estimator reports that only in its
@@ -52,7 +94,8 @@ rule estimate_parameter_sweep:
         lambda wildcards: hydra_dependencies(
             f"conf/{SWEEP_ESTIMATION_CONFIGS[wildcards.sweep_group]}.yaml"
         ),
-        f"{INITIAL_ESTIMATION_FOLDER}/prefit_observations.tudat",
+        f"{PARAMETER_SWEEP_COLLECTION_FOLDER}/observations.tudat",
+        f"{PARAMETER_SWEEP_COLLECTION_FOLDER}/standard_frame.parquet",
 
     output:
         touch(
@@ -77,14 +120,15 @@ rule estimate_parameter_sweep:
                 f"{key}:{str(value).lower()}"
                 for key, value in {
                     "initial_state": True,
-                    **SWEEP_PARAMSPACES[wildcards.sweep_group].instance(wildcards),
+                    **sweep_parameters(wildcards.sweep_group, wildcards),
                 }.items()
             )
             + "}"
         ),
         config_name=lambda wildcards: SWEEP_ESTIMATION_CONFIGS[wildcards.sweep_group],
         folder=PARAMETER_SWEEP_FOLDER,
-        observations=f"{INITIAL_ESTIMATION_FOLDER}/prefit_observations.tudat",
+        observations=f"{PARAMETER_SWEEP_COLLECTION_FOLDER}/observations.tudat",
+        standard_frame=f"{PARAMETER_SWEEP_COLLECTION_FOLDER}/standard_frame.parquet",
 
     log:
         f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/estimate.log",
@@ -95,6 +139,7 @@ rule estimate_parameter_sweep:
             --config-name {params.config_name} \
             hydra.run.dir={params.folder}/{wildcards.sweep_group}/{wildcards.sweep_spec} \
             observations={params.observations} \
+            standard_frame={params.standard_frame} \
             '{params.override}' \
             > {log} 2>&1
         """
@@ -220,9 +265,12 @@ rule rsw_correlations_parameter_sweep:
     config, so the frame is the one the fit used.
 
     Every specification estimates a different parameter set, so the figure
-    config carries no ``parameter_names``: the plotter labels the six Cartesian
-    elements and pads the remaining blocks.  A static list would be wrong for
-    most of the fits in a group.
+    config carries no ``parameter_names``.  The plotter labels the six Cartesian
+    elements itself and the plotting script names the remaining blocks from the
+    fit: it rebuilds each fit's parameter set from the ``config.yaml`` saved
+    beside its ``estimation_output.tudat``, so the labels describe the parameters
+    that fit actually estimated.  A static list would be wrong for most of the
+    fits in a group.
     """
 
     input:
@@ -324,7 +372,6 @@ rule rsw_parameter_sweep:
                 ).to_dict("records")
             ]
         ),
-
         # The plotter names its output from ``output_file``, which the figure
         # config no longer sets: the rule owns the name so the file is unique
         # across the flat figure upload.
@@ -395,16 +442,19 @@ rule rsw_parameter_sweep_fit:
 
 
 rule parameter_history_parameter_sweep:
-    """Parameter update history of every fit of one sweep group, on one figure.
+    """Parameter update history of every fit of one sweep group, one panel per parameter.
 
-    One colour per parameter, one marker shape per estimation, and one legend for
-    each encoding.  Overlaying the group answers what a single fit cannot: which
-    parameter combinations converge smoothly, which oscillate, and which never
-    settle.
+    A grid of panels, one per parameter, with one curve per estimation inside each
+    panel.  A fit that does not estimate a parameter has no curve in that panel,
+    and a parameter no fit estimates gets no panel at all - which is what makes
+    the group readable: a single axes let one exploding parameter set the scale
+    for every other curve.
 
-    The fits estimate different parameter sets, so the parameter vector is longer
-    in some than others.  TudatPy always puts the initial state first, which is
-    what makes one colour per parameter index meaningful across the group.
+    The fits estimate different parameter sets, so the rule passes the enabled
+    keys of each fit alongside its results.  The figure config maps those keys to
+    parameter names, in parameter-vector order (TudatPy puts the initial state
+    first, then the scalars, then the vectors), so the panels are named and
+    ordered without the rule knowing any model names.
 
     The labels are derived from the group's sweep CSV, in the order the results
     are passed, so the rule stays free of model names.
@@ -449,7 +499,18 @@ rule parameter_history_parameter_sweep:
                 ).to_dict("records")
             ]
         ),
-
+        # The enabled keys of each fit, in the same order, so the plotter can name
+        # its rows from the figure config's ``parameter_blocks``.  The initial
+        # state is always estimated, so it is added here rather than repeated in
+        # every row of the truth table.
+        parameter_sets=lambda wildcards: json.dumps(
+            [
+                ["initial_state", *(key for key, enabled in row.items() if enabled)]
+                for row in pd.read_csv(
+                    f"conf/parameter_sweeps/{wildcards.sweep_group}.csv"
+                ).to_dict("records")
+            ]
+        ),
         # The plotter names its output from ``output_file``, which the figure
         # config no longer sets: the rule owns the name so the file is unique
         # across the flat figure upload.
@@ -467,6 +528,7 @@ rule parameter_history_parameter_sweep:
             hydra.run.dir={params.folder}/{wildcards.sweep_group}/figures/parameter_history \
             +estimation_outputs=[{params.results}] \
             '+labels={params.labels}' \
+            '+parameter_sets={params.parameter_sets}' \
             +output_file={params.output_file} \
             > {log} 2>&1
         """
@@ -476,6 +538,9 @@ rule all_parameter_sweeps:
     """Every fit of both sweep groups, with their tables and figures."""
 
     input:
+        # The collection every fit consumes.  It is this chapter's own, so the
+        # sweep's DAG contains no rule from another chapter.
+        f"{PARAMETER_SWEEP_COLLECTION_FOLDER}/observations.tudat",
         # Every parameter combination of both sweep groups, the comparison table
         # per group, and the specification curve per group.  The specifications
         # are expanded per group, because each group has its own list; a single

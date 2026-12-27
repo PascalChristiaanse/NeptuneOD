@@ -34,7 +34,12 @@ hydra:
 
 # The observation collection the fit consumes, written by the toy collection
 # stage.  Snakemake overrides it with the path of the rule's input.
-observations: "results/toy_parameter_sweep/initial_state_estimation/prefit_observations.tudat"
+observations: "results/toy_parameter_sweep/parameter_sweeps/observation_collection/observations.tudat"
+
+# The standard frame the collection was built from.  Only read when
+# ``outlier_rejection``, ``weighting`` or ``calibration`` is enabled; Snakemake
+# overrides it with the path of the rule's input.
+standard_frame: "results/toy_parameter_sweep/parameter_sweeps/observation_collection/standard_frame.parquet"
 
 # The estimator's propagator does not need a stored integrated result.
 propagation:

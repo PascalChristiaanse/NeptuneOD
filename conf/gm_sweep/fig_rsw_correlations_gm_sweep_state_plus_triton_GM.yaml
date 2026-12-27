@@ -6,12 +6,14 @@
 # ``--config-name gm_sweep/fig_rsw_correlations_gm_sweep_state_plus_triton_GM``.
 #
 # This figure rotates the covariance into the RSW frame (or resolves body
-# radii), so it composes the estimation experiment: the environment is then
-# exactly the one the fit used, rather than a second, possibly divergent,
-# definition of the same bodies.
+# radii), so it composes the sweep's own estimation base: the environment is
+# then exactly the one the fit used, rather than a second, possibly divergent,
+# definition of the same bodies.  The base is the sweep chapter's, not the
+# initial state estimation config, so editing that chapter cannot invalidate
+# this figure.
 
 defaults:
-  - /initial_state_estimation: estimation_pole_models
+  - /parameter_sweeps: estimation_base
   - _self_
 
 estimation_output: "results/parameter_sweeps/gravity/muN-False_muT-True_j2j4-False/estimation_output.tudat"

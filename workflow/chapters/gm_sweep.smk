@@ -110,7 +110,10 @@ rule gm_goodness_of_fit_table:
         python_dependencies("scripts/write_estimation_table.py"),
         hydra_dependencies("conf/write_estimation_table.yaml"),
         "conf/tables/gm_goodness_of_fit.yaml",
-        observations=f"{INITIAL_ESTIMATION_FOLDER}/prefit_observations.tudat",
+        # The sweep's own collection, not the initial state stage's: the fits
+        # this table scores were run against it, and reading another chapter's
+        # artifact would put that chapter's rules in this one's DAG.
+        observations=f"{PARAMETER_SWEEP_COLLECTION_FOLDER}/observations.tudat",
         estimation_outputs=expand(
             f"{PARAMETER_SWEEP_FOLDER}/gravity/{{spec}}/estimation_output.tudat",
             spec=[BASELINE_SPEC, *GM_SETS.values()],

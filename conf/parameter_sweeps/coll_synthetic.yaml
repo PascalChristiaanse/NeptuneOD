@@ -1,0 +1,57 @@
+# @package _global_
+
+# Collection: the synthetic observations every parameter-sweep fit consumes.
+#
+# This is the sweep chapter's own collection config, not a reference to the
+# initial state estimation stage's.  The two stages fit the same synthetic
+# observations, but they are separate experiments: sharing the *artifact* meant
+# that re-running the initial state collection - for any reason, including a
+# change that does not touch the observations at all - invalidated every sweep
+# fit.  Each chapter now builds the collection it consumes, so the sweep's DAG
+# contains no rule from another chapter.
+#
+# The content is defined by the shared groups below, which are the same ones the
+# initial state collection composes: the same dataset, the same pre-fit dynamics
+# and the same kernel set.  Only this thin composition file is owned by the
+# chapter, so the observations stay identical to the initial state stage's
+# without the two stages sharing a rule.
+#
+# It deliberately composes NO figure configs: the collection stage writes two
+# artifacts and nothing else.
+
+defaults:
+  - /datasets/simulated_3d_point_1899@datasets.simulated
+  - /dynamics: prefit
+  - /kernels: classical
+  - /logging: default
+  - _self_
+
+seed: 42
+
+# The collection stage only builds observations, so the propagator's integrated
+# result is not needed here.
+propagation:
+  set_integrated_result: false
+
+# Artifact names written into the Hydra run directory.  The rule pins the run
+# directory to the sweep's collection folder, so these are the names the fits
+# read.
+output:
+  observations: "observations"
+  standard_frame: "standard_frame.parquet"
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+
+# The simulated arc must cover the dataset's observation period plus at least a
+# year on each side: the propagated ephemeris is a high-order Lagrange
+# interpolation, which diverges near the edge of its tabulation.  The dataset
+# spans 1901-01-01 .. 2026-12-31, so the arc runs 1900 .. 2028.  1900 is the
+# earliest start that still clears de421's Jupiter coverage (1899-07-28).
+start_date: 1900-1-1T12:00:00
+end_date: 2028-1-1T12:00:00
+initial_epoch: 1989-08-25T00:00:00

@@ -22,15 +22,18 @@
 # has its own config (``estimation_sweep_pole.yaml``) so that tuning the
 # regularization of one group never invalidates the fits of the other.
 #
-# Everything else - dynamics, kernels, epochs, dependent variables - is
-# inherited from the initial state estimation config, so a gravity fit differs
+# Everything else - dynamics, kernels, epochs, dependent variables - comes from
+# ``estimation_base.yaml``, which this chapter owns, so a gravity fit differs
 # from the state-only fit in exactly one thing: which parameters are estimated.
+# The base deliberately does not compose the initial state estimation config:
+# that would make every sweep fit a declared consumer of another chapter's
+# experiment file, so editing it would invalidate all the fits.
 #
 # It deliberately composes NO figure configs: the estimation stage saves the
 # EstimationOutput and nothing else, and the figures are separate rules.
 
 defaults:
-  - /initial_state_estimation: estimation_pole_models
+  - /parameter_sweeps: estimation_base
   - _self_
 
 # Numerical regularization of the differential correction.
@@ -40,7 +43,7 @@ defaults:
 # enter the two-body acceleration only as ``mu_total / r**2``, so their
 # design-matrix columns are bit-identical, the normal matrix is singular along
 # ``(1, -1)``, and the pseudo-inverse splits an unbounded correction between
-# them.  Observed on the ``neptune_GM-True_triton_GM-True`` fit: the first step
+# them.  Observed on the ``muN-True_muT-True`` fit: the first step
 # moved both GMs by 2.2e13 (15x Triton's own GM), the state by 690 km, and the
 # residual rose 12.5x on the first iteration and never recovered.
 #
@@ -70,7 +73,7 @@ defaults:
 #
 # 1e5 is the largest sigma that still converges: it caps the GM step at ~5e12,
 # which is the same order as the ~7e11 / ~7e10 correction a converged fit
-# actually needs, and the ``neptune_GM-True_triton_GM-True`` fit reaches
+# actually needs, and the ``muN-True_muT-True`` fit reaches
 # 7.16e5 RMS (16x better than its start, matching the state-only fit).  Above
 # 1e5 the state step inflates and the fit diverges again.
 #

@@ -47,6 +47,11 @@ hydra:
 # Snakemake overrides it with the path of the rule's input.
 observations: "results/initial_state_estimation/prefit_observations.tudat"
 
+# The standard frame the collection was built from.  Only read when
+# ``outlier_rejection``, ``weighting`` or ``calibration`` is enabled; Snakemake
+# overrides it with the path of the rule's input.
+standard_frame: "results/initial_state_estimation/prefit_standard_frame.parquet"
+
 # The estimator's propagator does not need a stored integrated result.
 propagation:
   set_integrated_result: false
@@ -64,7 +69,7 @@ initial_epoch: 1989-08-25T00:00:00
 # Estimation settings specific to this experiment.  The parameter set itself
 # comes from ``/parameters: initial_state``.
 estimation:
-  max_iterations: 15
+  max_iterations: 8
   max_iterations_without_improvement: 3
   minimum_residual_change: 1.0
 

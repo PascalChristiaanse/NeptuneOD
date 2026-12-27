@@ -9,7 +9,7 @@
 # estimation experiment: the kernels are then exactly the ones the fits used.
 
 defaults:
-  - /initial_state_estimation: estimation_pole_models
+  - /parameter_sweeps: estimation_base
   - _self_
 plotter: RSWDistanceComparison
 central_body: Neptune

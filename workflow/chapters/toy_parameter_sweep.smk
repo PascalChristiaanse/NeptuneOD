@@ -33,8 +33,8 @@ real sweep's artifacts.
 
 TOY_FOLDER = f"{RESULTS_ROOT}/toy_parameter_sweep"
 
-TOY_INITIAL_ESTIMATION_FOLDER = f"{TOY_FOLDER}/initial_state_estimation"
 TOY_PARAMETER_SWEEP_FOLDER = f"{TOY_FOLDER}/parameter_sweeps"
+TOY_COLLECTION_FOLDER = f"{TOY_PARAMETER_SWEEP_FOLDER}/observation_collection"
 
 TOY_COLLECTION_CONFIG = "toy_parameter_sweep/toy_coll_synthetic"
 TOY_ESTIMATION_CONFIG = "toy_parameter_sweep/toy_estimation_sweep"
@@ -45,7 +45,7 @@ rule all_toy_parameter_sweep:
 
     input:
         # The collection every fit consumes.
-        f"{TOY_INITIAL_ESTIMATION_FOLDER}/prefit_observations.tudat",
+        f"{TOY_COLLECTION_FOLDER}/observations.tudat",
         # Every specification of both groups, plus the per-group table and
         # figure.  Expanded per group because each group has its own indices.
         [
@@ -90,27 +90,26 @@ rule all_toy_parameter_sweep:
 # the wildcard constraints and the Hydra override logic stay the real ones,
 # so a toy run cannot pass while the real rule is broken.
 
-use rule generate_synthetic_observations as generate_toy_observations with:
+use rule generate_parameter_sweep_observations as generate_toy_observations with:
     input:
         python_dependencies("scripts/generate_observation_collection.py"),
         hydra_dependencies(f"conf/{TOY_COLLECTION_CONFIG}.yaml"),
     output:
-        f"{TOY_INITIAL_ESTIMATION_FOLDER}/prefit_observations.tudat",
-        f"{TOY_INITIAL_ESTIMATION_FOLDER}/prefit_standard_frame.parquet",
+        f"{TOY_COLLECTION_FOLDER}/observations.tudat",
+        f"{TOY_COLLECTION_FOLDER}/standard_frame.parquet",
     params:
         config_name=TOY_COLLECTION_CONFIG,
-        folder=TOY_INITIAL_ESTIMATION_FOLDER,
-        observations="prefit_observations",
-        standard_frame="prefit_standard_frame.parquet",
+        folder=TOY_COLLECTION_FOLDER,
     log:
-        f"{TOY_INITIAL_ESTIMATION_FOLDER}/generate_synthetic_observations.log",
+        f"{TOY_PARAMETER_SWEEP_FOLDER}/generate_observations.log",
 
 
 use rule estimate_parameter_sweep as estimate_toy_parameter_sweep with:
     input:
         python_dependencies("scripts/solve_estimation.py"),
         hydra_dependencies(f"conf/{TOY_ESTIMATION_CONFIG}.yaml"),
-        f"{TOY_INITIAL_ESTIMATION_FOLDER}/prefit_observations.tudat",
+        f"{TOY_COLLECTION_FOLDER}/observations.tudat",
+        f"{TOY_COLLECTION_FOLDER}/standard_frame.parquet",
     output:
         touch(
             f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/estimation_output.tudat"
@@ -126,14 +125,15 @@ use rule estimate_parameter_sweep as estimate_toy_parameter_sweep with:
                 f"{key}:{str(value).lower()}"
                 for key, value in {
                     "initial_state": True,
-                    **SWEEP_PARAMSPACES[wildcards.sweep_group].instance(wildcards),
+                    **sweep_parameters(wildcards.sweep_group, wildcards),
                 }.items()
             )
             + "}"
         ),
         config_name=TOY_ESTIMATION_CONFIG,
         folder=TOY_PARAMETER_SWEEP_FOLDER,
-        observations=f"{TOY_INITIAL_ESTIMATION_FOLDER}/prefit_observations.tudat",
+        observations=f"{TOY_COLLECTION_FOLDER}/observations.tudat",
+        standard_frame=f"{TOY_COLLECTION_FOLDER}/standard_frame.parquet",
     log:
         f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_spec}}/estimate.log",
 

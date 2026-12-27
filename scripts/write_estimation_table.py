@@ -51,12 +51,19 @@ from tudatpy.estimation import estimation_analysis as est_an
 
 from orbitdet.analysis.tables import (
     PARAMETER_COLUMNS,
+    BibliographyTable,
+    CorrectionImpactTable,
     EstimationParameterTable,
     GaiaTransitErrorComponentsTable,
     GoodnessOfFitTable,
+    ObservationNightCountTable,
     OutlierRejectionTable,
+    PostfitResidualSummaryTable,
     PrefitResidualSummaryTable,
     TableView,
+    WeightAssignmentTable,
+    WeightingSensitivityTable,
+    WeightOverviewTable,
     attach_table_config,
     build_writers,
     resolve_table_builder,
@@ -73,16 +80,32 @@ logger = logging.getLogger(__name__)
 #: ``(estimation_output, **options)`` and its ``._build()`` returns the wide
 #: dataframe the config selects from.
 TABLE_BUILDERS = {
+    "BibliographyTable": BibliographyTable,
+    "CorrectionImpactTable": CorrectionImpactTable,
     "EstimationParameterTable": EstimationParameterTable,
     "GoodnessOfFitTable": GoodnessOfFitTable,
     "GaiaTransitErrorComponentsTable": GaiaTransitErrorComponentsTable,
+    "ObservationNightCountTable": ObservationNightCountTable,
     "OutlierRejectionTable": OutlierRejectionTable,
+    "PostfitResidualSummaryTable": PostfitResidualSummaryTable,
     "PrefitResidualSummaryTable": PrefitResidualSummaryTable,
+    "WeightAssignmentTable": WeightAssignmentTable,
+    "WeightingSensitivityTable": WeightingSensitivityTable,
+    "WeightOverviewTable": WeightOverviewTable,
 }
 
 #: Producers that compare several fits.  They take a label -> output mapping
 #: plus the observation collection, instead of a single estimation output.
-MULTI_FIT_TABLES = {"GoodnessOfFitTable"}
+MULTI_FIT_TABLES = {"GoodnessOfFitTable", "WeightingSensitivityTable"}
+
+#: Multi-fit producers that also need the standard frame, because they query its
+#: provenance columns to scope the rows they score.
+MULTI_FIT_FRAME_TABLES = {"WeightingSensitivityTable"}
+
+#: Multi-fit producers that need one observation collection *per fit*, because
+#: each fit rejects a different set of rows and its residuals only align with its
+#: own filtered collection.  They read ``cfg.collections``, a label -> path map.
+PER_FIT_COLLECTION_TABLES = {"WeightingSensitivityTable"}
 
 #: Producers that read observation collections rather than an estimation output.
 #: They take the pre-rejection and post-rejection access layers, because the
@@ -96,7 +119,36 @@ MULTI_SOURCE_TABLES = {"PrefitResidualSummaryTable"}
 
 #: Producers that read one observation collection and need no rejection diff.
 #: They take a single access layer, built from ``cfg.observations``.
-SINGLE_OBSERVATION_TABLES = {"GaiaTransitErrorComponentsTable"}
+SINGLE_OBSERVATION_TABLES = {
+    "GaiaTransitErrorComponentsTable",
+    "ObservationNightCountTable",
+}
+
+#: Producers that tabulate the weights a strategy assigned and score the fit's
+#: residuals against them.  They take the estimation output, the *filtered*
+#: collection whose sets carry the applied weights, and the standard frame.
+WEIGHT_ASSIGNMENT_TABLES = {"WeightAssignmentTable"}
+
+#: Producers that tabulate the weights several strategies assigned.  They take a
+#: label -> estimation-output mapping and a label -> collection mapping, both
+#: read from ``cfg.estimation_outputs`` and ``cfg.collections``, plus the shared
+#: standard frame.
+WEIGHT_OVERVIEW_TABLES = {"WeightOverviewTable"}
+
+#: Producers that score one fit's residuals against the collection it was run
+#: against.  They take the estimation output, the *filtered* collection (whose
+#: sets carry the applied weights and whose observation order the residuals are
+#: laid out in) and the standard frame.
+POSTFIT_TABLES = {"PostfitResidualSummaryTable"}
+
+#: Producers that describe the ingestion path rather than a fit.  They take the
+#: standard frame, the correction ledger and - when the residual statistics are
+#: wanted - the access layer, all read from ``cfg``.
+CORRECTION_TABLES = {"CorrectionImpactTable"}
+
+#: Producers that read a collection config rather than an artifact.  They take
+#: the composed config's ``datasets`` mapping, read from ``cfg.collection_config``.
+COLLECTION_TABLES = {"BibliographyTable"}
 
 #: Keys of a table config that describe the table rather than the producer.
 _TABLE_KEYS = ("table", "output_file", "writer", "columns")
@@ -163,6 +215,30 @@ def _load_observations(cfg: DictConfig):
     return load_tudat_object(obs.ObservationCollection, path)
 
 
+def _load_standard_frame(cfg: DictConfig):
+    """Load the standard frame the collection was built from."""
+    import pandas as pd
+
+    path = cfg.standard_frame
+    logger.info("Loading standard frame from %s", path)
+    return pd.read_parquet(path)
+
+
+def _load_per_fit_collections(cfg: DictConfig) -> dict:
+    """Load one filtered collection per fit, keyed by the fit's label.
+
+    Each fit rejects a different set of rows, so its residuals only align with its
+    own filtered collection.  ``cfg.collections`` maps label to path.
+    """
+    from tudatpy.estimation import observations as obs
+
+    collections = {}
+    for label, path in cfg.collections.items():
+        logger.info("Loading collection for '%s' from %s", label, path)
+        collections[label] = load_tudat_object(obs.ObservationCollection, path)
+    return collections
+
+
 def _load_observation_access(cfg: DictConfig) -> tuple:
     """Load the pre-rejection and post-rejection access layers.
 
@@ -219,6 +295,88 @@ def _load_single_observation_access(cfg: DictConfig):
         access.mark_rejected_against(filtered)
         logger.info("%d rejected of %d.", int(access.frame["rejected"].sum()), len(access.frame))
     return access
+
+
+def _load_correction_artifacts(cfg: DictConfig) -> dict:
+    """Load the artifacts a correction-impact table reads.
+
+    The standard frame is the authority on the reorientation correction, the
+    ledger on the in-place ones, and the access layer on the residuals.  The
+    ledger and the access layer are optional: without them the table still
+    reports the corrections it can derive, and marks the rest as not applied
+    rather than as zero.
+    """
+    import pandas as pd
+
+    from orbitdet.analysis import ObservationAccess
+
+    standard_frame = pd.read_parquet(cfg.standard_frame)
+    logger.info("Loading standard frame from %s", cfg.standard_frame)
+
+    ledger_path = cfg.get("correction_ledger")
+    ledger = None
+    if ledger_path:
+        logger.info("Loading correction ledger from %s", ledger_path)
+        ledger = pd.read_parquet(ledger_path)
+
+    access = None
+    if cfg.get("observations"):
+        from tudatpy.estimation import observations as obs
+
+        logger.info("Loading collection from %s", cfg.observations)
+        access = ObservationAccess.build(
+            load_tudat_object(obs.ObservationCollection, cfg.observations), standard_frame
+        )
+
+    return {"standard_frame": standard_frame, "ledger": ledger, "access": access}
+
+
+def _load_collection_datasets(cfg: DictConfig) -> dict:
+    """Compose the collection config named by ``cfg.collection_config`` and return its datasets.
+
+    A bibliography table describes the collection rather than a fit, so it reads
+    the collection config itself: the datasets it names are the papers the
+    chapter cites.  The config is composed with Hydra's own loader, so its
+    ``defaults`` list resolves exactly as it does when the collection is built -
+    a hand-rolled YAML merge would miss the nested collection fragments.
+
+    Args:
+        cfg: The run configuration, carrying the collection config's path in
+            ``cfg.collection_config``.
+
+    Returns:
+        The composed config's ``datasets`` mapping, keyed by dataset name.
+
+    Raises:
+        ValueError: If the config names no collection, or the collection declares
+            no datasets.
+    """
+    from hydra._internal.config_loader_impl import ConfigLoaderImpl
+    from hydra.types import RunMode
+
+    from orbitdet.reproducibility.hydra import _ensure_plugins, _search_path
+
+    path = Path(str(cfg.collection_config)).resolve()
+    if not path.is_file():
+        raise FileNotFoundError(f"Collection config not found: {cfg.collection_config}")
+
+    # The config root is the ``conf`` directory the collection lives under, so
+    # its ``/collection/...`` and ``/datasets/...`` defaults resolve.
+    config_root = path.parent.parent
+    config_name = path.relative_to(config_root).with_suffix("").as_posix()
+
+    _ensure_plugins()
+    loader = ConfigLoaderImpl(config_search_path=_search_path(config_root))
+    logger.info("Composing collection config %s", path)
+    composed = loader.load_configuration(
+        config_name, [], run_mode=RunMode.RUN, from_shell=False
+    )
+
+    datasets = composed.get("datasets")
+    if not datasets:
+        raise ValueError(f"Collection config '{cfg.collection_config}' declares no datasets.")
+    logger.info("Collection '%s' holds %d dataset(s).", config_name, len(datasets))
+    return datasets
 
 
 def _producer_options(table_cfg: DictConfig) -> dict:
@@ -363,18 +521,55 @@ def main(cfg: DictConfig):
     if table_cfg.get("table") in MULTI_SOURCE_TABLES:
         logger.info("Building the multi-source residual summary frame...")
         frame = builder(_load_source_access(cfg), **options)._build()
+    elif table_cfg.get("table") in POSTFIT_TABLES:
+        logger.info("Building the post-fit residual summary frame...")
+        frame = builder(
+            _load_estimation_output(cfg),
+            observations=_load_observations(cfg),
+            standard_frame=_load_standard_frame(cfg),
+            **options,
+        )._build()
     elif table_cfg.get("table") in OBSERVATION_TABLES:
         logger.info("Building the outlier-rejection summary frame...")
         full, filtered = _load_observation_access(cfg)
         frame = builder(full, filtered, **options)._build()
     elif table_cfg.get("table") in SINGLE_OBSERVATION_TABLES:
-        logger.info("Building the transit error components frame...")
+        logger.info("Building the single-collection frame for '%s'...", table_cfg.get("table"))
         frame = builder(_load_single_observation_access(cfg), **options)._build()
-    elif table_cfg.get("table") in MULTI_FIT_TABLES:
-        logger.info("Building the comparison frame...")
+    elif table_cfg.get("table") in WEIGHT_ASSIGNMENT_TABLES:
+        logger.info("Building the weight-assignment frame...")
+        frame = builder(
+            _load_estimation_output(cfg),
+            observations=_load_observations(cfg),
+            standard_frame=_load_standard_frame(cfg),
+            **options,
+        )._build()
+    elif table_cfg.get("table") in WEIGHT_OVERVIEW_TABLES:
+        logger.info("Building the weight-overview frame...")
         frame = builder(
             _load_estimation_outputs(cfg),
-            observations=_load_observations(cfg),
+            _load_per_fit_collections(cfg),
+            _load_standard_frame(cfg),
+            **options,
+        )._build()
+    elif table_cfg.get("table") in CORRECTION_TABLES:
+        logger.info("Building the correction-impact frame...")
+        frame = builder(**_load_correction_artifacts(cfg), **options)._build()
+    elif table_cfg.get("table") in COLLECTION_TABLES:
+        logger.info("Building the collection bibliography frame...")
+        frame = builder(_load_collection_datasets(cfg), **options)._build()
+    elif table_cfg.get("table") in MULTI_FIT_TABLES:
+        logger.info("Building the comparison frame...")
+        extra = {}
+        if table_cfg.get("table") in MULTI_FIT_FRAME_TABLES:
+            extra["standard_frame"] = _load_standard_frame(cfg)
+        if table_cfg.get("table") in PER_FIT_COLLECTION_TABLES:
+            extra["collections"] = _load_per_fit_collections(cfg)
+        else:
+            extra["observations"] = _load_observations(cfg)
+        frame = builder(
+            _load_estimation_outputs(cfg),
+            **extra,
             **options,
         )._build()
     else:

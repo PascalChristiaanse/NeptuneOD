@@ -35,9 +35,19 @@ estimation_output: "results/initial_state_estimation/IAU2015/jacobson2009/estima
 # order the table should show.  A rule overrides this with the fits it compares.
 estimation_outputs: {}
 
+# One filtered collection per fit, for a comparison table whose residuals only
+# align with the collection that fit was run against.  A label -> path mapping,
+# keyed the same way as ``estimation_outputs``.
+collections: {}
+
 # The observation collection the compared fits were run against.  Only a
 # comparison table reads it; it supplies the epochs the residuals live on.
 observations: "results/initial_state_estimation/prefit_observations.tudat"
+
+# The collection config a collection table (``BibliographyTable``) describes.
+# The script composes it and reads its ``datasets`` mapping, so the table lists
+# the papers the collection's datasets cite rather than the whole catalogue.
+collection_config: "conf/collection/classical_plus_voyager_plus_gaia.yaml"
 
 # The post-rejection collection, and the standard frame both collections were
 # built from.  Only an observation table (``OutlierRejectionTable``) reads these:
@@ -46,6 +56,12 @@ observations: "results/initial_state_estimation/prefit_observations.tudat"
 # ``filtered_observations``.
 filtered_observations: "results/final_ephemeris/estimation/filtered_observations.tudat"
 standard_frame: "results/final_ephemeris/observation_collection/standard_frame.parquet"
+
+# The correction ledger written by ``scripts/write_correction_ledger.py``.  Only
+# a correction-impact table reads it: the corrections applied in place leave no
+# trace in the standard frame, so their vectors have to be recorded separately.
+# Left null, those corrections are reported as not applied rather than as zero.
+correction_ledger: null
 
 # One entry per source for a multi-source table (``PrefitResidualSummaryTable``):
 # a label, the collection, and the standard frame it was built from.  A rule

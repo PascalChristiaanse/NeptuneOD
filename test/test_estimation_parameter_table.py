@@ -179,6 +179,68 @@ def test_frame_without_covariance_has_nan_correlations():
     assert frame["correlation_with_previous"].isna().all()
 
 
+# -- angular parameters -----------------------------------------------------
+
+
+def test_frame_reports_angles_in_degrees():
+    output = _output(
+        initial=(1.0, 0.5, 0.25),
+        final=(1.0, 0.6, 0.5),
+        formal_errors=np.array([0.1, 0.01, 0.02]),
+    )
+    frame = build_parameter_frame(output, angle_parameters=[1, 2], angle_unit="deg")
+
+    assert frame["initial"].tolist() == pytest.approx([1.0, np.rad2deg(0.5), np.rad2deg(0.25)])
+    assert frame["final"].tolist() == pytest.approx([1.0, np.rad2deg(0.6), np.rad2deg(0.5)])
+    assert frame["absolute_change"].tolist() == pytest.approx(
+        [0.0, np.rad2deg(0.1), np.rad2deg(0.25)]
+    )
+    assert frame["formal_error"].tolist() == pytest.approx(
+        [0.1, np.rad2deg(0.01), np.rad2deg(0.02)]
+    )
+
+
+def test_degree_conversion_leaves_dimensionless_columns_alone():
+    output = _output(
+        initial=(1.0, 0.5, 0.25),
+        final=(1.0, 0.6, 0.5),
+        formal_errors=np.array([0.1, 0.01, 0.02]),
+    )
+    radians = build_parameter_frame(output, angle_parameters=[1, 2])
+    degrees = build_parameter_frame(output, angle_parameters=[1, 2], angle_unit="deg")
+
+    dimensionless = [
+        "relative_change_percent",
+        "change_factor",
+        "relative_formal_error_percent",
+        "shift_sigma",
+    ]
+    for column in dimensionless:
+        assert degrees[column].tolist() == pytest.approx(radians[column].tolist())
+
+
+def test_frame_defaults_to_radians():
+    output = _output(initial=(1.0, 0.5), final=(1.0, 0.6))
+    frame = build_parameter_frame(output, angle_parameters=[1])
+    assert frame["final"].tolist() == pytest.approx([1.0, 0.6])
+
+
+def test_frame_rejects_unknown_angle_unit():
+    with pytest.raises(ValueError, match="Unknown angle unit"):
+        build_parameter_frame(_output(), angle_parameters=[1], angle_unit="grad")
+
+
+def test_frame_rejects_angle_index_outside_the_vector():
+    with pytest.raises(ValueError, match="outside the parameter vector"):
+        build_parameter_frame(_output(), angle_parameters=[3], angle_unit="deg")
+
+
+def test_producer_passes_angle_options_through():
+    output = _output(initial=(1.0, 0.5), final=(1.0, 0.6))
+    frame = EstimationParameterTable(output, angle_parameters=[1], angle_unit="deg")._build()
+    assert frame["final"].tolist() == pytest.approx([1.0, np.rad2deg(0.6)])
+
+
 # -- the table producer -----------------------------------------------------
 
 

@@ -102,6 +102,17 @@ def test_booktabs_callable_format():
     assert "<1.0>" in latex
 
 
+def test_math_format_does_not_double_wrap_delimited_names():
+    """A name that already carries ``$...$`` must not become display math."""
+    frame = pd.DataFrame({"parameter": ["$x$", r"$\alpha_0$", "v_x"]})
+    latex = LatexTableWriter(formats={"parameter": "math"}).render(frame)
+
+    assert "$$" not in latex
+    assert r"$x$ \\" in latex
+    assert r"$\alpha_0$ \\" in latex
+    assert r"$v_x$ \\" in latex
+
+
 # -- A&A writer -------------------------------------------------------------
 
 

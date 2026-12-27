@@ -47,11 +47,15 @@ __all__ = ["LatexTableWriter", "AATableWriter", "NAMED_FORMATS", "escape_latex"]
 #: Characters that must be escaped in text cells.  Deliberately minimal: a
 #: header such as ``$\\Delta$`` is already LaTeX and must survive untouched, so
 #: only the characters that would otherwise break the table are replaced.
+#: Characters that break a LaTeX table cell, and the text that replaces them.
+#: The en dash is included because NSDB writes page ranges and year spans with
+#: one, and pdfLaTeX cannot typeset it from a UTF-8 source.
 _ESCAPES: dict[str, str] = {
     "&": r"\&",
     "%": r"\%",
     "#": r"\#",
     "_": r"\_",
+    "\u2013": "--",
 }
 
 #: A per-column formatter: either a ``format()`` spec (``".4f"``), the name of
@@ -61,8 +65,16 @@ CellFormat = str | Callable[[object], str]
 
 
 def _math(value: object) -> str:
-    """Wrap a value in math mode, so ``v_x`` renders as a subscript."""
-    return f"${value}$"
+    """Wrap a value in math mode, so ``v_x`` renders as a subscript.
+
+    A value that already carries its own delimiters is left alone: a parameter
+    name such as ``$\\alpha_0$`` is already LaTeX, and wrapping it again would
+    emit ``$$\\alpha_0$$``, which is display math and breaks a table cell.
+    """
+    text = str(value)
+    if len(text) > 1 and text.startswith("$") and text.endswith("$"):
+        return text
+    return f"${text}$"
 
 
 def _text(value: object) -> str:
@@ -91,17 +103,38 @@ def _integer(value: object) -> str:
     return str(int(value))
 
 
+def _probability(value: object) -> str:
+    """Render a probability in scientific notation, with an underflow floor.
+
+    A tail probability can be far smaller than a double can hold: a chi-squared
+    statistic well below its degrees of freedom gives a lower tail of order
+    ``1e-382``, which underflows to exactly zero.  Printing ``0.00e+00`` would
+    claim the event is impossible, so a value that underflows is rendered as an
+    upper bound instead.
+    """
+    if value is None or (isinstance(value, float) and not math.isfinite(value)):
+        return "--"
+    number = float(value)
+    if number == 0.0:
+        return r"$<10^{-300}$"
+    return f"{number:.2e}"
+
+
 #: Formatters a config can name by string, for cases a ``format()`` spec cannot
 #: express.  ``"math"`` is the useful one: a parameter column holding ``v_x``
 #: becomes ``$v_x$`` without the producer having to store LaTeX in the dataframe.
+#: A value that already carries its own ``$...$`` delimiters is passed through,
+#: so a config may supply either form.
 #: ``"toggle"`` renders truth-table cells, where a false toggle is a dash rather
 #: than the word ``False``.  ``"int"`` renders a count column that may carry a
-#: missing value.
+#: missing value.  ``"probability"`` renders a tail probability, which can
+#: underflow to zero.
 NAMED_FORMATS: dict[str, Callable[[object], str]] = {
     "math": _math,
     "text": _text,
     "toggle": _toggle,
     "int": _integer,
+    "probability": _probability,
 }
 
 
@@ -116,7 +149,7 @@ def escape_latex(text: str) -> str:
     Returns
     -------
     str
-        The text with ``&``, ``%``, ``#`` and ``_`` escaped.
+        The text with ``&``, ``%``, ``#``, ``_`` and the en dash escaped.
     """
     for character, replacement in _ESCAPES.items():
         text = text.replace(character, replacement)

@@ -37,6 +37,13 @@ One row per estimated parameter, with these columns:
 ``correlation_with_previous``
     Correlation with the preceding parameter, from the covariance.
 
+Angles
+------
+The estimator stores angular parameters in radians.  A table that reports them
+in degrees names the angular parameter indices with ``angle_parameters`` and
+sets ``angle_unit: "deg"``.  The a priori, final, change and formal-error
+columns are converted; the dimensionless ratios are unchanged.
+
 Example
 -------
 ::
@@ -49,6 +56,7 @@ Example
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -80,6 +88,13 @@ COLUMNS: tuple[str, ...] = (
     "correlation_with_previous",
 )
 
+#: Reporting units for angular parameters and the factor that converts radians
+#: into them.  The estimation output stores angles in radians.
+_ANGLE_UNIT_FACTOR: dict[str, float] = {
+    "rad": 1.0,
+    "deg": float(np.rad2deg(1.0)),
+}
+
 
 class EstimationParameterTable(Table):
     """The full per-parameter dataframe of a solved estimation.
@@ -92,6 +107,12 @@ class EstimationParameterTable(Table):
         Display name per parameter, in parameter-vector order.  Defaults to
         :data:`DEFAULT_PARAMETER_NAMES`, padded with ``p<i>`` when the vector is
         longer.
+    angle_parameters : Sequence[int], optional
+        Indices of the parameters that are angles, stored in radians by the
+        estimator.  Converted to ``angle_unit`` in the value columns.
+    angle_unit : str
+        Reporting unit for the angular parameters: ``"rad"`` (default) or
+        ``"deg"``.
     name : str, optional
         Base name for the published files.  Defaults to
         ``estimation_parameters``.
@@ -105,20 +126,31 @@ class EstimationParameterTable(Table):
         self,
         estimation_output: est_an.EstimationOutput,
         parameter_names: list[str] | tuple[str, ...] | None = None,
+        angle_parameters: Sequence[int] | None = None,
+        angle_unit: str = "rad",
         name: str = "estimation_parameters",
         writers=None,
     ):
         super().__init__(name=name, writers=writers)
         self.estimation_output = estimation_output
         self.parameter_names = list(parameter_names or DEFAULT_PARAMETER_NAMES)
+        self.angle_parameters = tuple(int(index) for index in (angle_parameters or ()))
+        self.angle_unit = angle_unit
 
     def _build(self) -> pd.DataFrame:
-        return build_parameter_frame(self.estimation_output, self.parameter_names)
+        return build_parameter_frame(
+            self.estimation_output,
+            self.parameter_names,
+            angle_parameters=self.angle_parameters,
+            angle_unit=self.angle_unit,
+        )
 
 
 def build_parameter_frame(
     estimation_output: est_an.EstimationOutput,
     parameter_names: list[str] | tuple[str, ...] | None = None,
+    angle_parameters: Sequence[int] | None = None,
+    angle_unit: str = "rad",
 ) -> pd.DataFrame:
     """Build the full per-parameter dataframe from an estimation output.
 
@@ -128,12 +160,29 @@ def build_parameter_frame(
         The solved estimation problem.
     parameter_names : Sequence[str], optional
         Display name per parameter, in parameter-vector order.
+    angle_parameters : Sequence[int], optional
+        Indices of the parameters that are angles, stored in radians by the
+        estimator.  Converted to ``angle_unit`` in the value columns.
+    angle_unit : str
+        Reporting unit for the angular parameters: ``"rad"`` (default) or
+        ``"deg"``.
 
     Returns
     -------
     pd.DataFrame
         One row per parameter, with the columns listed in :data:`COLUMNS`.
+
+    Raises
+    ------
+    ValueError
+        If ``angle_unit`` is unknown, or an angle index is outside the
+        parameter vector.
     """
+    if angle_unit not in _ANGLE_UNIT_FACTOR:
+        raise ValueError(
+            f"Unknown angle unit '{angle_unit}'; expected one of {sorted(_ANGLE_UNIT_FACTOR)}."
+        )
+
     initial = _initial_parameters(estimation_output)
     final = np.asarray(estimation_output.final_parameters, dtype=float)
     if initial.shape != final.shape:
@@ -146,6 +195,16 @@ def build_parameter_frame(
     names = _names_for(n_params, list(parameter_names or DEFAULT_PARAMETER_NAMES))
     formal_error = _formal_errors(estimation_output, n_params)
     correlations = _correlations(estimation_output, n_params)
+
+    angle_indices = _angle_indices(angle_parameters, n_params)
+    factor = _ANGLE_UNIT_FACTOR[angle_unit]
+    if angle_indices.size and factor != 1.0:
+        initial = initial.copy()
+        final = final.copy()
+        formal_error = formal_error.copy()
+        initial[angle_indices] *= factor
+        final[angle_indices] *= factor
+        formal_error[angle_indices] *= factor
 
     return pd.DataFrame(
         {
@@ -165,6 +224,19 @@ def build_parameter_frame(
         },
         columns=list(COLUMNS),
     )
+
+
+def _angle_indices(angle_parameters: Sequence[int] | None, n_params: int) -> np.ndarray:
+    """Return the validated angle indices as an integer array."""
+    indices = np.asarray(list(angle_parameters or ()), dtype=int)
+    if indices.size == 0:
+        return indices
+    if np.any(indices < 0) or np.any(indices >= n_params):
+        raise ValueError(
+            f"Angle parameter indices {indices.tolist()} are outside the parameter "
+            f"vector of length {n_params}."
+        )
+    return indices
 
 
 def _initial_parameters(estimation_output: est_an.EstimationOutput) -> np.ndarray:

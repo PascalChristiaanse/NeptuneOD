@@ -57,6 +57,15 @@ from .distribution import (
     welch_psd,
 )
 from .frames import analysis_frame
+from .periods import (
+    ANNUAL_PERIOD_DAYS,
+    GAIA_PRECESSION_PERIOD_DAYS,
+    GAIA_SPIN_PERIOD_DAYS,
+    ROTATION_PERIOD_DAYS,
+    SYNODIC_MONTH_DAYS,
+    named_periods,
+    rotation_period_days,
+)
 from .set_view import SetView
 from .statistics import (
     DEFAULT_LJUNG_BOX_LAGS,
@@ -76,6 +85,19 @@ from .statistics import (
     rms,
     sample_std,
     weighted_rms,
+)
+from .systematics import (
+    VARIOGRAM_MODELS,
+    AutocorrelationResult,
+    SemivariogramResult,
+    SineScanResult,
+    VariogramModel,
+    discrete_autocorrelation,
+    fit_variogram_model,
+    lag_bins,
+    lomb_scargle_false_alarm,
+    semivariogram,
+    sine_scan,
 )
 from .tables import (
     DEFAULT_PARAMETER_NAMES,
@@ -151,6 +173,26 @@ __all__ = [
     "welch_psd",
     "lombscargle_psd",
     "find_psd_peaks",
+    # Systematics
+    "AutocorrelationResult",
+    "SemivariogramResult",
+    "SineScanResult",
+    "VariogramModel",
+    "VARIOGRAM_MODELS",
+    "discrete_autocorrelation",
+    "fit_variogram_model",
+    "semivariogram",
+    "sine_scan",
+    "lomb_scargle_false_alarm",
+    "lag_bins",
+    # Named periods
+    "ANNUAL_PERIOD_DAYS",
+    "GAIA_PRECESSION_PERIOD_DAYS",
+    "GAIA_SPIN_PERIOD_DAYS",
+    "SYNODIC_MONTH_DAYS",
+    "ROTATION_PERIOD_DAYS",
+    "named_periods",
+    "rotation_period_days",
     # Views
     "to_arcsec",
     "to_mas",

@@ -15,7 +15,7 @@ from tudatpy.estimation import observations as obs
 from tudatpy.estimation.observations_setup import observations_simulation_settings as obs_sim_setup
 from tudatpy.util import redirect_std
 
-from orbitdet.analysis import ObservationAccess
+from orbitdet.analysis.access import ObservationAccess
 from orbitdet.data import KernelManager
 from orbitdet.estimation import get_apriori_covariance_matrix, get_estimatable_parameters
 from orbitdet.observations import OutlierEngine, WeightEngine, create_observation_collection

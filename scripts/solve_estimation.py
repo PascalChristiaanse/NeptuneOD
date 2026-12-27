@@ -72,14 +72,15 @@ import numpy as np
 import pandas as pd
 from hydra.core.hydra_config import HydraConfig
 from omegaconf import DictConfig, OmegaConf
-from tudatpy.astro.time_representation import iso_string_to_epoch_time_object
+from tudatpy.astro.time_representation import DateTime, iso_string_to_epoch_time_object
 from tudatpy.dynamics import propagation_setup as prop_setup
 from tudatpy.estimation import estimation_analysis as est_an
 from tudatpy.estimation import observations as obs
 from tudatpy.estimation.observations_setup import observations_simulation_settings as obs_sim_setup
 from tudatpy.util import redirect_std
 
-from orbitdet.analysis import ObservationAccess
+from orbitdet.analysis.access import ObservationAccess
+from orbitdet.analysis.weight_calibration import calibration_factor
 from orbitdet.data import KernelManager
 from orbitdet.estimation import (
     divergence_report_path,
@@ -88,7 +89,12 @@ from orbitdet.estimation import (
     is_divergence,
     write_divergence_report,
 )
-from orbitdet.observations import OutlierEngine, WeightEngine, rebuild_observation_models
+from orbitdet.observations import (
+    OutlierEngine,
+    WeightEngine,
+    create_observation_collection,
+    rebuild_observation_models,
+)
 from orbitdet.observations.helpers import add_observatory_to_SOB
 from orbitdet.reproducibility import RuntimeContext, enforce_initialization, initialize
 from orbitdet.simulation import (
@@ -114,6 +120,11 @@ logger = logging.getLogger(__name__)
 #: epochs is 365 or 366 days, so requiring 365.25 would reject a config that
 #: pads by exactly one calendar year.
 MIN_SIMULATION_MARGIN = 365.0 * constants.JULIAN_DAY
+
+
+def _iso_string(epoch: float) -> str:
+    """Render seconds since J2000 as an ISO-8601 calendar string."""
+    return DateTime.from_epoch(epoch).to_iso_string(add_T=True)
 
 
 def _check_observation_window(cfg: DictConfig, observations) -> None:
@@ -160,8 +171,8 @@ def _check_observation_window(cfg: DictConfig, observations) -> None:
         raise ValueError(
             "Observations fall outside the simulated arc, so the propagated "
             "ephemeris would be extrapolated.\n"
-            f"  observations: {first_observation:.6e} .. {last_observation:.6e} s since J2000\n"
-            f"  simulation:   {simulation_start:.6e} .. {simulation_end:.6e} s since J2000\n"
+            f"  observations: {_iso_string(first_observation)} .. {_iso_string(last_observation)}\n"
+            f"  simulation:   {_iso_string(simulation_start)} .. {_iso_string(simulation_end)}\n"
             "Widen start_date / end_date, or narrow the observation period."
         )
 
@@ -171,8 +182,8 @@ def _check_observation_window(cfg: DictConfig, observations) -> None:
             "observation.  The propagated ephemeris is a high-order Lagrange "
             "interpolation, which diverges near the edge of its tabulation, so "
             "observations this close to the start would see an artefact.\n"
-            f"  first observation: {first_observation:.6e} s since J2000\n"
-            f"  simulation start:  {simulation_start:.6e} s since J2000\n"
+            f"  first observation: {_iso_string(first_observation)}\n"
+            f"  simulation start:  {_iso_string(simulation_start)}\n"
             f"  margin:            "
             f"{(first_observation - simulation_start) / constants.JULIAN_DAY:.1f} d "
             f"(need >= {MIN_SIMULATION_MARGIN / constants.JULIAN_DAY:.0f} d)"
@@ -184,8 +195,8 @@ def _check_observation_window(cfg: DictConfig, observations) -> None:
             "observation.  The propagated ephemeris is a high-order Lagrange "
             "interpolation, which diverges near the edge of its tabulation, so "
             "observations this close to the end would see an artefact.\n"
-            f"  last observation: {last_observation:.6e} s since J2000\n"
-            f"  simulation end:   {simulation_end:.6e} s since J2000\n"
+            f"  last observation: {_iso_string(last_observation)}\n"
+            f"  simulation end:   {_iso_string(simulation_end)}\n"
             f"  margin:           "
             f"{(simulation_end - last_observation) / constants.JULIAN_DAY:.1f} d "
             f"(need >= {MIN_SIMULATION_MARGIN / constants.JULIAN_DAY:.0f} d)"
@@ -202,6 +213,7 @@ def _preprocess_observations(
     observations,
     bodies,
     output_dir: Path,
+    standard_frame: pd.DataFrame | None,
 ):
     """Apply the configured outlier rejection and weighting to a collection.
 
@@ -215,10 +227,7 @@ def _preprocess_observations(
     Parameters
     ----------
     cfg : DictConfig
-        The resolved experiment configuration.  ``standard_frame`` names the
-        frame the collection was built from; it is required only when an engine
-        is enabled, because the engines read standard-frame columns (notably
-        ``scan_angle``) through an :class:`~orbitdet.analysis.ObservationAccess`.
+        The resolved experiment configuration.
     observations : obs.ObservationCollection
         The collection to preprocess.  Not modified in place.
     bodies : env.SystemOfBodies
@@ -226,6 +235,11 @@ def _preprocess_observations(
     output_dir : Path
         The Hydra run directory.  The per-observation weights and the rejection
         report are written here.
+    standard_frame : pd.DataFrame | None
+        The frame the collection was built from.  The engines read standard-frame
+        columns (notably ``scan_angle``) through an
+        :class:`~orbitdet.analysis.ObservationAccess`, so it must be the frame
+        that built *this* collection.  May be ``None`` when no engine is enabled.
 
     Returns
     -------
@@ -242,8 +256,7 @@ def _preprocess_observations(
         logger.info("Outlier rejection and weighting are both disabled.")
         return observations, None
 
-    standard_frame_path = cfg.get("standard_frame")
-    if standard_frame_path is None:
+    if standard_frame is None:
         raise ValueError(
             "Outlier rejection and/or weighting is enabled, but the config names no "
             "standard_frame.  Both engines read standard-frame columns, so the frame "
@@ -276,7 +289,7 @@ def _preprocess_observations(
     )
     logger.info("Pre-fit residual collection saved to %s", residuals_path)
 
-    access = ObservationAccess.build(observations, pd.read_parquet(standard_frame_path))
+    access = ObservationAccess.build(observations, standard_frame)
     logger.info("Pre-fit residuals computed for %d observation(s).", len(access.frame))
 
     if reject_enabled:
@@ -399,38 +412,36 @@ def _build_dependent_variable(entry: DictConfig):
             )
 
 
-@hydra.main(
-    version_base=None,
-    config_path="../conf",
-    config_name="solve_estimation",
-)
-@enforce_initialization
-def main(cfg: DictConfig):
-    output_dir = Path(HydraConfig.get().runtime.output_dir)
+def _load_collection(cfg: DictConfig, bodies, standard_frame_path: str | None):
+    """Return the observation collection and the frame that describes it.
 
-    ctx: RuntimeContext = initialize(cfg)
+    A config that names ``rebuild_collection: true`` builds the collection from
+    the dataset configs instead of loading the saved one.  That is what the Gaia
+    component strategies need: they read the archive's random/systematic
+    covariance blocks from a process-local cache that only the collection builder
+    populates, so a collection loaded from disk would silently fall back to the
+    residual-driven weighting.  The archive query itself is disk-cached, so
+    rebuilding costs a re-read rather than a re-download.
 
-    # Inject the epochs the propagator and the estimator need.
-    ctx.start_epoch = iso_string_to_epoch_time_object(cfg.start_date)
-    ctx.end_epoch = iso_string_to_epoch_time_object(cfg.end_date)
-    ctx.initial_epoch = iso_string_to_epoch_time_object(cfg.initial_epoch)
+    ``standard_frame_path`` is optional: a config that enables neither outlier
+    rejection nor weighting (nor calibration) never reads the frame, so it does
+    not have to name one.  The frame is only loaded when a path is given.
 
-    # Kernel state is process-local, so every stage furnishes SPICE itself.
-    logger.info("Loading kernels...")
-    km: KernelManager = KernelManager(cfg)
-    km.download_all_kernels()
-    km.furnish()
-    km.download_all_data_files()
-    logger.info("Kernels loaded and furnished successfully.")
-
-    bodies = get_environment(cfg, ctx)
-    accelerations = get_dynamical_model(cfg, ctx, bodies)
-    integrator = get_integrator_settings(cfg, ctx)
-    dependent_variables_to_save = _build_dependent_variables(cfg)
-    propagator_settings = get_propagator_settings(
-        cfg, ctx, accelerations, integrator, dependent_variables_to_save=dependent_variables_to_save
-    )
-    logger.info("Environment and propagator settings created successfully.")
+    Returns
+    -------
+    tuple[obs.ObservationCollection, pd.DataFrame | None]
+        The collection and the standard frame it was built from, or ``None``
+        when no frame path was configured.
+    """
+    if cfg.get("rebuild_collection", False):
+        logger.info("Rebuilding the observation collection from its dataset configs.")
+        observations, _, standard_frame = create_observation_collection(cfg, bodies)
+        logger.info(
+            "Observation collection rebuilt with %d observation(s) in %d set(s).",
+            len(observations.concatenated_times),
+            len(observations.get_single_observation_sets()),
+        )
+        return observations, standard_frame
 
     logger.info("Loading observation collection from %s", cfg.observations)
     observations = load_tudat_object(obs.ObservationCollection, cfg.observations)
@@ -439,13 +450,56 @@ def main(cfg: DictConfig):
         len(observations.concatenated_times),
         len(observations.get_single_observation_sets()),
     )
+    if standard_frame_path is None:
+        return observations, None
+    return observations, pd.read_parquet(standard_frame_path)
 
-    _check_observation_window(cfg, observations)
 
-    # Outlier rejection and weighting both need the residuals, so they run here,
-    # before the estimator sees the collection.  A config that enables neither
-    # gets the collection back untouched.
-    observations, _ = _preprocess_observations(cfg, observations, bodies, output_dir)
+def _fit(
+    cfg: DictConfig,
+    ctx: RuntimeContext,
+    bodies,
+    propagator_settings,
+    observations,
+    standard_frame: pd.DataFrame | None,
+    output_dir: Path,
+    *,
+    sigma_scale: float = 1.0,
+    sigma_scale_select: str | None = None,
+):
+    """Preprocess the collection and solve the estimation problem once.
+
+    ``sigma_scale`` multiplies every sigma the weighting config resolves, which
+    is how the calibration pass applies its factor: the config is re-resolved
+    with the factor folded in, so the fit sees a genuinely rescaled weighting
+    rather than a post-hoc correction.
+
+    Returns
+    -------
+    tuple[est_an.EstimationOutput, obs.ObservationCollection] | None
+        The estimation output and the filtered collection it was run against, or
+        ``None`` when the fit diverged.
+    """
+    fit_cfg = cfg
+    if sigma_scale != 1.0:
+        fit_cfg = OmegaConf.create(OmegaConf.to_container(cfg, resolve=True))
+        weighting = OmegaConf.select(fit_cfg, "weighting")
+        if weighting is None:
+            raise ValueError(
+                "A calibration factor was requested, but the config enables no weighting."
+            )
+        weighting["sigma_scale"] = float(sigma_scale)
+        if sigma_scale_select is not None:
+            weighting["sigma_scale_select"] = sigma_scale_select
+        logger.info(
+            "Applying a global sigma scale of %.6f to %s.",
+            sigma_scale,
+            "every weighting scheme" if sigma_scale_select is None else sigma_scale_select,
+        )
+
+    observations, _ = _preprocess_observations(
+        fit_cfg, observations, bodies, output_dir, standard_frame
+    )
 
     # Save the preprocessed collection.  The estimator only ever sees the
     # accepted observations, so without this artifact the rejected rows exist
@@ -506,10 +560,114 @@ def main(cfg: DictConfig):
         )
         report_path = write_divergence_report(output_dir, error, log_text=log_text)
         logger.warning("Divergence recorded in %s; no estimation output written.", report_path)
-        logger.info("solve_estimation stage completed (fit diverged).")
-        return
+        return None
 
     logger.info("Estimation completed. Solver output logged to %s", estimation_log_path)
+    return estimation_output, observations
+
+
+@hydra.main(
+    version_base=None,
+    config_path="../conf",
+    config_name="solve_estimation",
+)
+@enforce_initialization
+def main(cfg: DictConfig):
+    output_dir = Path(HydraConfig.get().runtime.output_dir)
+
+    ctx: RuntimeContext = initialize(cfg)
+
+    # Inject the epochs the propagator and the estimator need.
+    ctx.start_epoch = iso_string_to_epoch_time_object(cfg.start_date)
+    ctx.end_epoch = iso_string_to_epoch_time_object(cfg.end_date)
+    ctx.initial_epoch = iso_string_to_epoch_time_object(cfg.initial_epoch)
+
+    # Kernel state is process-local, so every stage furnishes SPICE itself.
+    logger.info("Loading kernels...")
+    km: KernelManager = KernelManager(cfg)
+    km.download_all_kernels()
+    km.furnish()
+    km.download_all_data_files()
+    logger.info("Kernels loaded and furnished successfully.")
+
+    bodies = get_environment(cfg, ctx)
+    accelerations = get_dynamical_model(cfg, ctx, bodies)
+    integrator = get_integrator_settings(cfg, ctx)
+    dependent_variables_to_save = _build_dependent_variables(cfg)
+    propagator_settings = get_propagator_settings(
+        cfg, ctx, accelerations, integrator, dependent_variables_to_save=dependent_variables_to_save
+    )
+    logger.info("Environment and propagator settings created successfully.")
+
+    observations, standard_frame = _load_collection(
+        cfg, bodies, cfg.get("standard_frame")
+    )
+    _check_observation_window(cfg, observations)
+
+    result = _fit(
+        cfg, ctx, bodies, propagator_settings, observations, standard_frame, output_dir
+    )
+    if result is None:
+        logger.info("solve_estimation stage completed (fit diverged).")
+        return
+    estimation_output, filtered = result
+
+    # -- Calibration ---------------------------------------------------
+    # A scheme whose sigmas are off by a common factor s reports
+    # chi2/nu ~ 1/s^2, so one refit with every sigma multiplied by sqrt(chi2/nu)
+    # calibrates it.  One pass is enough: the refit's chi2/nu is ~1 by
+    # construction, so a second would only chase the change the refit introduces.
+    calibration = OmegaConf.select(cfg, "calibration")
+    if calibration is not None and calibration.get("enabled", False):
+        if standard_frame is None:
+            raise ValueError(
+                "Calibration is enabled, but the config names no standard_frame.  "
+                "Calibration reads standard-frame columns, so the frame the "
+                "collection was built from must be passed alongside it."
+            )
+        select = calibration.get("select")
+        factor = calibration_factor(
+            estimation_output, filtered, standard_frame, select=select
+        )
+        logger.info(
+            "Calibration: chi2/nu = %.6f, global sigma factor = %.6f",
+            factor**2,
+            factor,
+        )
+        if not np.isfinite(factor) or factor <= 0.0:
+            raise ValueError(
+                f"Calibration produced a non-positive factor ({factor!r}); the fit's "
+                "chi2/nu cannot be used to rescale the weighting."
+            )
+        result = _fit(
+            cfg,
+            ctx,
+            bodies,
+            propagator_settings,
+            observations,
+            standard_frame,
+            output_dir,
+            sigma_scale=factor,
+            sigma_scale_select=select,
+        )
+        if result is None:
+            logger.info("solve_estimation stage completed (calibrated fit diverged).")
+            return
+        estimation_output, filtered = result
+
+        # Record the factor so the table and the figures can report it.
+        calibration_path = output_dir / "calibration.json"
+        with open(calibration_path, "w") as handle:
+            json.dump(
+                {
+                    "sigma_scale": factor,
+                    "chi2_over_nu_before": factor**2,
+                    "select": select,
+                },
+                handle,
+                indent=2,
+            )
+        logger.info("Calibration factor recorded in %s", calibration_path)
 
     # -- Artifact ------------------------------------------------------
     output_path = save_tudat_object(

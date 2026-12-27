@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+from scipy.stats import chi2 as chi2_dist
 
 __all__ = [
     "rms",
@@ -47,12 +48,20 @@ __all__ = [
     "quadrature",
     "pooled_within_group_rms",
     "normalized_residuals",
+    "interleaved_normalized_residuals",
     "chi2",
     "chi2_from_matrix",
     "mahalanobis",
     "reduced_chi2",
+    "ljung_box",
+    "DEFAULT_LJUNG_BOX_LAGS",
     "aggregate",
 ]
+
+#: Lags used by the Ljung-Box test.  Twenty lags spans a few weeks of a
+#: nightly-cadence series, which is the scale a per-night weighting scheme
+#: operates on.
+DEFAULT_LJUNG_BOX_LAGS = 20
 
 #: Canonical residual columns (radians) in component order.
 _RESIDUAL_COLUMNS: tuple[str, str] = ("residual_first_rad", "residual_second_rad")
@@ -332,6 +341,31 @@ def normalized_residuals(df: pd.DataFrame, prefix: str = "z") -> pd.DataFrame:
     return out
 
 
+def interleaved_normalized_residuals(frame: pd.DataFrame) -> np.ndarray:
+    """Return the normalized residuals in epoch order, components interleaved.
+
+    The Ljung-Box test needs the series in epoch order, and the two components
+    interleaved so a lag of one is the next scalar residual rather than the other
+    component of the same observation.
+
+    Parameters
+    ----------
+    frame : pd.DataFrame
+        A derived frame carrying ``epoch_tdb`` and the ``z_first`` / ``z_second``
+        columns :func:`normalized_residuals` adds.
+
+    Returns
+    -------
+    np.ndarray
+        The ``2 N`` normalized residuals, epoch-ordered.
+    """
+    ordered = frame.sort_values("epoch_tdb", kind="stable")
+    z = np.empty(2 * len(ordered))
+    z[0::2] = ordered["z_first"].to_numpy("float64")
+    z[1::2] = ordered["z_second"].to_numpy("float64")
+    return z
+
+
 def chi2(df: pd.DataFrame, weight_matrix: np.ndarray | None = None) -> float:
     """Return the chi-squared of a derived frame.
 
@@ -545,6 +579,46 @@ def reduced_chi2(n_observations: int, n_parameters: int, chi_squared: float) -> 
     if dof <= 0:
         return np.nan
     return float(chi_squared / dof)
+
+
+def ljung_box(values: np.ndarray, lags: int = DEFAULT_LJUNG_BOX_LAGS) -> tuple[float, float]:
+    """Return the Ljung-Box ``Q`` statistic and its p-value.
+
+    ``Q = n(n+2) sum_{k=1..h} rho_k^2 / (n-k)`` where ``rho_k`` is the lag-``k``
+    autocorrelation of the mean-centred series.  Under the null hypothesis of no
+    autocorrelation ``Q ~ chi2(h)``.
+
+    The series is taken in the order given, so the caller must sort it by epoch
+    first: the statistic is meaningless on an unsorted series.
+
+    Parameters
+    ----------
+    values : np.ndarray
+        The series to test.  Non-finite entries are dropped.
+    lags : int
+        Number of lags ``h``.
+
+    Returns
+    -------
+    tuple[float, float]
+        ``(Q, p)``, or ``(nan, nan)`` when the series is too short or constant.
+    """
+    values = np.asarray(values, dtype=float)
+    values = values[np.isfinite(values)]
+    n = values.size
+    if n <= lags + 1:
+        return np.nan, np.nan
+
+    values = values - values.mean()
+    denominator = float(np.dot(values, values))
+    if denominator <= 0.0:
+        return np.nan, np.nan
+
+    q = sum(
+        (np.dot(values[:-k], values[k:]) / denominator) ** 2 / (n - k) for k in range(1, lags + 1)
+    )
+    q *= n * (n + 2)
+    return float(q), float(chi2_dist.sf(q, lags))
 
 
 def aggregate(

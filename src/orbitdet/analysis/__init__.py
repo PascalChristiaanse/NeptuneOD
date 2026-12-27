@@ -59,9 +59,11 @@ from .distribution import (
 from .frames import analysis_frame
 from .set_view import SetView
 from .statistics import (
+    DEFAULT_LJUNG_BOX_LAGS,
     aggregate,
     chi2,
     chi2_from_matrix,
+    ljung_box,
     mahalanobis,
     maximum,
     mean,
@@ -170,6 +172,8 @@ __all__ = [
     "chi2_from_matrix",
     "mahalanobis",
     "reduced_chi2",
+    "ljung_box",
+    "DEFAULT_LJUNG_BOX_LAGS",
     "aggregate",
     # Whitening
     "Whitening",

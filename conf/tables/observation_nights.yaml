@@ -1,0 +1,27 @@
+# Table: observation nights per dataset.
+#
+# The producer, the night gap, the column selection and the formats are shared
+# with the observatory-grouped variant through ``_observation_nights``; this file
+# only says what a row is and how the table is captioned.
+#
+# ``by`` is the grouping column.  ``source_set_id`` gives one row per academic
+# source, which is the reading the thesis wants: it answers "how many nights does
+# this published dataset actually rest on".  The observatory-grouped variant
+# answers the other question - "how many nights did this station observe" - and
+# pools the several datasets one station published into one row.
+#
+# The shared source-name mapping is composed rather than repeated so the tables
+# that name a source cannot drift apart.
+
+defaults:
+  - _observation_nights
+  - _source_labels
+  - _self_
+
+output_file: "observation_nights"
+
+by: "source_set_id"
+
+writer:
+  caption: "Observation nights per dataset."
+  label: "tab:observation_nights"

@@ -1,0 +1,71 @@
+# @package _global_
+
+# Shared block for the observation-night count tables.
+#
+# The tables differ only in what a row is: one row per academic source, or one
+# row per observing station.  Everything else - the producer, the night gap, the
+# column selection, the formats, the A&A typesize - is shared here so the two
+# cannot drift apart.
+#
+# A table config composes this file through its ``defaults`` list and then sets
+# ``output_file``, ``by`` and the caption and label.  ``_load_with_defaults``
+# merges the fragments first and the file's own keys last, so the per-variant
+# keys win.
+#
+# The producer derives one row per group, plus a ``Total`` row:
+#
+#   source, observatory_code, n_observations, n_nights, observations_per_night
+#
+# ``n_nights`` is the number of gap-separated clusters in the group's epochs, the
+# same clustering the weighting subsystem partitions on and the post-fit table
+# counts its independent measurements with.  It is counted per observation set,
+# so a station group that spans several datasets reports the sum of the per-set
+# counts rather than a re-clustering of the pooled epochs: two datasets are
+# separate observation series, and merging their epochs would invent nights that
+# neither observed.
+#
+# ``gap_hours`` is the epoch gap above which a new night starts.  Eight hours is
+# the ground-based weighting config's ``gap_threshold_hours``, so the nights here
+# are the timeframes the weighting assigned one sigma per.  ``cluster_gaps``
+# overrides it per ``source_set_id``; ``null`` disables clustering for a source,
+# so every observation counts as its own night.
+#
+# ``include_rejected`` is false, so the counts describe the fit's input set
+# rather than the pre-rejection collection.  The rule marks the access layer
+# against the post-rejection collection, which is what supplies the flag.
+
+table: "ObservationNightCountTable"
+
+gap_hours: 8.0
+
+include_rejected: false
+
+columns:
+  - "source"
+  - "observatory_code"
+  - "n_observations"
+  - "n_nights"
+  - "observations_per_night"
+
+writer:
+  styles:
+    - "aa"
+  headers:
+    source: "Source"
+    observatory_code: "Obs."
+    n_observations: "$N$"
+    n_nights: "$N_{\\mathrm{nights}}$"
+    observations_per_night: "$N / N_{\\mathrm{nights}}$"
+  formats:
+    n_observations: "int"
+    n_nights: "int"
+    observations_per_night: ".2f"
+  raw: []
+  alignments:
+    source: "l"
+    observatory_code: "l"
+  notes:
+    - "A night is a run of observations separated by less than the configured gap (8\\,h), counted per dataset; $N_{\\mathrm{nights}}$ is the number of such runs."
+  style_options:
+    aa:
+      typesize: "\\scriptsize"

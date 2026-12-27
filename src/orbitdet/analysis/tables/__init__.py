@@ -24,6 +24,8 @@ from .gaia_transit_error_components import (
 from .gaia_transit_error_components import GaiaTransitErrorComponentsTable
 from .goodness_of_fit import GoodnessOfFitTable, build_goodness_of_fit_frame
 from .latex import AATableWriter, LatexTableWriter, escape_latex
+from .observation_nights import COLUMNS as OBSERVATION_NIGHTS_COLUMNS
+from .observation_nights import ObservationNightCountTable
 from .outlier_rejection_summary import COLUMNS as OUTLIER_REJECTION_COLUMNS
 from .outlier_rejection_summary import OutlierRejectionTable
 from .parameter_table import (
@@ -94,6 +96,8 @@ __all__ = [
     "PARAMETER_COLUMNS",
     "GaiaTransitErrorComponentsTable",
     "GAIA_TRANSIT_ERROR_COLUMNS",
+    "ObservationNightCountTable",
+    "OBSERVATION_NIGHTS_COLUMNS",
     "OutlierRejectionTable",
     "OUTLIER_REJECTION_COLUMNS",
     "PostfitResidualSummaryTable",

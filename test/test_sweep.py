@@ -17,12 +17,6 @@ import pandas as pd
 import pytest
 from snakemake.utils import Paramspace
 
-from orbitdet.sweep_slugs import (
-    PARAMETER_SLUGS,
-    parameter_keys,
-    slugify_columns,
-    specification_slug,
-)
 from orbitdet.analysis.tables import (
     COMPARISON_COLUMNS,
     SweepComparisonTable,
@@ -31,6 +25,12 @@ from orbitdet.analysis.tables import (
     specification_cells,
     specification_columns,
     summarise_fit,
+)
+from orbitdet.sweep_slugs import (
+    PARAMETER_SLUGS,
+    parameter_keys,
+    slugify_columns,
+    specification_slug,
 )
 
 #: A fit that stopped without printing the iteration cap.  The only stop
@@ -424,3 +424,75 @@ class TestSweepSlugs:
             for row in frame.to_dict("records"):
                 stem = f"{prefix}{specification_slug(row)}.pdf"
                 assert len(stem) <= 150, stem
+
+
+# -- Chapter independence ---------------------------------------------------
+#
+# The sweep fits the same synthetic observations the initial state estimation
+# stage fits, but it must not *consume* that stage's artifacts or compose its
+# experiment config.  A shared artifact put the initial state chapter's rules in
+# the sweep's DAG, so re-running that collection invalidated every sweep fit for
+# no reason.  These tests pin the decoupling: the sweep owns its collection and
+# its estimation base, and neither reaches into the other chapter.
+
+_REPO = Path(__file__).resolve().parents[1]
+_INITIAL_STATE_EXPERIMENT = (
+    _REPO / "conf" / "initial_state_estimation" / "estimation_pole_models.yaml"
+)
+
+
+class TestSweepIsIndependentOfInitialStateEstimation:
+    def test_sweep_chapter_reads_no_initial_state_artifact(self):
+        text = (_REPO / "workflow" / "chapters" / "parameter_sweeps.smk").read_text()
+        assert "INITIAL_ESTIMATION_FOLDER" not in text
+        assert "prefit_observations" not in text
+
+    def test_sweep_chapter_builds_its_own_collection(self):
+        text = (_REPO / "workflow" / "chapters" / "parameter_sweeps.smk").read_text()
+        assert "rule generate_parameter_sweep_observations:" in text
+        assert "PARAMETER_SWEEP_COLLECTION_FOLDER" in text
+
+    def test_gm_sweep_scores_against_the_sweep_collection(self):
+        text = (_REPO / "workflow" / "chapters" / "gm_sweep.smk").read_text()
+        assert "INITIAL_ESTIMATION_FOLDER" not in text
+        assert "PARAMETER_SWEEP_COLLECTION_FOLDER" in text
+
+    @pytest.mark.parametrize(
+        "config",
+        [
+            "estimation_sweep_gravity",
+            "estimation_sweep_pole",
+            "fig_rsw_correlations_sweep_gravity",
+            "fig_rsw_correlations_sweep_pole",
+            "fig_rsw_sweep_gravity",
+            "fig_rsw_sweep_pole",
+            "fig_rsw_sweep_fit",
+            "fig_parameter_history_gravity",
+            "fig_parameter_history_pole",
+            "fig_specification_curve_gravity",
+            "fig_specification_curve_pole",
+            "coll_synthetic",
+        ],
+    )
+    def test_sweep_config_does_not_compose_the_initial_state_experiment(self, config):
+        """Editing the initial state experiment must not invalidate a sweep fit."""
+        from orbitdet.reproducibility import hydra_dependencies
+
+        dependencies = hydra_dependencies(str(_SWEEPS / f"{config}.yaml"))
+
+        assert str(_INITIAL_STATE_EXPERIMENT) not in dependencies
+
+    @pytest.mark.parametrize(
+        "config",
+        [
+            "fig_rsw_correlations_gm_sweep_state_gm_nep_gm_tri",
+            "fig_rsw_correlations_gm_sweep_state_plus_neptune_GM",
+            "fig_rsw_correlations_gm_sweep_state_plus_triton_GM",
+        ],
+    )
+    def test_gm_sweep_figure_does_not_compose_the_initial_state_experiment(self, config):
+        from orbitdet.reproducibility import hydra_dependencies
+
+        dependencies = hydra_dependencies(str(_REPO / "conf" / "gm_sweep" / f"{config}.yaml"))
+
+        assert str(_INITIAL_STATE_EXPERIMENT) not in dependencies

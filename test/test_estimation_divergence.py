@@ -384,3 +384,127 @@ class TestDivergenceNoticeFigure:
         assert path == tmp_path / "rsw_correlations.pdf"
         assert path.read_bytes().startswith(b"%PDF")
         assert (tmp_path / "rsw_correlations.fig").is_file()
+
+
+class TestBetweenResultDifferencing:
+    """The between-results differencing mode is wired into the plotter registry.
+
+    ``DifferencedDependentVariablesBetweenResults`` reuses the
+    ``DifferencedDependentVariables`` class but feeds it one variable from a
+    reference result and the same variable from each comparison result.  The
+    distinction lives entirely in the dispatch, so these tests pin the registry
+    and the set membership that selects the branch.
+    """
+
+    @staticmethod
+    def _module():
+        return TestOverlaySkipsDivergedFits._module()
+
+    def test_plotter_is_registered(self):
+        module = self._module()
+
+        assert (
+            module.FIGURE_BUILDERS["DifferencedDependentVariablesBetweenResults"]
+            is module.DifferencedDependentVariables
+        )
+
+    def test_plotter_is_in_the_between_result_set(self):
+        module = self._module()
+
+        assert "DifferencedDependentVariablesBetweenResults" in (
+            module.BETWEEN_RESULT_DIFFERENCED_PLOTTERS
+        )
+
+    def test_plotter_is_not_in_the_within_result_set(self):
+        """The two modes must not overlap, or the dispatch order would decide."""
+        module = self._module()
+
+        assert "DifferencedDependentVariablesBetweenResults" not in (module.DIFFERENCED_PLOTTERS)
+        assert "DifferencedDependentVariablesBetweenResults" not in (
+            module.PER_RESULT_DIFFERENCED_PLOTTERS
+        )
+
+    def test_plotter_is_treated_as_a_single_result_plotter(self):
+        """It reads ``simulation_result``, so a diverged reference is a notice."""
+        module = self._module()
+
+        assert "DifferencedDependentVariablesBetweenResults" in module.SINGLE_RESULT_PLOTTERS
+
+
+class TestMultiArchiveFormalErrors:
+    @staticmethod
+    def _module():
+        return TestOverlaySkipsDivergedFits._module()
+
+    @staticmethod
+    def _archive(path, value):
+        import numpy as np
+
+        np.savez(
+            path,
+            epochs=np.array([value]),
+            formal_errors_rsw=np.full((1, 3), value),
+        )
+
+    def test_loads_archives_and_reorders_labels(self, tmp_path):
+        from omegaconf import OmegaConf
+
+        module = self._module()
+        paths = [tmp_path / f"{index}.npz" for index in range(3)]
+        for index, path in enumerate(paths):
+            self._archive(path, index)
+        cfg = OmegaConf.create(
+            {
+                "formal_errors": [str(path) for path in paths],
+                "labels": ["a", "b", "c"],
+                "series_order": [2, 0, 1],
+            }
+        )
+
+        archives, labels = module._load_formal_errors_multi(cfg)
+
+        assert [archive["epochs"][0] for archive in archives] == [2, 0, 1]
+        assert labels == ["c", "a", "b"]
+
+    def test_skips_diverged_archives_and_filters_labels(self, tmp_path, monkeypatch):
+        from omegaconf import OmegaConf
+
+        module = self._module()
+        paths = [tmp_path / f"{index}.npz" for index in range(3)]
+        self._archive(paths[0], 0)
+        self._archive(paths[2], 2)
+        monkeypatch.setattr(module, "_diverged_indices", lambda _paths: {1})
+        cfg = OmegaConf.create(
+            {
+                "formal_errors": [str(path) for path in paths],
+                "labels": ["a", "b", "c"],
+                "series_order": [1, 0],
+            }
+        )
+
+        archives, labels = module._load_formal_errors_multi(cfg)
+
+        assert [archive["epochs"][0] for archive in archives] == [2, 0]
+        assert labels == ["c", "a"]
+
+    def test_rejects_empty_or_all_diverged_archives(self, tmp_path, monkeypatch):
+        from omegaconf import OmegaConf
+
+        module = self._module()
+        with pytest.raises(ValueError, match="empty"):
+            module._load_formal_errors_multi(OmegaConf.create({"formal_errors": []}))
+
+        path = tmp_path / "diverged.npz"
+        cfg = OmegaConf.create({"formal_errors": [str(path)]})
+        monkeypatch.setattr(module, "_diverged_indices", lambda _paths: {0})
+        with pytest.raises(ValueError, match="Every fit"):
+            module._load_formal_errors_multi(cfg)
+
+    def test_registers_the_multi_array_plotter(self):
+        module = self._module()
+
+        assert (
+            module.FIGURE_BUILDERS["PropagatedFormalErrorsRSWComparison"]
+            is module.PropagatedFormalErrorsRSWComparison
+        )
+        assert "PropagatedFormalErrorsRSWComparison" in module.MULTI_ARRAY_PLOTTERS

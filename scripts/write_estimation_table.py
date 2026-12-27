@@ -54,6 +54,7 @@ from orbitdet.analysis.tables import (
     BibliographyTable,
     CorrectionImpactTable,
     EstimationParameterTable,
+    GaiaResidualSystematicsTable,
     GaiaTransitErrorComponentsTable,
     GoodnessOfFitTable,
     ObservationNightCountTable,
@@ -84,6 +85,7 @@ TABLE_BUILDERS = {
     "CorrectionImpactTable": CorrectionImpactTable,
     "EstimationParameterTable": EstimationParameterTable,
     "GoodnessOfFitTable": GoodnessOfFitTable,
+    "GaiaResidualSystematicsTable": GaiaResidualSystematicsTable,
     "GaiaTransitErrorComponentsTable": GaiaTransitErrorComponentsTable,
     "ObservationNightCountTable": ObservationNightCountTable,
     "OutlierRejectionTable": OutlierRejectionTable,
@@ -120,6 +122,7 @@ MULTI_SOURCE_TABLES = {"PrefitResidualSummaryTable"}
 #: Producers that read one observation collection and need no rejection diff.
 #: They take a single access layer, built from ``cfg.observations``.
 SINGLE_OBSERVATION_TABLES = {
+    "GaiaResidualSystematicsTable",
     "GaiaTransitErrorComponentsTable",
     "ObservationNightCountTable",
 }

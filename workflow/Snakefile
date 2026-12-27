@@ -39,5 +39,10 @@ rule all:
         rules.all_interior_moon_influence.input,
         rules.all_terrestrial_planet_influence.input,
         rules.all_prefit_residuals.input,
+        rules.all_gaia_prefit_residuals.input,
         rules.all_final_ephemeris.input,
+        rules.all_gaia_residual_systematics.input,
+        rules.all_weighting_sensitivity_ground_based.input,
+        rules.all_weighting_sensitivity_voyager.input,
+        rules.all_weighting_sensitivity_gaia.input,
 

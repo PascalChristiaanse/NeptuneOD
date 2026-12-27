@@ -1,16 +1,29 @@
 """Pre-fit residual summary table, one row per source.
 
 The layout is the one the Triton astrometry literature uses: for each source, the
-number of observations and the RMS of each coordinate component, side by side::
+number of observations, the mean and the RMS of each coordinate component, side
+by side::
 
-    Source                          No.   Type            rms   No.   Type   rms
-    Veiga et al. (1996)              51   da cos d      0.080    51   dd     0.046
-    Veiga & Vieira Martins (1996)   422   da cos d      0.099   422   dd     0.138
+    Source                          No.   Type        mean    rms   No.   Type   mean    rms
+    Veiga et al. (1996)              51   da cos d   0.012  0.080    51   dd    -0.004  0.046
+    Veiga & Vieira Martins (1996)   422   da cos d  -0.021  0.099   422   dd     0.007  0.138
 
 The two halves are the first and second residual component.  Their labels come
 from the frame's ``coordinate_kind``, so a RA/Dec dataset is labelled
 ``da cos d`` / ``dd`` and a Cartesian one ``dx`` / ``dy`` rather than calling
 everything RA/Dec.
+
+The mean is the signed mean residual in the reporting unit, so it shows the
+systematic offset the RMS alone hides: a source whose residuals scatter by 0.1"
+about a 0.05" offset has the same RMS as one that scatters by 0.1" about zero,
+and only the mean tells them apart.
+
+The Ljung-Box score ``Q`` tests whether the normalized residuals ``r / sigma``
+are white.  The sigma is the one the collection carries, i.e. the uncertainty the
+catalogue reports, so the score asks whether the residuals are consistent with
+the *reported* errors rather than with a weighting scheme chosen after seeing
+them.  ``Q`` is invariant to a global rescaling of the sigmas but not to a
+per-observation one, so the choice of sigma is part of the statistic.
 
 Source names
 ------------
@@ -30,6 +43,12 @@ import numpy as np
 import pandas as pd
 
 from orbitdet.analysis.access import ObservationAccess
+from orbitdet.analysis.statistics import (
+    DEFAULT_LJUNG_BOX_LAGS,
+    interleaved_normalized_residuals,
+    ljung_box,
+    normalized_residuals,
+)
 from orbitdet.analysis.tables.base import Table, source_label
 
 logger = logging.getLogger(__name__)
@@ -48,10 +67,13 @@ COLUMNS: tuple[str, ...] = (
     "source",
     "n_first",
     "type_first",
+    "mean_first",
     "rms_first",
     "n_second",
     "type_second",
+    "mean_second",
     "rms_second",
+    "ljung_box",
 )
 
 
@@ -114,6 +136,14 @@ def _rms(values: np.ndarray) -> float:
     return float(np.sqrt(np.mean(finite**2)))
 
 
+def _mean(values: np.ndarray) -> float:
+    """Mean of the finite values, NaN when there are none."""
+    finite = values[np.isfinite(values)]
+    if finite.size == 0:
+        return float("nan")
+    return float(np.mean(finite))
+
+
 class PrefitResidualSummaryTable(Table):
     """Summarise the pre-fit residuals of several sources in one table.
 
@@ -143,6 +173,9 @@ class PrefitResidualSummaryTable(Table):
     to_unit : str
         Reporting unit for the RMS columns: ``"arcsec"`` (default), ``"mas"`` or
         ``"rad"``.
+    lags : int
+        Lags the Ljung-Box statistic sums over.  Defaults to
+        :data:`~orbitdet.analysis.statistics.DEFAULT_LJUNG_BOX_LAGS`.
     name : str, optional
         Base name for the published files.  Defaults to
         ``prefit_residual_summary``.
@@ -160,6 +193,7 @@ class PrefitResidualSummaryTable(Table):
         source_labels: Mapping[str, str] | None = None,
         component_labels: tuple[str, str] | None = None,
         to_unit: str = "arcsec",
+        lags: int = DEFAULT_LJUNG_BOX_LAGS,
         name: str | None = None,
     ):
         super().__init__(name or "prefit_residual_summary")
@@ -170,6 +204,7 @@ class PrefitResidualSummaryTable(Table):
         self.source_labels = dict(source_labels or {})
         self.component_labels = tuple(component_labels) if component_labels else None
         self.to_unit = to_unit
+        self.lags = int(lags)
 
     def _build(self) -> pd.DataFrame:
         """Build the summary table, one row per source group."""
@@ -192,14 +227,18 @@ class PrefitResidualSummaryTable(Table):
                 raise ValueError(
                     f"PrefitResidualSummaryTable: source '{label}' has no 'rejected' "
                     "column, so the accepted set cannot be identified.  Build the "
-                    "access layer from the estimation stage's pre-rejection "
-                    "collection (prefit_residuals_observations.tudat) and mark it "
-                    "against the filtered collection."
+                    "access layer from the pre-rejection collection and mark it "
+                    "against the post-rejection one the outlier-rejection stage "
+                    "writes."
                 )
             frame = access.accepted()
             if frame.empty:
                 logger.warning("PrefitResidualSummaryTable: source '%s' is empty.", label)
                 continue
+
+            # The Ljung-Box score is computed on the normalized residuals, so the
+            # sigma the collection carries is added once for the whole frame.
+            frame = normalized_residuals(frame)
 
             missing = [column for column in keys if column not in frame.columns]
             if missing:
@@ -213,12 +252,21 @@ class PrefitResidualSummaryTable(Table):
                 key_values = key if isinstance(key, tuple) else (key,)
                 group_id = str(key_values[0])
 
+                q_statistic, _ = ljung_box(interleaved_normalized_residuals(group), lags=self.lags)
+
                 record: dict = {
                     "source": self._source_name(group_id, group, label),
                     "n_first": int(len(group)),
+                    "mean_first": _mean(
+                        group["residual_first_rad"].to_numpy("float64") * factor
+                    ),
                     "rms_first": _rms(group["residual_first_rad"].to_numpy("float64") * factor),
                     "n_second": int(len(group)),
+                    "mean_second": _mean(
+                        group["residual_second_rad"].to_numpy("float64") * factor
+                    ),
                     "rms_second": _rms(group["residual_second_rad"].to_numpy("float64") * factor),
+                    "ljung_box": q_statistic,
                 }
 
                 kinds = (
@@ -264,6 +312,22 @@ class PrefitResidualSummaryTable(Table):
         total["source"] = "Total"
         total["n_first"] = int(result["n_first"].sum())
         total["n_second"] = int(result["n_second"].sum())
+        total["mean_first"] = _mean(
+            np.concatenate(
+                [
+                    access.accepted()["residual_first_rad"].to_numpy("float64") * factor
+                    for access in self.sources.values()
+                ]
+            )
+        )
+        total["mean_second"] = _mean(
+            np.concatenate(
+                [
+                    access.accepted()["residual_second_rad"].to_numpy("float64") * factor
+                    for access in self.sources.values()
+                ]
+            )
+        )
         total["rms_first"] = _rms(
             np.concatenate(
                 [
@@ -280,6 +344,9 @@ class PrefitResidualSummaryTable(Table):
                 ]
             )
         )
+        # Pooling several instruments into one epoch-ordered series is not a
+        # white-noise test of anything, so the total reports no score.
+        total["ljung_box"] = float("nan")
         return pd.concat([result, pd.DataFrame([total])], ignore_index=True)
 
     def _source_name(self, group_id: str, group: pd.DataFrame, fallback: str) -> str:

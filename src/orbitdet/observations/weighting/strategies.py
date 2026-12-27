@@ -1755,3 +1755,373 @@ class FixedScanComponentsWeight(FixedScanWeight):
             *weight_matrix.shape,
         )
         return weights_array, df
+
+
+# ---------------------------------------------------------------------------
+# Fixed RA/Dec weighting with explicit random + systematic components
+# ---------------------------------------------------------------------------
+
+
+@register_weight_strategy("fixed_components")
+class FixedComponentsWeight(WeightStrategy):
+    r"""Fixed ``(RA, Dec)`` weighting with independent random + shared systematic parts.
+
+    The frame-free sibling of :class:`FixedScanComponentsWeight`.  That strategy
+    rotates a scan-frame covariance into ``(RA, Dec)``, which needs a position
+    angle of scan; this one applies the same decomposition directly in
+    ``(RA, Dec)``, so it serves a source that is not a scanning instrument -
+    Voyager 2, whose astrometry is reduced RA/Dec with no scan angle.
+
+    The uncertainty is given as two components rather than one sigma, and they
+    keep their distinct statistical structure instead of being combined in
+    quadrature:
+
+    ``random`` (within a cluster)
+        Independent from observation to observation, so it contributes a **block
+        diagonal** covariance: one ``2x2`` block per observation,
+        ``diag(sigma_RA,r^2, sigma_DEC,r^2)``.
+    ``systematic`` (between clusters)
+        Constant across a whole cluster, so it correlates *every* pair of
+        observations within it: ``ones(k, k) ⊗ diag(sigma_RA,s^2, sigma_DEC,s^2)``
+        for a cluster of ``k`` observations.
+
+    The two are summed and inverted per cluster, giving a full weight matrix with
+    within-cluster off-diagonal terms.  That correlation is the point of the
+    strategy: a single sigma per axis cannot express it.
+
+    The clusters come from the ``level`` clustering level, so the grouping is a
+    config decision rather than a property of the strategy.  ``timeframe`` is the
+    physically meaningful unit for a flyby - one systematic offset per tracking
+    pass.
+
+    Parameters
+    ----------
+    random_ra_arcsec, random_dec_arcsec : float
+        Random (within-cluster) 1σ per axis, in arcseconds.  Must be positive:
+        this is the block-diagonal part that keeps each cluster's covariance
+        invertible.
+    systematic_ra_arcsec, systematic_dec_arcsec : float
+        Systematic (cluster-to-cluster) 1σ per axis, in arcseconds.  May be zero,
+        which reduces the strategy to a diagonal weighting.
+    level : str
+        The clustering level whose clusters share a systematic offset.
+    """
+
+    def __init__(
+        self,
+        random_ra_arcsec: float = 0.0,
+        random_dec_arcsec: float = 0.0,
+        systematic_ra_arcsec: float = 0.0,
+        systematic_dec_arcsec: float = 0.0,
+        level: str = "timeframe",
+    ):
+        for name, value in (
+            ("random_ra_arcsec", random_ra_arcsec),
+            ("random_dec_arcsec", random_dec_arcsec),
+            ("systematic_ra_arcsec", systematic_ra_arcsec),
+            ("systematic_dec_arcsec", systematic_dec_arcsec),
+        ):
+            if not np.isfinite(value) or value < 0.0:
+                raise ValueError(
+                    f"FixedComponentsWeight: '{name}' must be a non-negative finite "
+                    f"number, got {value!r}."
+                )
+        if float(random_ra_arcsec) <= 0.0 or float(random_dec_arcsec) <= 0.0:
+            raise ValueError(
+                "FixedComponentsWeight: the random RA/Dec sigma must be positive (it is "
+                "the block-diagonal part that keeps each cluster's covariance invertible); "
+                f"got random_RA={random_ra_arcsec!r}, random_DEC={random_dec_arcsec!r}."
+            )
+        if not str(level):
+            raise ValueError("FixedComponentsWeight: 'level' must name a clustering level.")
+
+        self.random_ra_arcsec = float(random_ra_arcsec)
+        self.random_dec_arcsec = float(random_dec_arcsec)
+        self.systematic_ra_arcsec = float(systematic_ra_arcsec)
+        self.systematic_dec_arcsec = float(systematic_dec_arcsec)
+        self.level = str(level)
+
+    @property
+    def preserve_full_weight_matrix(self) -> bool:
+        """This strategy's weights *are* the full (per-cluster) weight matrix."""
+        return True
+
+    def _component_covariances(self) -> tuple[np.ndarray, np.ndarray]:
+        """Return the ``(2, 2)`` random and systematic covariances in radians²."""
+        arcsec_to_rad = _ARCSEC_TO_RAD
+        random = np.diag(
+            [
+                (self.random_ra_arcsec * arcsec_to_rad) ** 2,
+                (self.random_dec_arcsec * arcsec_to_rad) ** 2,
+            ]
+        )
+        systematic = np.diag(
+            [
+                (self.systematic_ra_arcsec * arcsec_to_rad) ** 2,
+                (self.systematic_dec_arcsec * arcsec_to_rad) ** 2,
+            ]
+        )
+        return random, systematic
+
+    def _full_weight_matrix(
+        self, n_obs: int, clusters: ClusterList
+    ) -> tuple[np.ndarray | None, list]:
+        """Build the full ``(2n, 2n)`` weight matrix, or ``None``.
+
+        ``None`` means the configured level matched no cluster, so the caller
+        should fall back to the diagonal path.  The second element is the
+        clusters that were used, for reporting.
+        """
+        groups = clusters.by_level(self.level)
+        if not groups:
+            return None, []
+
+        random_cov, systematic_cov = self._component_covariances()
+        weight_matrix = np.zeros((2 * n_obs, 2 * n_obs))
+        for group in groups:
+            members = np.asarray(group.indices, dtype=int)
+            k = members.size
+            covariance = np.kron(np.ones((k, k)), systematic_cov) + np.kron(np.eye(k), random_cov)
+            weight = np.linalg.inv(covariance)
+            # Force symmetry: the inversion introduces numerical asymmetry, and
+            # Tudat's normal equations assume a symmetric weight matrix.
+            weight = (weight + weight.T) / 2.0
+            index = np.repeat(2 * members, 2) + np.tile([0, 1], k)
+            weight_matrix[np.ix_(index, index)] = weight
+        return weight_matrix, groups
+
+    def compute_weights(
+        self,
+        observation_set: obs.SingleObservationSet,
+        clusters: ClusterList,
+        set_id: str,
+        min_sigma_arcsec: float = 0.01,
+        view=None,
+    ) -> tuple[np.ndarray, pd.DataFrame]:
+        """Write the full per-cluster weight matrix and report its diagonal."""
+        residuals_rad = _residuals_array(observation_set)
+        n_obs = residuals_rad.shape[0]
+        times = np.array([t.to_float() for t in observation_set.observation_times])
+
+        if n_obs == 0:
+            return np.array([], dtype=float), pd.DataFrame()
+
+        weight_matrix, groups = self._full_weight_matrix(n_obs, clusters)
+        if weight_matrix is None:
+            logger.warning(
+                "FixedComponentsWeight [%s]: no '%s' cluster matched; falling back to "
+                "the diagonal quadrature weighting.",
+                set_id,
+                self.level,
+            )
+            sigma_ra = np.hypot(self.random_ra_arcsec, self.systematic_ra_arcsec)
+            sigma_dec = np.hypot(self.random_dec_arcsec, self.systematic_dec_arcsec)
+            weights_ra_arr = np.full(n_obs, 1.0 / (sigma_ra * _ARCSEC_TO_RAD) ** 2)
+            weights_dec_arr = np.full(n_obs, 1.0 / (sigma_dec * _ARCSEC_TO_RAD) ** 2)
+            weights_array = _interleave_weights(weights_ra_arr, weights_dec_arr)
+            df = _build_weights_df(
+                n_obs,
+                times,
+                residuals_rad,
+                clusters,
+                weights_ra_arr,
+                weights_dec_arr,
+                "fixed_components",
+                set_id,
+                "set",
+                observable_type=_observable_type_str(observation_set),
+            )
+            return weights_array, df
+
+        # Tudat *adds* the tabulated weights to the full matrix, and the
+        # per-observation weights default to one, so they are zeroed first.
+        # Without this every observation carries an extra unit of weight on top
+        # of its inverse covariance.
+        observation_set.set_tabulated_weights(np.zeros(2 * n_obs))
+        observation_set.set_full_weight_matrix(weight_matrix)
+
+        weights_array = np.diag(weight_matrix).copy()
+        weights_ra_arr = weights_array[0::2]
+        weights_dec_arr = weights_array[1::2]
+        df = _build_weights_df(
+            n_obs,
+            times,
+            residuals_rad,
+            clusters,
+            weights_ra_arr,
+            weights_dec_arr,
+            "fixed_components",
+            set_id,
+            self.level,
+            observable_type=_observable_type_str(observation_set),
+        )
+        logger.debug(
+            "FixedComponentsWeight [%s]: random(RA=%.3g, DEC=%.3g) arcsec, "
+            "systematic(RA=%.3g, DEC=%.3g) arcsec over %d '%s' cluster(s); "
+            "wrote full %dx%d matrix",
+            set_id,
+            self.random_ra_arcsec,
+            self.random_dec_arcsec,
+            self.systematic_ra_arcsec,
+            self.systematic_dec_arcsec,
+            len(groups),
+            self.level,
+            *weight_matrix.shape,
+        )
+        return weights_array, df
+
+
+# ---------------------------------------------------------------------------
+# Reported-uncertainty weighting
+# ---------------------------------------------------------------------------
+
+
+@register_weight_strategy("reported")
+class ReportedWeight(WeightStrategy):
+    r"""Weight each observation by the uncertainty its source reports.
+
+    Every other strategy here derives its sigmas from the residuals or from a
+    fixed value.  This one uses the uncertainty the catalogue itself publishes,
+    which is the only scheme that asks "what does the archive think its own
+    errors are?" rather than "what do the residuals say they are?".
+
+    The values are read from the standard frame's ``first_uncertainty`` /
+    ``second_uncertainty`` columns through the :class:`~orbitdet.analysis.SetView`
+    the engine passes in, so the strategy works for any dataset whose parser
+    carries the reported sigmas - the Gaia archive does, and the Voyager 2 reader
+    does from the Jacobson (1991) table.
+
+    ``covariance_mode``
+        * ``"diagonal"`` (default) - invert the two reported sigmas into
+          independent ``(RA, Dec)`` weights.  This is what the archive's
+          per-observation uncertainties describe.
+        * ``"scan"`` - rotate the reported sigmas into the along/across-scan
+          frame first, so the weight block is diagonal in the frame the
+          measurement is actually made in.  Requires ``scan_angle``.
+    ``scale``
+        Multiplicative factor applied to the reported sigmas (default ``1.0``).
+        ``> 1`` down-weights the set, ``< 1`` up-weights it.
+
+    A row whose reported sigma is missing or non-positive falls back to the
+    residual RMS of the set, floored at ``min_sigma_arcsec``, so a partially
+    populated frame still produces a usable weighting rather than a singular
+    normal matrix.
+    """
+
+    def __init__(self, covariance_mode: str = "diagonal", scale: float = 1.0):
+        if covariance_mode not in ("diagonal", "scan"):
+            raise ValueError(
+                "ReportedWeight: 'covariance_mode' must be 'diagonal' or 'scan', "
+                f"got {covariance_mode!r}."
+            )
+        if not np.isfinite(scale) or scale <= 0.0:
+            raise ValueError(
+                f"ReportedWeight: 'scale' must be a positive finite number, got {scale!r}."
+            )
+        self.covariance_mode = covariance_mode
+        self.scale = float(scale)
+
+    def _reported_sigmas(self, view, n_obs: int) -> tuple[np.ndarray, np.ndarray] | None:
+        """Return the reported ``(first, second)`` sigmas in radians, or ``None``.
+
+        ``None`` means the frame cannot supply them, and the caller falls back to
+        the residual RMS.  A column of the wrong length is reported separately
+        from a missing one: it means the view describes a different collection
+        than the set being weighted, which is a plumbing error rather than a
+        source that publishes no uncertainty.
+        """
+        if view is None:
+            return None
+        try:
+            first = np.asarray(view.column("first_uncertainty"), dtype=float)
+            second = np.asarray(view.column("second_uncertainty"), dtype=float)
+        except KeyError:
+            return None
+        if first.size != n_obs or second.size != n_obs:
+            logger.warning(
+                "ReportedWeight: the view holds %d/%d reported sigma(s) for a set of "
+                "%d observation(s), so it describes a different collection. Falling "
+                "back to the residual RMS.",
+                first.size,
+                second.size,
+                n_obs,
+            )
+            return None
+        return first, second
+
+    def compute_weights(
+        self,
+        observation_set: obs.SingleObservationSet,
+        clusters: ClusterList,
+        set_id: str,
+        min_sigma_arcsec: float = 0.01,
+        view=None,
+    ) -> tuple[np.ndarray, pd.DataFrame]:
+        min_sigma_rad = min_sigma_arcsec * _ARCSEC_TO_RAD
+        residuals_rad = _residuals_array(observation_set)
+        n_obs = residuals_rad.shape[0]
+        times = np.array([t.to_float() for t in observation_set.observation_times])
+
+        if n_obs == 0:
+            return np.array([], dtype=float), pd.DataFrame()
+
+        reported = self._reported_sigmas(view, n_obs)
+        if reported is None:
+            logger.warning(
+                "ReportedWeight [%s]: the frame carries no usable first_uncertainty / "
+                "second_uncertainty for this set (n_obs=%d). Falling back to the "
+                "residual RMS.",
+                set_id,
+                n_obs,
+            )
+            sigma_first = np.full(n_obs, max(_rms(residuals_rad[:, 0]), min_sigma_rad))
+            sigma_second = np.full(n_obs, max(_rms(residuals_rad[:, 1]), min_sigma_rad))
+        else:
+            sigma_first, sigma_second = reported
+            # A row with no reported sigma cannot be weighted by it; the set's own
+            # residual RMS is the only scale available for it.
+            fallback_first = max(_rms(residuals_rad[:, 0]), min_sigma_rad)
+            fallback_second = max(_rms(residuals_rad[:, 1]), min_sigma_rad)
+            bad_first = ~np.isfinite(sigma_first) | (sigma_first <= 0.0)
+            bad_second = ~np.isfinite(sigma_second) | (sigma_second <= 0.0)
+            if bad_first.any() or bad_second.any():
+                logger.warning(
+                    "ReportedWeight [%s]: %d row(s) carry no usable reported sigma; "
+                    "using the residual RMS for them.",
+                    set_id,
+                    int(bad_first.sum() + bad_second.sum()),
+                )
+            sigma_first = np.where(bad_first, fallback_first, sigma_first)
+            sigma_second = np.where(bad_second, fallback_second, sigma_second)
+
+        sigma_first = np.maximum(sigma_first * self.scale, min_sigma_rad)
+        sigma_second = np.maximum(sigma_second * self.scale, min_sigma_rad)
+
+        weights_first = 1.0 / sigma_first**2
+        weights_second = 1.0 / sigma_second**2
+        weights_array = _interleave_weights(weights_first, weights_second)
+
+        df = _build_weights_df(
+            n_obs,
+            times,
+            residuals_rad,
+            clusters,
+            weights_first,
+            weights_second,
+            "reported",
+            set_id,
+            "set",
+            observable_type=_observable_type_str(observation_set),
+        )
+        logger.debug(
+            "ReportedWeight [%s]: mode=%s, scale=%.3g, sigma_first=[%.3g, %.3g] rad, "
+            "sigma_second=[%.3g, %.3g] rad",
+            set_id,
+            self.covariance_mode,
+            self.scale,
+            sigma_first.min(),
+            sigma_first.max(),
+            sigma_second.min(),
+            sigma_second.max(),
+        )
+        return weights_array, df

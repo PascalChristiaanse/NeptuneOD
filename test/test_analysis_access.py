@@ -293,6 +293,32 @@ class TestMarkRejectedAgainst:
         full.mark_rejected_against(filtered)
         assert not full.frame["rejected"].any()
 
+    def test_matches_sets_by_epoch_not_by_index(self):
+        """The filtered collection need not hold its sets in the same order.
+
+        It is a slice of a *different* collection, which may carry sources this
+        one does not - the combined collection holds Gaia and Voyager 2 alongside
+        the ground-based sets, so every later set sits at a different index.
+        Matching by index would compare a set against a stranger and mark
+        nothing, leaving the discarded observations on the axes.
+        """
+        residuals = np.array([[1e-6, 0.0], [3e-6, 0.0]])
+        first = make_set([1.0, 2.0], residuals=residuals)
+        second = make_set([3.0, 4.0], residuals=residuals)
+        full = make_access([first, second], [[1.0, 2.0], [3.0, 4.0]])
+
+        # The filtered collection holds the sets in the opposite order, and the
+        # second set lost its last epoch.
+        filtered = make_access(
+            [make_set([3.0], residuals=residuals[:1]), make_set([1.0, 2.0])],
+            [[1.0, 2.0], [3.0, 4.0]],
+        )
+
+        full.mark_rejected_against(filtered)
+
+        # Only the epoch the filtered collection dropped is rejected.
+        assert full.frame["rejected"].tolist() == [False, False, False, True]
+
 
 class TestChi2:
     def test_residuals_returns_raw_vector(self):

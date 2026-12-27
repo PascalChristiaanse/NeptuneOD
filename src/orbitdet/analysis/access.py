@@ -911,22 +911,52 @@ class ObservationAccess:
             frame[OBSERVATION_SET_INDEX_COLUMN], errors="coerce"
         ).to_numpy("float64")
 
-        filtered_sets = filtered.collection.get_single_observation_sets()
+        # The two collections need not hold their sets in the same order: the
+        # filtered one is a slice of a *different* collection, which may carry
+        # sources this one does not (the combined collection holds Gaia and
+        # Voyager 2 alongside the ground-based sets).  Matching by index would
+        # then compare a set against a stranger and mark nothing.
+        #
+        # The identifier alone is not enough either: several sets share one
+        # station code (Flagstaff published six datasets), so a set is matched on
+        # its identifier *and* its epochs.  A set whose epochs the filtered
+        # collection no longer holds anywhere was dropped entirely.
+        filtered_epochs: list[float] = []
+        for observation_set in filtered.collection.get_single_observation_sets():
+            filtered_epochs.extend(float(t) for t in observation_set.observation_times)
+        filtered_epochs_array = np.asarray(filtered_epochs, dtype=float)
+
         for set_index, observation_set in enumerate(self.collection.get_single_observation_sets()):
             positions = np.flatnonzero(set_index_values == float(set_index))
             if positions.size == 0:
                 continue
 
-            # A set the filtered collection no longer has at this index was
-            # dropped entirely; every row it built is rejected.
-            if set_index >= len(filtered_sets):
+            set_epochs = [float(t) for t in observation_set.observation_times]
+            if not set_epochs:
                 frame.loc[frame.index[positions], REJECTED_COLUMN] = True
                 continue
 
-            kept_epochs = [float(t) for t in filtered_sets[set_index].observation_times]
-            if not kept_epochs:
+            # A set is "still held" when the filtered collection holds at least
+            # one of its epochs.  A set that lost every observation was dropped
+            # entirely, and every row it built is rejected.
+            if filtered_epochs_array.size:
+                held = np.isclose(
+                    filtered_epochs_array[:, None],
+                    np.asarray(set_epochs)[None, :],
+                    rtol=1e-12,
+                    atol=1e-6,
+                ).any()
+            else:
+                held = False
+            if not held:
                 frame.loc[frame.index[positions], REJECTED_COLUMN] = True
                 continue
+
+            kept_epochs = [
+                epoch
+                for epoch in set_epochs
+                if np.isclose(filtered_epochs_array, epoch, rtol=1e-12, atol=1e-6).any()
+            ]
 
             kept_rows = _match_rows_by_epoch(frame_epochs, positions, kept_epochs)
             if kept_rows is None:

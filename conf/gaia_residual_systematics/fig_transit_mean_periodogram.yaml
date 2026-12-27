@@ -1,0 +1,47 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name gaia_residual_systematics/fig_transit_mean_periodogram``.
+#
+# The figure draws the Lomb-Scargle periodogram of the per-transit mean residuals,
+# one panel per scan-frame component.  It is the untargeted search: which periods
+# are present at all, without committing to a list.
+#
+# The transit means are irregularly sampled - minutes apart within a visit, months
+# apart between them - so the Lomb-Scargle estimator is the right one.  A Welch
+# PSD would need the series resampled onto a uniform grid, which would invent
+# samples where there are none.
+#
+# The highest peak is annotated with its period and its false-alarm probability,
+# so a peak height becomes a claim rather than a shape.  The named physical
+# periods are drawn as dotted guides, so a peak can be read against them.
+
+defaults:
+  - /figures/_residuals
+  - _self_
+
+plotter: "TransitMeanPeriodogram"
+
+transit_gap_seconds: 1800.0
+
+# Frequency samples per decade.  The grid runs from one cycle over the full span
+# up to the Nyquist limit of the median transit spacing, so a finer grid resolves
+# narrower peaks.
+frequencies_per_decade: 800
+
+figure:
+  paper_size: half_height
+titles:
+  suptitle: "Transit-Mean Lomb-Scargle Periodogram of the Gaia Post-Fit Residuals for {target_name}"
+axes:
+  unit: "mas"
+  x_label: "Frequency [1/d]"
+  y_label: "Normalized power"
+  hover_x_label: "Frequency [1/d]"
+  hover_y_label: "Normalized power"
+styling:
+  palette: "tol_muted"
+legend:
+  ncols: 2

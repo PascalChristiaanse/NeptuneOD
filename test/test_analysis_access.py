@@ -393,8 +393,10 @@ class TestStatistics:
         assert chi2(access.frame) == pytest.approx(4.0 + 9.0)
 
     def test_reduced_chi2(self):
-        assert reduced_chi2(10, 2, 8.0) == pytest.approx(1.0)
-        assert reduced_chi2(2, 2, 8.0) != reduced_chi2(2, 2, 8.0)  # NaN
+        # dof = 2N - p: 10 observations give 20 components, so 18 dof.
+        assert reduced_chi2(10, 2, 18.0) == pytest.approx(1.0)
+        assert reduced_chi2(10, 2, 8.0) == pytest.approx(8.0 / 18.0)
+        assert reduced_chi2(1, 2, 8.0) != reduced_chi2(1, 2, 8.0)  # NaN
 
     def test_chi2_from_matrix_reduces_to_componentwise(self):
         from orbitdet.analysis import chi2_from_matrix

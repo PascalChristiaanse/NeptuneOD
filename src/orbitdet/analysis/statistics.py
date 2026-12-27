@@ -15,9 +15,12 @@ Conventions
   assumed to be RA/Dec - the frame records what they are in ``coordinate_kind``.
   Functions that need RA/Dec semantics say so; the aggregate columns are named
   ``first`` / ``second`` for that reason.
-* Degrees of freedom follow ``nu = N - p`` with ``N`` the number of observations
+* Degrees of freedom follow ``nu = 2 N - p`` with ``N`` the number of observations
   (one per row; the two components of a pair are one observation, matching the
   weighting subsystem's convention) and ``p`` the number of fitted parameters.
+  The chi-squared is summed over the ``2 N`` scalar components, so ``2 N`` is the
+  count its distribution is built on; a correctly weighted fit gives
+  ``reduced_chi2 ~ 1``.
 
 Calibration caveat
 ------------------
@@ -517,7 +520,12 @@ def mahalanobis(residuals, *, weight_matrix=None, sigmas=None) -> float:
 
 
 def reduced_chi2(n_observations: int, n_parameters: int, chi_squared: float) -> float:
-    """``chi2 / (N - p)`` with ``N`` observations and ``p`` fitted parameters.
+    """``chi2 / (2 N - p)`` with ``N`` observations and ``p`` fitted parameters.
+
+    The chi-squared is summed over the ``2 N`` scalar components of the ``N``
+    observation pairs, so its distribution has ``2 N - p`` degrees of freedom.
+    Dividing by ``N - p`` instead would report roughly twice the true value and
+    make a correctly weighted fit read as a poor one.
 
     Parameters
     ----------
@@ -531,9 +539,9 @@ def reduced_chi2(n_observations: int, n_parameters: int, chi_squared: float) -> 
     Returns
     -------
     float
-        The reduced chi-squared, or ``NaN`` when ``N <= p``.
+        The reduced chi-squared, or ``NaN`` when ``2 N <= p``.
     """
-    dof = n_observations - n_parameters
+    dof = 2 * n_observations - n_parameters
     if dof <= 0:
         return np.nan
     return float(chi_squared / dof)

@@ -42,6 +42,20 @@ def _view_value(view, column: str, default):
     return values[0]
 
 
+def _rescale_report(weights_df: pd.DataFrame, sigma_scale: float) -> pd.DataFrame:
+    """Return the weights report with its weight columns divided by ``sigma_scale**2``.
+
+    The report is what the figures and the table read the applied weights from, so
+    a global calibration factor has to be reflected in it or the report would
+    describe a weighting the fit did not use.
+    """
+    scaled = weights_df.copy()
+    for column in ("weight_ra", "weight_dec"):
+        if column in scaled.columns:
+            scaled[column] = scaled[column] / sigma_scale**2
+    return scaled
+
+
 def _coordinate_type_label(coordinate_kind: str) -> tuple[str, str]:
     """Map a ``coordinate_kind`` value to human-readable RA/DEC axis labels.
 
@@ -95,13 +109,25 @@ class WeightEngine:
         clustering: DictConfig | None = None,
         min_sigma_arcsec: float = 0.01,
         plan=None,
+        sigma_scale: float = 1.0,
+        sigma_scale_select: str | None = None,
     ):
         if plan is None and strategy is None:
             raise ValueError("WeightEngine needs either a strategy or a plan.")
+        if not np.isfinite(sigma_scale) or sigma_scale <= 0.0:
+            raise ValueError(
+                f"'sigma_scale' must be a positive finite number, got {sigma_scale!r}."
+            )
         self._strategy = strategy
         self._clustering = clustering
         self._min_sigma_arcsec = min_sigma_arcsec
         self._plan = plan
+        # Multiplies every sigma the plan resolves, so a calibration factor can be
+        # applied to the whole weighting without touching each strategy's config.
+        # ``sigma_scale_select`` scopes it to the sets whose frame rows match, so a
+        # factor derived from one dataset's chi-squared does not rescale the others.
+        self._sigma_scale = float(sigma_scale)
+        self._sigma_scale_select = sigma_scale_select
         # Strategies built from plan entries, keyed by entry label.
         self._plan_strategies: dict[str, WeightStrategy] = {}
 
@@ -114,6 +140,20 @@ class WeightEngine:
     def plan(self):
         """The default-plus-overrides plan, or ``None`` for a single strategy."""
         return self._plan
+
+    def _scale_applies(self, view) -> bool:
+        """Whether the global sigma scale applies to the set behind ``view``.
+
+        Without a ``sigma_scale_select`` it applies to every set.  With one, it
+        applies only when the set's frame rows match the query - which is what
+        keeps a factor derived from one dataset's chi-squared from rescaling the
+        others.
+        """
+        if self._sigma_scale_select is None:
+            return True
+        if view is None:
+            return False
+        return bool(view.frame.query(self._sigma_scale_select).shape[0])
 
     def _strategy_for_entry(self, entry) -> WeightStrategy:
         """Build (once) and return the strategy a plan entry names."""
@@ -154,6 +194,13 @@ class WeightEngine:
             strategies run without a view and must use their frame-free paths,
             and the report falls back to the set identifier.
 
+            The layer is rebound to ``collection`` when it was built from a
+            different one, which is the normal case after outlier rejection: the
+            caller builds it before the rejected rows are dropped, and a view
+            indexes into the collection it was built from.  Without the rebind a
+            strategy would read the wrong set's rows, or a column longer than the
+            set and so silently unusable.
+
         Returns
         -------
         tuple[ObservationCollection, pd.DataFrame]
@@ -173,6 +220,20 @@ class WeightEngine:
                 self._strategy.__class__.__name__,
                 len(all_sets),
             )
+
+        # A ``SetView`` indexes into ``access.collection``, so it only describes
+        # the set at that position when the two collections are the same one.
+        # Outlier rejection replaces the collection, and the access layer built
+        # before it still holds the pre-rejection sets: the view would then hand
+        # a strategy the wrong set's rows, or a column longer than the set and so
+        # silently unusable.  Rebinding is what the callers do after weighting
+        # anyway; doing it here means no caller can forget.
+        if access is not None and getattr(access, "collection", collection) is not collection:
+            logger.debug(
+                "WeightEngine: rebinding the access layer to the collection being weighted."
+            )
+            access.collection = collection
+            access.refresh()
 
         all_dfs: list[pd.DataFrame] = []
 
@@ -241,6 +302,16 @@ class WeightEngine:
                 logger.warning("WeightEngine: no weights computed for set '%s'", set_id)
                 continue
 
+            # A global calibration factor multiplies every sigma, so every weight
+            # scales by 1/s^2.  It is applied here rather than inside each
+            # strategy so one factor covers the whole plan, including the
+            # strategies that build their own full transit matrix.
+            if self._sigma_scale != 1.0 and self._scale_applies(view):
+                weights_array = weights_array / self._sigma_scale**2
+                if block_weights is not None:
+                    block_weights = [block / self._sigma_scale**2 for block in block_weights]
+                weights_df = _rescale_report(weights_df, self._sigma_scale)
+
             # Whether this strategy's weights *are* the full archive matrix (e.g.
             # the Gaia transit covariance), in which case the engine must leave
             # the matrix alone rather than stacking tabulated weights on top.
@@ -251,6 +322,10 @@ class WeightEngine:
                 # transit covariance).  Tudat adds the tabulated base weights on top of the full
                 # matrix, so applying the strategy weights here would double-count them.  Leave
                 # the full matrix untouched and only record the strategy weights for reporting.
+                if self._sigma_scale != 1.0 and self._scale_applies(view):
+                    obs_set.set_full_weight_matrix(
+                        np.asarray(obs_set.full_weight_matrix, dtype=float) / self._sigma_scale**2
+                    )
                 logger.info(
                     "WeightEngine [%s]: full archive weight matrix present; leaving weights "
                     "untouched (strategy '%s' recorded for reporting only).",
@@ -356,12 +431,19 @@ class WeightEngine:
             If the config has no ``default`` entry.
         """
         min_sigma = float(OmegaConf.select(cfg, "min_sigma_arcsec", default=0.01))
+        sigma_scale = float(OmegaConf.select(cfg, "sigma_scale", default=1.0))
+        sigma_scale_select = OmegaConf.select(cfg, "sigma_scale_select", default=None)
         plan = compile_plan(cfg, default_clustering=default_clustering)
         logger.info(
             "WeightEngine: built a plan with %d override(s) from configuration.",
             len(plan.overrides),
         )
-        return cls(plan=plan, min_sigma_arcsec=min_sigma)
+        return cls(
+            plan=plan,
+            min_sigma_arcsec=min_sigma,
+            sigma_scale=sigma_scale,
+            sigma_scale_select=sigma_scale_select,
+        )
 
 
 # ---------------------------------------------------------------------------

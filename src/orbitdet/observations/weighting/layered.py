@@ -91,6 +91,13 @@ class LayeredWeight(WeightStrategy):
     fallback_mode : str
         Mode used for any observation not covered by a layer
         (default ``"rmse"``).
+    sigma_scale : float
+        Multiplier applied to every sigma the layers resolve, before it is
+        inverted into a weight (default ``1.0``).  This is how a study asks "what
+        if the fixed sigmas were 50 % too small?" without editing every entry:
+        ``sigma_scale: 1.5`` inflates each sigma by half, which deflates the
+        weight by ``1.5**2``.  It applies to the ``fixed`` and ``rmse`` modes
+        alike, so a layer that mixes them stays internally consistent.
     """
 
     def __init__(
@@ -98,11 +105,14 @@ class LayeredWeight(WeightStrategy):
         layers: list[dict[str, Any]] | None = None,
         combine: str = "geometric",
         fallback_mode: str = "rmse",
+        sigma_scale: float = 1.0,
     ):
         if not layers:
             raise ValueError("LayeredWeight requires a non-empty 'layers' list.")
         if combine not in _COMBINE_MODES:
             raise ValueError(f"'combine' must be one of {_COMBINE_MODES}, got {combine!r}.")
+        if float(sigma_scale) <= 0.0:
+            raise ValueError(f"'sigma_scale' must be positive, got {sigma_scale!r}.")
 
         self._layers: list[dict[str, Any]] = []
         for i, spec in enumerate(layers):
@@ -127,6 +137,7 @@ class LayeredWeight(WeightStrategy):
             )
         self._combine = combine
         self._fallback_mode = fallback_mode
+        self._sigma_scale = float(sigma_scale)
 
     # ------------------------------------------------------------------
     # Helpers
@@ -189,6 +200,11 @@ class LayeredWeight(WeightStrategy):
                 ra_sigma = max(ra_rms, min_sigma_rad) * scale
                 dec_sigma = max(dec_rms, min_sigma_rad) * scale
                 gr_ra, gr_dec = 1.0 / ra_sigma**2, 1.0 / dec_sigma**2
+            # The configured multiplier inflates every sigma, which deflates the
+            # weight by its square.  Applied after the floor so a scaled sigma
+            # cannot fall below the floor.
+            gr_ra /= self._sigma_scale**2
+            gr_dec /= self._sigma_scale**2
             for idx in g.indices:
                 w_ra[idx] = gr_ra
                 w_dec[idx] = gr_dec

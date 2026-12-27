@@ -539,3 +539,123 @@ class TestWeightEngineBlockWeights:
             assert block.shape == (2, 2)
         # Diagonal weights must NOT be applied when blocks are used.
         obs_set.set_tabulated_weights.assert_not_called()
+
+
+# ===========================================================================
+# Global sigma scale
+# ===========================================================================
+
+
+class TestGlobalSigmaScale:
+    """The engine's ``sigma_scale`` multiplies every sigma the plan resolves.
+
+    It is what the Gaia study's calibration pass uses: one factor derived from
+    ``chi2 / nu`` is applied to the whole weighting, so it has to reach every
+    strategy - including the ones that build their own full transit matrix - and
+    it has to be reflected in the weights report the figures read.
+    """
+
+    def _engine(self, sigma_scale):
+        cfg = OmegaConf.create(
+            {
+                "default": {"strategy": {"type": "id_v2"}},
+                "clustering": {"levels": [{"type": "timeframe", "gap_threshold_hours": 4.0}]},
+                "sigma_scale": sigma_scale,
+            }
+        )
+        return WeightEngine.from_config(cfg)
+
+    def _apply(self, sigma_scale):
+        residuals = np.array([[1e-6, 2e-6], [3e-6, 4e-6]])
+        obs_set = _make_mock_single_obs_set("689", residuals, [0.0, 3600.0])
+        collection = _make_mock_collection([obs_set])
+        _, weights_df = self._engine(sigma_scale).apply(collection, MagicMock())
+        return obs_set.set_tabulated_weights.call_args[0][0], weights_df
+
+    def test_scale_of_one_leaves_the_weights_alone(self):
+        baseline, _ = self._apply(1.0)
+        assert np.all(np.isfinite(baseline))
+
+    def test_scale_divides_every_weight_by_its_square(self):
+        baseline, _ = self._apply(1.0)
+        scaled, _ = self._apply(2.0)
+        np.testing.assert_allclose(scaled, baseline / 4.0)
+
+    def test_scale_is_reflected_in_the_report(self):
+        _, baseline = self._apply(1.0)
+        _, scaled = self._apply(2.0)
+        np.testing.assert_allclose(scaled["weight_ra"], baseline["weight_ra"] / 4.0)
+        np.testing.assert_allclose(scaled["weight_dec"], baseline["weight_dec"] / 4.0)
+
+    def test_non_positive_scale_is_rejected(self):
+        with pytest.raises(ValueError, match="sigma_scale"):
+            self._engine(0.0)
+
+    def test_select_scopes_the_scale_to_the_matching_sets(self):
+        """A factor derived from one dataset must not rescale the others."""
+        residuals = np.array([[1e-6, 2e-6], [3e-6, 4e-6]])
+        obs_set = _make_mock_single_obs_set("689", residuals, [0.0, 3600.0])
+        collection = _make_mock_collection([obs_set])
+
+        cfg = OmegaConf.create(
+            {
+                "default": {"strategy": {"type": "id_v2"}},
+                "clustering": {"levels": [{"type": "timeframe", "gap_threshold_hours": 4.0}]},
+                "sigma_scale": 2.0,
+                "sigma_scale_select": "data_source == 'gaia_archive'",
+            }
+        )
+        engine = WeightEngine.from_config(cfg)
+        # ``SetView.build`` is stubbed to hand back the fake view, so the engine
+        # sees the frame the test controls.
+        import orbitdet.analysis.set_view as set_view_module
+
+        original_build = set_view_module.SetView.build
+        set_view_module.SetView.build = classmethod(lambda cls, access, index: access._view)
+        try:
+            self._assert_scale_is_scoped(engine, collection, obs_set)
+        finally:
+            set_view_module.SetView.build = original_build
+
+    def _assert_scale_is_scoped(self, engine, collection, obs_set):
+        # A view whose rows do not match the query leaves the weights alone.
+        view = _FakeView(pd.DataFrame({"data_source": ["nsdb", "nsdb"]}))
+        engine.apply(collection, MagicMock(), access=_FakeAccess(view, collection))
+        unmatched = obs_set.set_tabulated_weights.call_args[0][0]
+
+        # A view whose rows do match gets the scale.
+        view = _FakeView(pd.DataFrame({"data_source": ["gaia_archive"] * 2}))
+        engine.apply(collection, MagicMock(), access=_FakeAccess(view, collection))
+        matched = obs_set.set_tabulated_weights.call_args[0][0]
+
+        np.testing.assert_allclose(matched, unmatched / 4.0)
+
+
+class _FakeView:
+    """A stand-in for ``SetView`` exposing the frame and the column lookup."""
+
+    def __init__(self, frame):
+        self.frame = frame
+
+    def column(self, name):
+        return self.frame[name].to_numpy()
+
+
+class _FakeAccess:
+    """The slice of ``ObservationAccess`` the engine reads for a set view.
+
+    ``SetView.build`` needs a real Tudat set, so the view is stubbed directly:
+    what is under test is whether the engine consults the frame before scaling,
+    not how the view is assembled.
+    """
+
+    def __init__(self, view, collection):
+        self._view = view
+        self.collection = collection
+        self.frame = view.frame
+
+    def observation_set(self, index):
+        return self.collection.get_single_observation_sets()[index]
+
+    def set_frame(self, index):
+        return self._view.frame

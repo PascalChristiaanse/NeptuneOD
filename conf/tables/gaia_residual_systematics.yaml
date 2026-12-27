@@ -1,0 +1,87 @@
+# Table: Gaia post-fit residual systematics.
+#
+# The five systematics figures each show one diagnostic in full; this table is
+# the reduction.  For each diagnostic and each scan-frame component it reports
+# the statistic that decides whether the residual series carries structure, its
+# significance, and the sample it rests on.
+#
+# The diagnostics are the ones the figures draw, read from the same pure
+# functions in ``orbitdet.analysis.systematics``, so the table and the figures
+# cannot disagree:
+#
+#   autocorrelation  the lag-1 discrete autocorrelation and the Ljung-Box Q over
+#                    the first ``ljung_box_lags`` lags.  A significant Q means the
+#                    transit-to-transit scatter is not independent noise.
+#   semivariogram    the nugget, the sill and the range.  A range that is reached
+#                    means the series is correlated over that separation; a
+#                    nugget near the sill means it is white.
+#   sine_scan        the largest fitted amplitude among the named physical
+#                    periods, with its period and p-value.  The strongest
+#                    single-period claim the data supports.
+#   periodogram      the highest Lomb-Scargle peak, its period and its
+#                    false-alarm probability.  The untargeted counterpart.
+#   magnitude        the Pearson correlation between the transit-mean residual
+#                    and the observed G magnitude.  A correlation would point at
+#                    the photocenter rather than at the ephemeris.
+#
+# A diagnostic that cannot be computed on the collection (too few transits, no
+# photometry) is reported with NaN statistics rather than dropped, so a missing
+# diagnostic is visible rather than absent.
+
+table: "GaiaResidualSystematicsTable"
+output_file: "gaia_residual_systematics"
+
+# Epoch gap above which a new transit starts.  Within a transit the samples span
+# tens of seconds; successive transits are separated by at least a Gaia rotation
+# (~106 min), so 30 min sits safely between the two.
+transit_gap_seconds: 1800.0
+
+# The diagnostics describe the fit's input set, so rejected rows are excluded.
+include_rejected: false
+
+# Log-spaced lag bins for the autocorrelation and the semivariogram, and the lag
+# count the Ljung-Box statistic sums over.
+n_lag_bins: 12
+ljung_box_lags: 10
+
+# Significance level the verdict column is drawn at.
+alpha: 0.05
+
+# Standard-frame column the magnitude diagnostic correlates against: "g_mag"
+# (observed brightness) or "g_mag_reduced" (albedo proxy).
+magnitude_column: "g_mag"
+
+columns:
+  - "diagnostic"
+  - "component"
+  - "statistic"
+  - "value"
+  - "p_value"
+  - "n_transits"
+  - "verdict"
+
+writer:
+  styles:
+    - "aa"
+  caption: "Systematics diagnostics of the Gaia post-fit residuals in the scan frame."
+  label: "tab:gaia_residual_systematics"
+  headers:
+    diagnostic: "Diagnostic"
+    component: "Component"
+    statistic: "Statistic"
+    value: "Value"
+    p_value: "$p$"
+    n_transits: "$N_{\\mathrm{transits}}$"
+    verdict: "Verdict"
+  formats:
+    value: ".3g"
+    p_value: ".2g"
+    n_transits: "int"
+  alignments:
+    diagnostic: "l"
+    component: "l"
+    statistic: "l"
+    verdict: "l"
+  style_options:
+    aa:
+      typesize: "\\scriptsize"

@@ -22,6 +22,10 @@ from .config import (
 )
 from .correction_impact import COLUMNS as CORRECTION_IMPACT_COLUMNS
 from .correction_impact import CorrectionImpactTable
+from .gaia_residual_systematics import (
+    COLUMNS as GAIA_RESIDUAL_SYSTEMATICS_COLUMNS,
+)
+from .gaia_residual_systematics import GaiaResidualSystematicsTable
 from .gaia_transit_error_components import (
     COLUMNS as GAIA_TRANSIT_ERROR_COLUMNS,
 )
@@ -104,6 +108,8 @@ __all__ = [
     "PARAMETER_COLUMNS",
     "GaiaTransitErrorComponentsTable",
     "GAIA_TRANSIT_ERROR_COLUMNS",
+    "GaiaResidualSystematicsTable",
+    "GAIA_RESIDUAL_SYSTEMATICS_COLUMNS",
     "ObservationNightCountTable",
     "OBSERVATION_NIGHTS_COLUMNS",
     "OutlierRejectionTable",

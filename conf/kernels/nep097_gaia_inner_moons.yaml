@@ -1,0 +1,47 @@
+# @package _global_
+
+# NEP097 Triton plus the NEP098 inner moons, plus the Gaia spacecraft kernels.
+#
+# The final-ephemeris dynamics (``point_masses_de440_voyager_gaia``) models the
+# seven inner moons interior to Triton as explicit point masses, so their SPICE
+# states have to be available.  ``nep097.bsp`` carries Neptune and Triton only;
+# the inner moons live in the three ``nep098`` parts.  Neither generation alone
+# is enough: NEP097 has no inner moons, and NEP098 replaces Triton.
+#
+# SPICE resolves a body from the *last* kernel loaded that covers it, so the
+# order below is load-bearing.  The ``nep098`` parts come first to supply the
+# inner moons, then ``nep097.bsp`` overrides Triton back to the NEP097 solution.
+# Triton is then bit-identical to a NEP097-only load (verified to 0.000000000 km
+# at 1800, 1900, 1989, 2050 and 2199), while Naiad through Proteus resolve from
+# NEP098.
+#
+# Neptune is *not* identical in both generations: NEP098's Neptune differs from
+# NEP097's by 180 km at 2014 and 336 km at 2026.  Loading ``nep097.bsp`` last is
+# therefore what keeps Neptune on NEP097 as well, which matters because Neptune
+# is the origin every Triton residual is expressed against.  A pure ``nep098``
+# set would move that origin and silently change the subject of every figure.
+#
+# Keeping NEP097 Triton is what makes the chapter's figures mean what they say:
+# ``relative_position(Triton Spice, Triton)`` is documented as the fitted
+# trajectory minus NEP097, and the post-fit residual titles say "with respect to
+# NEP097".  A pure ``nep098`` set would move that reference by up to 420 km over
+# the fitted arc and silently change the subject of every one of those figures.
+#
+# The interior-moon study showed the Triton kernel choice stops mattering once
+# the moons are modelled explicitly, so this is a presentation decision, not a
+# dynamical one.
+#
+# The same set serves the Galatea and Larissa pre-fit stages: Galatea (806) is in
+# ``nep098_part-2.bsp`` and Larissa (807) in ``nep098_part-3.bsp``, both of which
+# are loaded here, and both are bit-identical to a pure NEP098 load because only
+# one kernel carries each.
+
+defaults:
+  - /kernels/nep098
+  - _self_
+
+kernels:
+  # Loaded after the NEP098 parts so it wins for Triton and Neptune.
+  nep097.bsp: "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/satellites/nep097.bsp"
+  gaia_flp.bsp: "https://spiftp.esac.esa.int/data/SPICE/GAIA/kernels/spk/gaia_flp_20131219_21250328_v01.bsp" # Gaia position
+  gaia_v01.tf: "https://spiftp.esac.esa.int/data/SPICE/GAIA/kernels/fk/gaia_v01.tf" # Gaia frame

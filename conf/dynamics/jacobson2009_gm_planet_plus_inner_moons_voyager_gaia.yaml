@@ -1,0 +1,38 @@
+# @package _global_
+
+# The simplified sensitivity dynamics: Jacobson (2009) Neptune field with the
+# inner moons folded into the GM, plus the two spacecraft the fit needs as
+# receiver link ends.
+#
+# ``jacobson2009_gm_planet_plus_inner_moons`` models the planetary system only:
+# it has no ``Voyager 2`` and no ``Gaia`` body, because neither contributes an
+# acceleration.  Both are needed here as *receiver* link ends, so the observation
+# models can resolve where the measurement was taken from.  This file adds them
+# exactly as ``jacobson2009_voyager_gaia`` adds them to ``jacobson2009``.
+#
+# Neither body contributes an acceleration, so the trajectory is unchanged by
+# this composition; only the observation geometry gains the two spacecraft.
+#
+# The rotation model is inherited unchanged from ``jacobson2009``
+# (``Pole_Model_Jacobson2009``).  It is deprecated and its a-priori pole is
+# suspect, but the sensitivity study estimates the pole position and its
+# librations, so the a-priori values are not what the comparison turns on: every
+# strategy starts from the same pole and converges to its own.  Swapping the
+# rotation model would change the reference the three fits are read against
+# without isolating anything about the weighting.
+
+defaults:
+  - /dynamics/jacobson2009_gm_planet_plus_inner_moons
+  - _self_
+
+bodies_to_create:
+  Gaia:
+    ephemeris:
+      type: "tabulated_from_gaia"
+      source_ids: [-4293959295]
+      geocentric: True
+      filter_outcomes: false
+  Voyager 2:
+    ephemeris:
+      relative_to: "Neptune Barycenter"
+      type: "tabulated_from_ancillary_file"

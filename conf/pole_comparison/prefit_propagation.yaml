@@ -1,10 +1,22 @@
 # @package _global_
 
 # Config for propagating pre-fit for Atanas' chapter 4 figure 1.
+#
+# The dynamics is ``jacobson2009_point_mass_moons_de440_triton``: Jacobson (2009)
+# Neptune gravity with the seven inner moons interior to Triton as explicit point
+# masses, and the field GM split from the DE440 Triton GM.  The pole model is not
+# set here: the workflow overrides ``bodies_to_create.Neptune.rotation_model.type``
+# per run with each entry of ``pole_models`` (``IAU2015`` or
+# ``Pole_Model_Jacobson2009``), so the two results differ only in the pole.
+#
+# The inner moons are explicit point masses, so their SPICE states must resolve:
+# ``nep097.bsp`` carries Neptune and Triton only.  ``nep097_gaia_inner_moons``
+# loads the three ``nep098`` parts first and ``nep097.bsp`` last, which supplies
+# the moons while keeping Triton and Neptune on NEP097.
 
 defaults:
-  - /dynamics: jacobson2009
-  - /kernels: nep097
+  - /dynamics: jacobson2009_point_mass_moons_de440_triton
+  - /kernels: nep097_gaia_inner_moons
   - /logging: default
   - _self_
 

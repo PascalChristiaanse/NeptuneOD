@@ -1,4 +1,4 @@
-"""Overlay the parameter update history of several estimations on one figure.
+"""Draw the parameter update history of a parameter sweep, one panel per parameter.
 
 :class:`~orbitdet.visualization.parameter_history_per_iteration.ParameterHistoryPerIteration`
 draws one fit's parameter history.  A parameter sweep produces a whole family of
@@ -6,27 +6,50 @@ fits - one per combination of estimated parameters - and the interesting questio
 is not what one fit did but how the family behaved: which combinations converge
 smoothly, which oscillate, and which never settle.
 
-This plotter answers that by overlaying every fit of a sweep on one axes, with
-two independent encodings:
+This plotter answers that with a grid of panels, **one panel per parameter**, and
+one curve per fit inside each panel.  A fit that does not estimate a parameter
+simply has no curve in that panel, and a parameter that no fit estimates gets no
+panel at all.
 
-colour
-    one colour per parameter, so the same parameter is the same colour in every
-    fit.  The colour is keyed on the parameter's *index* in the parameter vector,
-    which is what makes the overlay readable: TudatPy always puts the initial
-    state first, so index 0 is ``x`` in every fit of a sweep.
-marker shape
-    one shape per estimation, so a fit can be followed across all its parameters.
+Why one panel per parameter
+---------------------------
+Overlaying every parameter of every fit on one axes does not work.  A parameter
+vector mixes quantities with wildly different magnitudes - a position is ~1e8 m,
+a velocity ~1e3 m/s, a gravitational parameter ~1e10 m^3/s^2 - and a single
+diverging parameter sets the axis range for all of them, collapsing every other
+curve onto a flat line at zero.  One panel per parameter gives each parameter its
+own scale, so a panel that explodes is visibly one parameter's problem instead of
+hiding the rest.
 
-The two encodings get one legend each, because a single legend mixing colours
-and shapes would be unreadable at this density.
+The panels therefore do **not** share a y axis.  They do share the x axis, since
+every fit is plotted against the same iteration index.
+
+Encodings
+---------
+colour and marker shape
+    one colour and one marker per estimation, so a fit can be followed across
+    every panel.  Both are needed: a sweep has more fits than a qualitative
+    palette has colours, so the colour repeats and the marker disambiguates.
+panel title
+    the parameter's name, from ``parameter_blocks`` in the figure config.
+
+Which parameters a fit estimates
+--------------------------------
+The rule passes ``parameter_sets``: one list of enabled configuration keys per
+fit, in the order the fits are passed.  ``parameter_blocks`` maps each key to the
+names of the scalars it contributes, in parameter-vector order (the initial state
+first, then the scalar parameters, then the vector parameters - TudatPy's
+ordering, not the configuration's).  A fit's names are the concatenation of its
+enabled blocks in that declared order, which is checked against the number of
+rows in its history: a mismatch means the config and the fit disagree, and the
+plotter falls back to ``parameter_names`` rather than mislabelling a curve.
 
 Normalisation
 -------------
-A parameter vector mixes quantities with wildly different magnitudes - a
-position is ~1e8 m, a velocity ~1e3 m/s, a gravitational parameter ~1e10 m^3/s^2
-- so plotting the raw values would let one parameter set the scale for all of
-them.  The default is therefore ``normalize: "fraction_of_update"``, which plots
-each parameter's progress towards its own final value::
+A parameter vector mixes quantities with wildly different magnitudes, so plotting
+the raw values would let one parameter set the scale for all of them.  The
+default is therefore ``normalize: "fraction_of_update"``, which plots each
+parameter's progress towards its own final value::
 
     (p_i - p_0) / (p_final - p_0)
 
@@ -58,6 +81,12 @@ from matplotlib.lines import Line2D
 from omegaconf import DictConfig
 from tudatpy.estimation import estimation_analysis as est_an
 
+from orbitdet.visualization.base import (
+    _set_suptitle,
+    add_figure_legend,
+    finalize_layout,
+    legend_enabled,
+)
 from orbitdet.visualization.estimation_base import EstimationPlot, _cfg_get
 from orbitdet.visualization.palettes import palette
 
@@ -67,7 +96,7 @@ __all__ = ["ParameterHistoryComparison", "MARKERS", "DEFAULT_PARAMETER_NAMES"]
 
 #: Marker shapes cycled through for successive estimations.  Chosen so the first
 #: few are distinguishable in black and white, since the shape is the only
-#: encoding that separates the fits.
+#: encoding that separates the fits once the palette has cycled.
 MARKERS: list[str] = ["o", "s", "D", "^", "v", "<", ">", "P", "X", "*", "h", "p"]
 
 #: Names used when the config supplies none: the Cartesian state of the body
@@ -119,18 +148,30 @@ def _ratio(history: np.ndarray) -> np.ndarray:
     return history / safe[:, np.newaxis]
 
 
+def _normalize(history: np.ndarray, mode: str) -> np.ndarray:
+    """Apply the configured normalisation to a parameter history."""
+    if mode == "fraction_of_update":
+        return _fraction_of_update(history)
+    if mode == "relative_change":
+        return _relative_change(history)
+    if mode == "ratio":
+        return _ratio(history)
+    return history
+
+
 class ParameterHistoryComparison(EstimationPlot):
-    """Overlay the parameter history of several estimations, one colour per parameter.
+    """Draw one panel per parameter, with one curve per estimation in each panel.
 
     Parameters
     ----------
     cfg : DictConfig
         The figure's own configuration block (``conf/parameter_sweeps/<name>.yaml``).
-        Read keys: ``parameter_names``, ``normalize``, ``y_label``,
-        ``figure.paper_size``, ``styling.palette``, ``styling.marker_size``,
-        ``styling.line_width``, ``styling.alpha``, ``legend.*``.
+        Read keys: ``parameter_blocks``, ``parameter_names``, ``parameter_sets``,
+        ``normalize``, ``figure.paper_size``, ``figure.ncols``,
+        ``styling.palette``, ``styling.marker_size``, ``styling.line_width``,
+        ``styling.alpha``, ``legend.*``.
         ``styling.palette`` defaults to ``"tol_muted"`` rather than to the
-        journal default, because the colour carries the parameter identity and a
+        journal default, because the colour carries the fit identity and a
         single-colour palette would make the figure unreadable.
     estimation_outputs : list[est_an.EstimationOutput]
         The fits to overlay, in plotting order.  They may estimate different
@@ -138,12 +179,15 @@ class ParameterHistoryComparison(EstimationPlot):
     labels : list[str] | None
         Legend label per fit, in the same order.  Defaults to ``Fit 0``,
         ``Fit 1``, ...
+    parameter_sets : list[list[str]] | None
+        Enabled configuration keys per fit, in the same order.  Used with
+        ``parameter_blocks`` to name each fit's rows.
 
     Raises
     ------
     ValueError
-        If ``labels`` does not have one entry per fit, or ``normalize`` is not a
-        supported mode.
+        If ``labels`` or ``parameter_sets`` does not have one entry per fit, or
+        ``normalize`` is not a supported mode.
     """
 
     def __init__(
@@ -151,6 +195,7 @@ class ParameterHistoryComparison(EstimationPlot):
         cfg: DictConfig,
         estimation_outputs: list[est_an.EstimationOutput],
         labels: list[str] | None = None,
+        parameter_sets: list[list[str]] | None = None,
     ):
         if not estimation_outputs:
             raise ValueError("estimation_outputs must be a non-empty list.")
@@ -167,6 +212,16 @@ class ParameterHistoryComparison(EstimationPlot):
         if len(self.labels) != len(self.estimation_outputs):
             raise ValueError(
                 f"labels has {len(self.labels)} entries but "
+                f"{len(self.estimation_outputs)} estimation output(s) were given."
+            )
+        self.parameter_sets = (
+            None if parameter_sets is None else [list(keys) for keys in parameter_sets]
+        )
+        if self.parameter_sets is not None and len(self.parameter_sets) != len(
+            self.estimation_outputs
+        ):
+            raise ValueError(
+                f"parameter_sets has {len(self.parameter_sets)} entries but "
                 f"{len(self.estimation_outputs)} estimation output(s) were given."
             )
 
@@ -197,32 +252,75 @@ class ParameterHistoryComparison(EstimationPlot):
             raise ValueError(f"Unknown y_scale '{scale}'; expected 'linear', 'symlog' or 'log'.")
         return scale
 
-    def _parameter_names(self, label: str, n_params: int) -> list[str]:
-        """Resolve the parameter names for one fit.
+    def _parameter_blocks(self) -> DictConfig | None:
+        """Return the configured ``key -> names`` mapping, if any."""
+        return _cfg_get(self.cfg, "parameter_blocks", default=None)
 
-        ``parameter_names`` in the config is either a single list applied to
-        every fit, or a mapping from fit label to list.  The mapping form exists
-        because a sweep's fits estimate different parameter sets: the gravity
-        group's seventh parameter is ``triton_GM`` in one fit and ``neptune_GM``
-        in another, so one list cannot name both.
+    def _parameter_names(self, fit_index: int, n_params: int) -> list[str]:
+        """Resolve the name of every row in one fit's parameter history.
 
-        Names are padded with ``p<i>`` when the fit has more parameters than the
-        config names, which is the honest outcome for a fit whose extra
-        parameters the config does not describe.
+        ``parameter_blocks`` maps a configuration key to the names of the scalars
+        it contributes, in parameter-vector order.  A fit's names are the
+        concatenation of its enabled blocks in that declared order, which is why
+        the mapping - not the sweep CSV's column order - decides the order: the
+        CSV is in configuration order, and TudatPy reorders scalars before
+        vectors.
+
+        The expansion is checked against the fit's history length.  A mismatch
+        means the config and the fit disagree about the parameter set, so the
+        flat ``parameter_names`` list is used instead of mislabelling a curve.
         """
-        configured = _cfg_get(self.cfg, "parameter_names", default=None)
-        if configured is not None and hasattr(configured, "keys"):
-            # A mapping keyed by fit label; fall back to the default list for a
-            # fit the config does not name.
-            names = list(_cfg_get(configured, label, default=DEFAULT_PARAMETER_NAMES))
-        elif configured is not None:
-            names = list(configured)
-        else:
-            names = list(DEFAULT_PARAMETER_NAMES)
+        blocks = self._parameter_blocks()
+        keys = None if self.parameter_sets is None else self.parameter_sets[fit_index]
+        if blocks is not None and keys is not None:
+            enabled = set(keys)
+            names = [name for key, block in blocks.items() if key in enabled for name in block]
+            if len(names) == n_params:
+                return names
+            logger.warning(
+                "ParameterHistoryComparison: fit '%s' has %d parameters but its configured "
+                "parameter blocks describe %d; falling back to parameter_names.",
+                self.labels[fit_index],
+                n_params,
+                len(names),
+            )
 
+        configured = _cfg_get(self.cfg, "parameter_names", default=None)
+        names = list(configured) if configured is not None else list(DEFAULT_PARAMETER_NAMES)
         if len(names) < n_params:
             names += [f"p{index}" for index in range(len(names), n_params)]
         return names[:n_params]
+
+    def _panel_order(self) -> list[str]:
+        """Return the parameter names in the order the panels should appear.
+
+        The declared block order is authoritative, so the panels follow the
+        parameter vector rather than the order the fits happen to be passed in.
+        Names are deduplicated: the two libration orders share their dominant
+        term, so ``alpha_1`` is one parameter estimated by two different blocks
+        and belongs in one panel, not two.
+        """
+        blocks = self._parameter_blocks()
+        if not blocks:
+            return []
+        return list(dict.fromkeys(name for block in blocks.values() for name in block))
+
+    def _legend_labels(self) -> list[str]:
+        """Return one legend label per fit.
+
+        ``parameter_labels`` maps a configuration key to a short display name, so
+        the legend reads ``state + Pole + Libr. 1`` instead of repeating the raw
+        configuration keys.  The rule's ``labels`` are the fallback: they are
+        descriptive but long, and a sweep has enough fits that a long label per
+        fit makes the legend taller than the panels.
+        """
+        configured = _cfg_get(self.cfg, "parameter_labels", default=None)
+        if configured is None or self.parameter_sets is None:
+            return list(self.labels)
+        return [
+            " + ".join(str(_cfg_get(configured, key, default=key)) for key in keys) or "state only"
+            for keys in self.parameter_sets
+        ]
 
     # -- Figure ---------------------------------------------------------
 
@@ -230,129 +328,145 @@ class ParameterHistoryComparison(EstimationPlot):
         plot_cfg = self.cfg
         mode = self.normalize
 
-        # This figure encodes the parameter in the colour, so it needs a
-        # qualitative palette.  The journal default is a single black, which is
-        # right for a one-series figure and useless here, so an unset palette
-        # falls back to a colourblind-safe set rather than to the default.
+        # Colour encodes the fit here, so the figure needs a qualitative palette.
+        # The journal default is a single black, which is right for a one-series
+        # figure and useless here, so an unset palette falls back to a
+        # colourblind-safe set rather than to the default.
         colors = palette(_cfg_get(plot_cfg, "styling", "palette", default="tol_muted"))
         marker_size = float(_cfg_get(plot_cfg, "styling", "marker_size", default=3.0))
         line_width = float(_cfg_get(plot_cfg, "styling", "line_width", default=1.0))
         alpha = float(_cfg_get(plot_cfg, "styling", "alpha", default=0.8))
 
-        fig_w, fig_h = self._figure_size()
-        # The two legends are placed at explicit offsets below the axes, which
-        # constrained layout would override - and the journal style turns
-        # constrained layout on globally.  A scoped rc_context disables it for
-        # this figure only, so the rest of the run keeps the journal layout.
-        with plt.rc_context({"figure.constrained_layout.use": False}):
-            fig, ax = plt.subplots(figsize=(fig_w, fig_h))
-
-        # The widest parameter vector decides how many colours the parameter
-        # legend needs; a fit with fewer parameters simply uses a prefix of them.
-        n_colors = max(
-            int(np.asarray(output.parameter_history).shape[0]) for output in self.estimation_outputs
-        )
-        if n_colors > len(colors):
-            logger.warning(
-                "ParameterHistoryComparison: %d parameters but the palette has %d "
-                "colours; colours will repeat.",
-                n_colors,
-                len(colors),
-            )
-
-        # One entry per parameter index, named from the first fit that has it.
-        # A sweep's fits share the state prefix, so this names the common
-        # parameters correctly and the extras from whichever fit defines them.
-        parameter_names: list[str] = []
-        for index in range(n_colors):
-            name = f"p{index}"
-            for output, label in zip(self.estimation_outputs, self.labels, strict=True):
-                history = np.asarray(output.parameter_history, dtype=float)
-                if history.shape[0] > index:
-                    name = self._parameter_names(label, history.shape[0])[index]
-                    break
-            parameter_names.append(name)
-
+        # One name per row per fit, then the panels: every parameter any fit
+        # estimates, in parameter-vector order.  A parameter no fit estimates
+        # gets no panel, which is what keeps a sweep's figure free of empty axes.
+        names_per_fit: list[list[str]] = []
+        values_per_fit: list[np.ndarray | None] = []
         for fit_index, (output, label) in enumerate(
             zip(self.estimation_outputs, self.labels, strict=True)
         ):
             history = np.asarray(output.parameter_history, dtype=float)
+            names_per_fit.append(self._parameter_names(fit_index, history.shape[0]))
             if history.ndim != 2 or history.shape[1] == 0:
                 logger.warning(
                     "ParameterHistoryComparison: fit '%s' has no parameter history; skipping.",
                     label,
                 )
+                values_per_fit.append(None)
                 continue
+            values_per_fit.append(_normalize(history, mode))
 
-            if mode == "fraction_of_update":
-                values = _fraction_of_update(history)
-            elif mode == "relative_change":
-                values = _relative_change(history)
-            elif mode == "ratio":
-                values = _ratio(history)
-            else:
-                values = history
+        estimated = {name for names in names_per_fit for name in names}
+        panels = [name for name in self._panel_order() if name in estimated]
+        # Names the blocks do not describe keep the order they were first seen
+        # in, so a misconfigured fit is still visible instead of silently dropped.
+        panels += [
+            name
+            for name in dict.fromkeys(name for names in names_per_fit for name in names)
+            if name not in panels
+        ]
+        if not panels:
+            raise ValueError("No parameter history to plot; every fit has an empty history.")
 
-            marker = MARKERS[fit_index % len(MARKERS)]
-            iterations = np.arange(history.shape[1])
-            for parameter_index in range(history.shape[0]):
+        ncols = max(1, int(_cfg_get(plot_cfg, "figure", "ncols", default=4)))
+        nrows = -(-len(panels) // ncols)
+
+        fig_w, fig_h = self._figure_size()
+        # Constrained layout is what reserves room for the outside legend and the
+        # figure-level axis labels; it is requested explicitly so the figure does
+        # not depend on the journal style having turned it on.
+        fig, axes = plt.subplots(
+            nrows,
+            ncols,
+            figsize=(fig_w, fig_h),
+            sharex=True,
+            squeeze=False,
+            layout="constrained",
+        )
+        flat = axes.ravel()
+        for ax in flat[len(panels) :]:
+            ax.set_visible(False)
+
+        scale = self.y_scale
+        linthresh = float(_cfg_get(plot_cfg, "axes", "linthresh", default=1.0))
+
+        for panel_index, name in enumerate(panels):
+            ax = flat[panel_index]
+            ax.set_title(name)
+            ax.grid(True, alpha=0.3, which="both")
+            if scale == "symlog":
+                # A decade of linearity around zero keeps the small, converging
+                # parameters visible instead of collapsing them onto the axis.
+                ax.set_yscale("symlog", linthresh=linthresh)
+            elif scale != "linear":
+                ax.set_yscale(scale)
+
+            for fit_index, values in enumerate(values_per_fit):
+                names = names_per_fit[fit_index]
+                if values is None or name not in names:
+                    # This fit does not estimate this parameter; the panel simply
+                    # has no curve for it.
+                    continue
                 ax.plot(
-                    iterations,
-                    values[parameter_index],
-                    color=colors[parameter_index % len(colors)],
-                    marker=marker,
+                    np.arange(values.shape[1]),
+                    values[names.index(name)],
+                    color=colors[fit_index % len(colors)],
+                    marker=MARKERS[fit_index % len(MARKERS)],
                     markersize=marker_size,
                     linewidth=line_width,
                     alpha=alpha,
                 )
 
-        ax.set_xlabel(_cfg_get(plot_cfg, "axes", "x_label", default="Iteration"))
-        ax.set_ylabel(self._y_label(mode))
-        ax.set_title(_cfg_get(plot_cfg, "titles", "suptitle", default=""))
+        # ``sharex`` hides the x tick labels on every row but the last; when the
+        # last row is entirely empty the labels would vanish, so they are turned
+        # back on for the last row that has a panel.  The x label goes on those
+        # axes rather than on the figure: a figure-level label is placed below
+        # the outside legend, where it would be drawn on top of it.
+        x_label = _cfg_get(plot_cfg, "axes", "x_label", default="Iteration")
+        last_row = (len(panels) - 1) // ncols
+        for ax in flat[last_row * ncols : (last_row + 1) * ncols]:
+            ax.xaxis.set_tick_params(labelbottom=True)
+            if x_label:
+                ax.set_xlabel(str(x_label))
 
-        scale = self.y_scale
-        if scale != "linear":
-            ax.set_yscale(scale)
-            if scale == "symlog":
-                # A decade of linearity around zero keeps the small, converging
-                # parameters visible instead of collapsing them onto the axis.
-                ax.set_yscale(
-                    "symlog",
-                    linthresh=float(_cfg_get(plot_cfg, "axes", "linthresh", default=1.0)),
+        fig.supylabel(self._y_label(mode))
+        _set_suptitle(fig, _cfg_get(plot_cfg, "titles", "suptitle", default=""))
+
+        if legend_enabled(self.cfg):
+            if len(self.labels) > len(colors):
+                logger.warning(
+                    "ParameterHistoryComparison: %d fits but the palette has %d colours; "
+                    "colours will repeat and the marker shape separates them.",
+                    len(self.labels),
+                    len(colors),
                 )
-        ax.grid(True, alpha=0.3, which="both")
-
-        # Two legends: colour identifies the parameter, shape the estimation.
-        # They are separate because a combined legend would need one entry per
-        # (parameter, fit) pair, which is unreadable at sweep density.
-        parameter_handles = [
-            Line2D(
-                [],
-                [],
-                color=colors[index % len(colors)],
-                marker="o",
-                markersize=marker_size + 1.0,
-                linewidth=line_width,
-                label=parameter_names[index],
+            legend_labels = self._legend_labels()
+            handles = [
+                Line2D(
+                    [],
+                    [],
+                    color=colors[index % len(colors)],
+                    marker=MARKERS[index % len(MARKERS)],
+                    markersize=marker_size + 1.0,
+                    linewidth=line_width,
+                    linestyle="-",
+                    label=label,
+                )
+                for index, label in enumerate(legend_labels)
+            ]
+            add_figure_legend(
+                fig,
+                handles,
+                legend_labels,
+                self.cfg,
+                extra_kwargs={
+                    "title": _cfg_get(self.cfg, "legend", "title", default="Estimation"),
+                    "title_fontsize": "small",
+                },
             )
-            for index in range(n_colors)
-        ]
-        estimation_handles = [
-            Line2D(
-                [],
-                [],
-                color="0.35",
-                marker=MARKERS[index % len(MARKERS)],
-                markersize=marker_size + 1.0,
-                linewidth=line_width,
-                linestyle="-",
-                label=label,
-            )
-            for index, label in enumerate(self.labels)
-        ]
 
-        self._stacked_legends(fig, parameter_handles, estimation_handles)
-        return fig, ax
+        finalize_layout(fig)
+        return fig, axes
 
     def _y_label(self, mode: str) -> str:
         """Return the y-axis label for the normalisation mode."""
@@ -366,47 +480,3 @@ class ParameterHistoryComparison(EstimationPlot):
         if mode == "ratio":
             return "Parameter value relative to initial"
         return "Parameter value"
-
-    def _stacked_legends(self, fig, parameter_handles, estimation_handles) -> None:
-        """Draw the parameter and estimation legends stacked below the axes.
-
-        Matplotlib does not stack two legends that share an ``outside`` anchor -
-        the second is drawn on top of the first - so the two are placed at
-        explicit figure-fraction offsets instead.  That means the layout cannot
-        be left to constrained layout, which would not reserve room for them:
-        the axes are shrunk by hand and the legends are anchored in the space
-        that frees up.
-
-        The offsets are fractions of the figure height, measured from the bottom.
-        The parameter legend sits above the estimation legend, matching the order
-        the two encodings are described in.
-        """
-        ncols = int(_cfg_get(self.cfg, "legend", "ncols", default=4))
-        # Reserve the bottom of the figure for the two legends.  The fraction is
-        # configurable because it depends on how many entries each legend holds.
-        bottom = float(_cfg_get(self.cfg, "legend", "bottom", default=0.30))
-        fig.subplots_adjust(bottom=bottom)
-
-        parameter_y = float(_cfg_get(self.cfg, "legend", "parameter_y", default=0.20))
-        estimation_y = float(_cfg_get(self.cfg, "legend", "estimation_y", default=0.09))
-
-        fig.legend(
-            handles=parameter_handles,
-            loc="upper center",
-            bbox_to_anchor=(0.5, parameter_y),
-            ncols=min(ncols, max(1, len(parameter_handles))),
-            frameon=False,
-            title=_cfg_get(self.cfg, "legend", "parameter_title", default="Parameter"),
-            title_fontsize="small",
-            fontsize="small",
-        )
-        fig.legend(
-            handles=estimation_handles,
-            loc="upper center",
-            bbox_to_anchor=(0.5, estimation_y),
-            ncols=min(ncols, max(1, len(estimation_handles))),
-            frameon=False,
-            title=_cfg_get(self.cfg, "legend", "estimation_title", default="Estimation"),
-            title_fontsize="small",
-            fontsize="small",
-        )

@@ -35,6 +35,19 @@ def _outputs(*histories):
     return [_FakeOutput(history) for history in histories]
 
 
+def _titles(axes):
+    """Return the titles of the visible panels, in grid order."""
+    return [ax.get_title() for ax in axes.ravel() if ax.get_visible()]
+
+
+def _panel(axes, title):
+    """Return the visible panel titled *title*."""
+    for ax in axes.ravel():
+        if ax.get_visible() and ax.get_title() == title:
+            return ax
+    raise AssertionError(f"no panel titled {title!r}")
+
+
 class TestNormalisation:
     def test_fraction_of_update_runs_from_zero_to_one(self):
         history = np.array([[1.0, 2.0, 3.0]])
@@ -74,93 +87,208 @@ class TestNormalisation:
         assert ratio[0, 1] == pytest.approx(2.0)
 
 
-class TestParameterHistoryComparison:
-    def test_one_line_per_parameter_per_fit(self):
-        outputs = _outputs(
-            [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]],
-            [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]],
+class TestGrid:
+    def test_one_panel_per_parameter(self):
+        outputs = _outputs([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], [[1.0, 2.0], [3.0, 4.0]])
+        plot = ParameterHistoryComparison(
+            _cfg(parameter_names=["alpha", "beta"]), outputs, ["a", "b"]
         )
-        plot = ParameterHistoryComparison(_cfg(), outputs, ["a", "b"])
-        fig, ax = plot._make_figure()
-        # 2 parameters in the first fit + 3 in the second.
-        assert len(ax.lines) == 5
+        fig, axes = plot._make_figure()
+        assert _titles(axes) == ["alpha", "beta"]
         plt.close(fig)
 
-    def test_two_legends(self):
-        """Colour encodes the parameter, shape the estimation."""
-        outputs = _outputs([[1.0, 2.0], [3.0, 4.0]], [[1.0, 2.0], [3.0, 4.0]])
-        plot = ParameterHistoryComparison(_cfg(), outputs, ["a", "b"])
-        fig, ax = plot._make_figure()
-        assert len(fig.legends) == 2
-        titles = [legend.get_title().get_text() for legend in fig.legends]
-        assert titles == ["Parameter", "Estimation"]
+    def test_parameter_a_fit_does_not_estimate_has_no_curve(self):
+        """The second fit estimates only ``alpha``, so ``beta`` has one curve."""
+        outputs = _outputs([[1.0, 2.0], [3.0, 4.0]], [[1.0, 2.0]])
+        plot = ParameterHistoryComparison(
+            _cfg(parameter_names=["alpha", "beta"]), outputs, ["a", "b"]
+        )
+        fig, axes = plot._make_figure()
+        assert len(_panel(axes, "alpha").lines) == 2
+        assert len(_panel(axes, "beta").lines) == 1
         plt.close(fig)
 
-    def test_parameter_legend_has_one_entry_per_parameter(self):
-        outputs = _outputs([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]])
-        plot = ParameterHistoryComparison(_cfg(), outputs, ["a"])
-        fig, ax = plot._make_figure()
-        assert len(fig.legends[0].get_texts()) == 3
+    def test_parameter_no_fit_estimates_gets_no_panel(self):
+        outputs = _outputs([[1.0, 2.0], [3.0, 4.0]], [[5.0, 6.0], [7.0, 8.0]])
+        plot = ParameterHistoryComparison(
+            _cfg(parameter_names=["alpha", "beta", "gamma"]), outputs, ["a", "b"]
+        )
+        fig, axes = plot._make_figure()
+        assert _titles(axes) == ["alpha", "beta"]
         plt.close(fig)
 
-    def test_estimation_legend_has_one_entry_per_fit(self):
-        outputs = _outputs([[1.0, 2.0]], [[1.0, 2.0]], [[1.0, 2.0]])
-        plot = ParameterHistoryComparison(_cfg(), outputs, ["a", "b", "c"])
-        fig, ax = plot._make_figure()
-        labels = [text.get_text() for text in fig.legends[1].get_texts()]
-        assert labels == ["a", "b", "c"]
+    def test_panels_do_not_share_a_y_axis(self):
+        """One exploding parameter must not set the scale of the others."""
+        outputs = _outputs([[1.0, 2.0], [1.0, 1e6]])
+        plot = ParameterHistoryComparison(
+            _cfg(parameter_names=["small", "large"], normalize="none"), outputs, ["a"]
+        )
+        fig, axes = plot._make_figure()
+        assert _panel(axes, "small").get_ylim() != _panel(axes, "large").get_ylim()
         plt.close(fig)
 
-    def test_each_fit_gets_its_own_marker(self):
-        outputs = _outputs([[1.0, 2.0]], [[1.0, 2.0]], [[1.0, 2.0]])
-        plot = ParameterHistoryComparison(_cfg(), outputs, ["a", "b", "c"])
-        fig, ax = plot._make_figure()
-        markers = [line.get_marker() for line in ax.lines]
-        assert markers == MARKERS[:3]
-        plt.close(fig)
-
-    def test_same_parameter_keeps_its_colour_across_fits(self):
-        """Colour is keyed on the parameter index, so index 0 is one colour."""
-        outputs = _outputs([[1.0, 2.0], [3.0, 4.0]], [[1.0, 2.0], [3.0, 4.0]])
-        plot = ParameterHistoryComparison(_cfg(), outputs, ["a", "b"])
-        fig, ax = plot._make_figure()
-        # Lines 0 and 2 are parameter 0 of each fit.
-        assert ax.lines[0].get_color() == ax.lines[2].get_color()
-        # Lines 0 and 1 are different parameters of the same fit.
-        assert ax.lines[0].get_color() != ax.lines[1].get_color()
-        plt.close(fig)
-
-    def test_parameter_names_from_config(self):
+    def test_panels_share_the_x_axis(self):
         outputs = _outputs([[1.0, 2.0], [3.0, 4.0]])
-        plot = ParameterHistoryComparison(_cfg(parameter_names=["alpha", "beta"]), outputs, ["a"])
-        fig, ax = plot._make_figure()
-        labels = [text.get_text() for text in fig.legends[0].get_texts()]
-        assert labels == ["alpha", "beta"]
+        plot = ParameterHistoryComparison(_cfg(parameter_names=["a", "b"]), outputs, ["fit"])
+        fig, axes = plot._make_figure()
+        assert _panel(axes, "a").get_xlim() == _panel(axes, "b").get_xlim()
         plt.close(fig)
 
-    def test_extra_parameters_are_padded(self):
-        """A fit with more parameters than the config names gets ``p<i>``."""
+    def test_grid_wraps_at_the_configured_column_count(self):
         outputs = _outputs([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]])
-        plot = ParameterHistoryComparison(_cfg(parameter_names=["alpha"]), outputs, ["a"])
-        fig, ax = plot._make_figure()
-        labels = [text.get_text() for text in fig.legends[0].get_texts()]
-        assert labels == ["alpha", "p1", "p2"]
+        plot = ParameterHistoryComparison(
+            _cfg(parameter_names=["a", "b", "c"], figure={"ncols": 2}), outputs, ["fit"]
+        )
+        fig, axes = plot._make_figure()
+        assert axes.shape == (2, 2)
+        # The unused cell of the last row is hidden rather than left blank.
+        assert not axes[1, 1].get_visible()
         plt.close(fig)
 
-    def test_parameter_names_can_be_keyed_by_fit(self):
-        """A sweep's fits estimate different sets, so names can differ per fit."""
+    def test_parameter_blocks_name_the_rows(self):
+        """The blocks decide the names, in parameter-vector order."""
+        outputs = _outputs([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]])
+        plot = ParameterHistoryComparison(
+            _cfg(
+                parameter_blocks={
+                    "initial_state": ["x", "y"],
+                    "neptune_GM": ["GM"],
+                },
+            ),
+            outputs,
+            ["fit"],
+            parameter_sets=[["initial_state", "neptune_GM"]],
+        )
+        fig, axes = plot._make_figure()
+        assert _titles(axes) == ["x", "y", "GM"]
+        plt.close(fig)
+
+    def test_parameter_blocks_omit_parameters_a_fit_does_not_estimate(self):
+        outputs = _outputs(
+            [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]],
+            [[1.0, 2.0], [3.0, 4.0]],
+        )
+        plot = ParameterHistoryComparison(
+            _cfg(
+                parameter_blocks={
+                    "initial_state": ["x", "y"],
+                    "neptune_GM": ["GM"],
+                },
+            ),
+            outputs,
+            ["with GM", "state only"],
+            parameter_sets=[["initial_state", "neptune_GM"], ["initial_state"]],
+        )
+        fig, axes = plot._make_figure()
+        assert _titles(axes) == ["x", "y", "GM"]
+        assert len(_panel(axes, "GM").lines) == 1
+        plt.close(fig)
+
+    def test_parameter_blocks_are_deduplicated(self):
+        """Two libration orders share their dominant term, so it is one panel."""
+        outputs = _outputs(
+            [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [7.0, 8.0]],
+            [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [7.0, 8.0], [9.0, 1.0], [2.0, 3.0]],
+        )
+        plot = ParameterHistoryComparison(
+            _cfg(
+                parameter_blocks={
+                    "initial_state": ["x", "y"],
+                    "librations_order1": ["a1", "d1"],
+                    "librations_order2": ["a1", "d1", "a2", "d2"],
+                },
+            ),
+            outputs,
+            ["order 1", "order 2"],
+            parameter_sets=[
+                ["initial_state", "librations_order1"],
+                ["initial_state", "librations_order2"],
+            ],
+        )
+        fig, axes = plot._make_figure()
+        assert _titles(axes) == ["x", "y", "a1", "d1", "a2", "d2"]
+        # Both fits estimate the shared dominant term.
+        assert len(_panel(axes, "a1").lines) == 2
+        plt.close(fig)
+
+    def test_mismatched_parameter_blocks_fall_back_to_parameter_names(self):
+        """A config that disagrees with the fit must not mislabel a curve."""
+        outputs = _outputs([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]])
+        plot = ParameterHistoryComparison(
+            _cfg(
+                parameter_blocks={"initial_state": ["x", "y"]},
+                parameter_names=["alpha", "beta", "gamma"],
+            ),
+            outputs,
+            ["fit"],
+            parameter_sets=[["initial_state"]],
+        )
+        fig, axes = plot._make_figure()
+        assert _titles(axes) == ["alpha", "beta", "gamma"]
+        plt.close(fig)
+
+    def test_parameter_sets_must_match_the_number_of_fits(self):
+        outputs = _outputs([[1.0, 2.0]], [[1.0, 2.0]])
+        with pytest.raises(ValueError, match="parameter_sets has 1 entries"):
+            ParameterHistoryComparison(
+                _cfg(), outputs, ["a", "b"], parameter_sets=[["initial_state"]]
+            )
+
+
+class TestEncodings:
+    def test_each_fit_gets_its_own_colour_and_marker(self):
+        outputs = _outputs([[1.0, 2.0]], [[1.0, 2.0]], [[1.0, 2.0]])
+        plot = ParameterHistoryComparison(_cfg(parameter_names=["a"]), outputs, ["a", "b", "c"])
+        fig, axes = plot._make_figure()
+        lines = _panel(axes, "a").lines
+        assert [line.get_marker() for line in lines] == MARKERS[:3]
+        assert len({line.get_color() for line in lines}) == 3
+        plt.close(fig)
+
+    def test_a_fit_keeps_its_colour_across_panels(self):
         outputs = _outputs([[1.0, 2.0], [3.0, 4.0]], [[1.0, 2.0], [3.0, 4.0]])
         plot = ParameterHistoryComparison(
-            _cfg(parameter_names={"a": ["x", "y"], "b": ["x", "z"]}),
-            outputs,
-            ["a", "b"],
+            _cfg(parameter_names=["a", "b"]), outputs, ["first", "second"]
         )
-        fig, ax = plot._make_figure()
-        # The first fit that has the index names it.
-        labels = [text.get_text() for text in fig.legends[0].get_texts()]
-        assert labels == ["x", "y"]
+        fig, axes = plot._make_figure()
+        assert _panel(axes, "a").lines[0].get_color() == _panel(axes, "b").lines[0].get_color()
+        assert _panel(axes, "a").lines[0].get_color() != _panel(axes, "a").lines[1].get_color()
         plt.close(fig)
 
+    def test_one_legend_entry_per_fit(self):
+        outputs = _outputs([[1.0, 2.0]], [[1.0, 2.0]], [[1.0, 2.0]])
+        plot = ParameterHistoryComparison(_cfg(), outputs, ["a", "b", "c"])
+        fig, axes = plot._make_figure()
+        assert len(fig.legends) == 1
+        assert [text.get_text() for text in fig.legends[0].get_texts()] == ["a", "b", "c"]
+        plt.close(fig)
+
+    def test_legend_labels_come_from_the_parameter_labels(self):
+        outputs = _outputs([[1.0, 2.0]], [[1.0, 2.0]])
+        plot = ParameterHistoryComparison(
+            _cfg(
+                parameter_labels={"initial_state": "state", "neptune_GM": "GM"},
+            ),
+            outputs,
+            ["state + neptune_GM", "state only"],
+            parameter_sets=[["initial_state", "neptune_GM"], ["initial_state"]],
+        )
+        fig, axes = plot._make_figure()
+        assert [text.get_text() for text in fig.legends[0].get_texts()] == [
+            "state + GM",
+            "state",
+        ]
+        plt.close(fig)
+
+    def test_legend_can_be_disabled(self):
+        outputs = _outputs([[1.0, 2.0]])
+        plot = ParameterHistoryComparison(_cfg(legend={"enabled": False}), outputs, ["a"])
+        fig, axes = plot._make_figure()
+        assert not fig.legends
+        plt.close(fig)
+
+
+class TestConfiguration:
     def test_labels_must_match_the_number_of_fits(self):
         outputs = _outputs([[1.0, 2.0]], [[1.0, 2.0]])
         with pytest.raises(ValueError, match="labels has 1 entries"):
@@ -184,12 +312,12 @@ class TestParameterHistoryComparison:
 
     def test_default_normalisation_is_bounded(self):
         """The default must not let one parameter set the axis range."""
-        # A parameter starting at 1e-5 would swamp a relative-change axis.
         outputs = _outputs([[1e-5, 1e-3, 1e5], [1e8, 1e8 + 1.0, 1e8 + 2.0]])
-        plot = ParameterHistoryComparison(_cfg(), outputs, ["a"])
-        fig, ax = plot._make_figure()
-        for line in ax.lines:
-            assert np.all(np.abs(line.get_ydata()) <= 1.0 + 1e-12)
+        plot = ParameterHistoryComparison(_cfg(parameter_names=["a", "b"]), outputs, ["a"])
+        fig, axes = plot._make_figure()
+        for ax in axes.ravel():
+            for line in ax.lines:
+                assert np.all(np.abs(line.get_ydata()) <= 1.0 + 1e-12)
         plt.close(fig)
 
     def test_half_height_paper_size(self):
@@ -197,7 +325,7 @@ class TestParameterHistoryComparison:
         plot = ParameterHistoryComparison(
             _cfg(figure={"paper_size": "half_height"}), outputs, ["a"]
         )
-        fig, ax = plot._make_figure()
+        fig, axes = plot._make_figure()
         width, height = fig.get_size_inches()
         assert width == pytest.approx(8.27)
         assert height == pytest.approx(11.69 / 2)
@@ -205,7 +333,7 @@ class TestParameterHistoryComparison:
 
     def test_fit_without_history_is_skipped(self):
         outputs = _outputs([[1.0, 2.0]], np.zeros((0, 0)))
-        plot = ParameterHistoryComparison(_cfg(), outputs, ["a", "b"])
-        fig, ax = plot._make_figure()
-        assert len(ax.lines) == 1
+        plot = ParameterHistoryComparison(_cfg(parameter_names=["a"]), outputs, ["a", "b"])
+        fig, axes = plot._make_figure()
+        assert len(_panel(axes, "a").lines) == 1
         plt.close(fig)

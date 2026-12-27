@@ -34,12 +34,16 @@ from _figure_common import (
     select_matplotlib_backend,
     show_or_serve,
 )
-from omegaconf import DictConfig
+from omegaconf import DictConfig, OmegaConf
 from tudatpy.astro.time_representation import iso_string_to_epoch_time_object
 from tudatpy.estimation import estimation_analysis as est_an
 
 from orbitdet.data import KernelManager
-from orbitdet.estimation import read_divergence_report
+from orbitdet.estimation import (
+    fit_parameter_layout,
+    parameter_name_overrides,
+    read_divergence_report,
+)
 from orbitdet.reproducibility import enforce_initialization, initialize
 from orbitdet.simulation import get_environment
 from orbitdet.utility import load_tudat_object
@@ -83,13 +87,13 @@ def _load_estimation_output(cfg: DictConfig) -> est_an.EstimationOutput:
     return load_tudat_object(est_an.EstimationOutput, path)
 
 
-def _load_estimation_outputs(cfg: DictConfig) -> tuple[list, list[str]]:
-    """Load every fit named by ``cfg.estimation_outputs``, with its label.
+def _load_estimation_outputs(cfg: DictConfig) -> tuple[list, list[str], list[list[str]]]:
+    """Load every fit named by ``cfg.estimation_outputs``, with its label and parameters.
 
     A diverged fit has no parameters to plot, so it is dropped from the overlay -
-    and its label has to be dropped with it, or every fit after it would be
-    mislabelled.  The labels are positional, so they are filtered by the same
-    indices as the outputs.
+    and its label and parameter set have to be dropped with it, or every fit after
+    it would be mislabelled.  All three lists are positional, so they are
+    filtered by the same indices as the outputs.
     """
     paths = [str(path) for path in cfg.estimation_outputs]
     if not paths:
@@ -106,8 +110,18 @@ def _load_estimation_outputs(cfg: DictConfig) -> tuple[list, list[str]]:
             len(paths),
         )
 
+    parameter_sets = cfg.get("parameter_sets")
+    parameter_sets = [list(keys) for keys in parameter_sets] if parameter_sets is not None else None
+    if parameter_sets is not None and len(parameter_sets) != len(paths):
+        logger.warning(
+            "parameter_sets has %d entries but %d estimation output(s) were given.",
+            len(parameter_sets),
+            len(paths),
+        )
+
     outputs = []
     kept_labels = []
+    kept_parameter_sets = []
     for index, path in enumerate(paths):
         report = read_divergence_report(Path(path).parent)
         if report is not None:
@@ -121,10 +135,16 @@ def _load_estimation_outputs(cfg: DictConfig) -> tuple[list, list[str]]:
         outputs.append(load_tudat_object(est_an.EstimationOutput, path))
         if labels is not None and index < len(labels):
             kept_labels.append(str(labels[index]))
+        if parameter_sets is not None and index < len(parameter_sets):
+            kept_parameter_sets.append(parameter_sets[index])
 
     if not outputs:
         raise ValueError("Every fit named by cfg.estimation_outputs diverged; nothing to overlay.")
-    return outputs, (kept_labels if labels is not None else None)
+    return (
+        outputs,
+        kept_labels if labels is not None else None,
+        kept_parameter_sets if parameter_sets is not None else None,
+    )
 
 
 def _inject_epochs(cfg: DictConfig, ctx) -> None:
@@ -154,6 +174,86 @@ def _furnish_kernels(cfg: DictConfig) -> None:
     km.furnish()
 
 
+def _needs_derived_parameter_names(builder, cfg: DictConfig) -> bool:
+    """Whether the plotter labels parameters the figure config does not name."""
+    if not getattr(builder, "uses_parameter_names", False):
+        return False
+    return cfg.get("parameter_names") is None and cfg.get("parameter_name_overrides") is None
+
+
+def _with_derived_parameter_names(cfg: DictConfig, builder, fit_dir: Path) -> DictConfig:
+    """Return ``cfg`` with the fit's parameter names filled in.
+
+    An ``EstimationOutput`` carries no parameter identifiers, so a figure that
+    labels its parameters has to recover them from the fit's saved
+    ``config.yaml``.  The parameter set is rebuilt from that config and each
+    non-state block is named from
+    :data:`~orbitdet.estimation.naming.PARAMETER_DISPLAY_NAMES`.
+
+    The names are injected as ``parameter_name_overrides`` rather than as
+    ``parameter_names``, so the plotter keeps its own defaults for the state
+    block: those depend on the frame the figure draws in, which the fit's config
+    does not know.
+
+    A figure config that already sets ``parameter_names`` or
+    ``parameter_name_overrides`` keeps them; the derived names only fill in what
+    the config leaves unset.  A fit with no saved config is plotted with the
+    plotter's defaults, which is what every figure did before this existed.
+
+    Parameters
+    ----------
+    cfg : DictConfig
+        The run configuration, which is the figure's own config.
+    builder : type
+        The plotter class, consulted for whether it labels parameters at all.
+    fit_dir : Path
+        The fit's run directory, holding ``config.yaml`` and the artifact.
+
+    Returns
+    -------
+    DictConfig
+        A writable copy of ``cfg`` with the derived overrides merged in.  The
+        original is left untouched because ``initialize`` froze it.
+    """
+    if not _needs_derived_parameter_names(builder, cfg):
+        logger.info(
+            "Not deriving parameter names from the fit: the plotter labels no parameters, "
+            "or the figure config already names them."
+        )
+        return cfg
+
+    try:
+        layout = fit_parameter_layout(fit_dir)
+    except Exception:
+        # A figure is a downstream artifact: a fit whose config no longer
+        # rebuilds should still be plotted, with the plotter's own labels, and
+        # the reason recorded rather than failing the stage.
+        logger.warning(
+            "Could not rebuild the parameter set of the fit at %s; falling back to the "
+            "plotter's default parameter labels.",
+            fit_dir,
+            exc_info=True,
+        )
+        return cfg
+    if layout is None:
+        return cfg
+
+    overrides = parameter_name_overrides(layout)
+    if not overrides:
+        return cfg
+
+    logger.info(
+        "Derived parameter names from %s: %s",
+        fit_dir / "config.yaml",
+        {index: name for index, name in sorted(overrides.items())},
+    )
+    # ``initialize`` froze the config, so the overrides go into a copy rather
+    # than into the run config itself.
+    merged = OmegaConf.create(OmegaConf.to_container(cfg, resolve=True))
+    merged.parameter_name_overrides = overrides
+    return merged
+
+
 @hydra.main(
     version_base=None,
     config_path="../conf",
@@ -181,8 +281,8 @@ def main(cfg: DictConfig):
     # before the single-output divergence check below.
     if figure_cfg.get("plotter") in MULTI_OUTPUT_PLOTTERS:
         logger.info("Plotting figure '%s'...", name)
-        outputs, labels = _load_estimation_outputs(cfg)
-        builder(figure_cfg, outputs, labels).plot()
+        outputs, labels, parameter_sets = _load_estimation_outputs(cfg)
+        builder(figure_cfg, outputs, labels, parameter_sets).plot()
         logger.info("Figure '%s' written to %s", name, output_dir())
         show_or_serve(cfg)
         return
@@ -198,14 +298,25 @@ def main(cfg: DictConfig):
     estimation_output = _load_estimation_output(cfg)
 
     logger.info("Plotting figure '%s'...", name)
+    fit_dir = Path(cfg.estimation_output).parent
     if getattr(builder, "requires_environment", False):
         # The RSW-frame plotters rebuild the system of bodies, so they need the
         # epochs on the context and the kernels in the pool first.
         _inject_epochs(cfg, ctx)
         _furnish_kernels(cfg)
         bodies = get_environment(cfg, ctx)
+        # The fit's parameter set is rebuilt from its own saved config, so the
+        # labels describe the parameters that fit estimated rather than the ones
+        # the figure's config happens to name.
+        figure_cfg = _with_derived_parameter_names(figure_cfg, builder, fit_dir)
         builder(figure_cfg, estimation_output, bodies, ctx).plot()
     else:
+        # A figure that labels parameters but names none gets them from the fit,
+        # which needs the kernels the parameter-set rebuild resolves ephemerides
+        # from.
+        if _needs_derived_parameter_names(builder, figure_cfg):
+            _furnish_kernels(cfg)
+        figure_cfg = _with_derived_parameter_names(figure_cfg, builder, fit_dir)
         builder(figure_cfg, estimation_output).plot()
     logger.info("Figure '%s' written to %s", name, output_dir())
 

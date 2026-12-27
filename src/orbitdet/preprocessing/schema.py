@@ -348,6 +348,26 @@ STANDARD_DATAFRAME_COLUMNS: tuple[ColumnSpec, ...] = (
         True,
         "Academic reference documenting the observations.",
     ),
+    ColumnSpec(
+        "reference_citation",
+        "object",
+        False,
+        "Short author-year label for the reference, e.g. 'Veiga et al. (1996)'. "
+        "A table that names a source shows this rather than the first line of "
+        "the full record, which is a wrapped author list for several datasets. "
+        "Null when the source states no year, in which case the table falls back "
+        "to the first line of 'reference'.",
+    ),
+    ColumnSpec(
+        "reference_key",
+        "object",
+        False,
+        "APA in-text citation of the reference, e.g. 'Jacobson (1991)' or "
+        "'Stone & Harris (2000)'. This is the grouping key: APA abbreviates a "
+        "list of three or more authors to the first and 'et al.', so the label "
+        "is short and does not vary with how many authors the source listed. "
+        "Null when the source states no author.",
+    ),
     # -- Measurement semantics ---------------------------------------------
     ColumnSpec(
         "observation_type",
@@ -480,6 +500,31 @@ STANDARD_DATAFRAME_COLUMNS: tuple[ColumnSpec, ...] = (
         "uncertainties are diagonal in.",
         "rad",
     ),
+    ColumnSpec(
+        "g_mag",
+        "float64",
+        False,
+        "Apparent magnitude in the Gaia G band at the observation. Present only "
+        "for sources that report photometry (Gaia); constant within a transit.",
+        "mag",
+    ),
+    ColumnSpec(
+        "g_mag_reduced",
+        "float64",
+        False,
+        "G-band magnitude reduced to zero solar phase angle and unit distance, "
+        "which removes the phase function and leaves the albedo and the "
+        "cross-section. Present only for sources that report photometry (Gaia).",
+        "mag",
+    ),
+    ColumnSpec(
+        "phase_angle",
+        "float64",
+        False,
+        "Sun-target-observer phase angle at the observation. Present only for "
+        "sources that report it (Gaia).",
+        "rad",
+    ),
     # -- Provenance of the built set ----------------------------------------
     ColumnSpec(
         OBSERVATION_SET_INDEX_COLUMN,
@@ -518,6 +563,7 @@ ANGLE_COLUMNS: tuple[str, ...] = (
     "first_uncertainty",
     "second_uncertainty",
     "scan_angle",
+    "phase_angle",
 )
 
 #: Columns where :data:`NOT_GIVEN` is a legal value.

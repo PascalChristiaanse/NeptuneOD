@@ -256,6 +256,13 @@ class GaiaSource:
         scan_angle = self._optional_column(table, "position_angle_scan", usable)
         first_uncertainty = self._combined_uncertainty(table, "ra", usable)
         second_uncertainty = self._combined_uncertainty(table, "dec", usable)
+        # Photometry is per transit rather than per observation, so every row of
+        # a transit carries the same value.  It is duplicated rather than
+        # reduced because the frame is per observation and a diagnostic that
+        # correlates a residual with the magnitude needs it on the same row.
+        g_mag = self._optional_column(table, "g_mag", usable)
+        g_mag_reduced = self._optional_column(table, "g_mag_reduced", usable)
+        phase_angle = self._optional_column(table, "phase_angle", usable)
 
         equinox = str(dataset_cfg.get("epoch_of_equinox") or "ICRS")
         records = [
@@ -268,6 +275,8 @@ class GaiaSource:
                 "data_source": DataSource.GAIA_ARCHIVE.value,
                 "source_set_id": identifier,
                 "reference": str(dataset_cfg.get("reference") or "Gaia Collaboration, FPR"),
+                "reference_citation": dataset_cfg.get("reference_citation"),
+                "reference_key": dataset_cfg.get("reference_key"),
                 "observation_type": ObservationType.ABSOLUTE.value,
                 "coordinate_kind": "ra_dec",
                 # Gaia observes from a spacecraft, not from the ground.
@@ -286,6 +295,9 @@ class GaiaSource:
                 "first_uncertainty": first_uncertainty[index],
                 "second_uncertainty": second_uncertainty[index],
                 "scan_angle": scan_angle[index],
+                "g_mag": g_mag[index],
+                "g_mag_reduced": g_mag_reduced[index],
+                "phase_angle": phase_angle[index],
             }
             for index, (epoch_value, ra_value, dec_value) in enumerate(
                 zip(epochs[usable].tolist(), ra[usable].tolist(), dec[usable].tolist())

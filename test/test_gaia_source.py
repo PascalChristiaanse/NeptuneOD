@@ -127,6 +127,49 @@ class TestGaiaSpecificColumns:
         assert frame["first_uncertainty"].iloc[0] == pytest.approx(1.0e-6)
 
 
+class TestPhotometryColumns:
+    """The photometry the residual-systematics diagnostics correlate against.
+
+    Gaia reports the G magnitude per transit rather than per observation, so the
+    value is duplicated onto every row of its transit.  The frame is per
+    observation, and a diagnostic that correlates a residual with the magnitude
+    needs both on the same row.
+    """
+
+    @pytest.fixture
+    def photometry_table(self, gaia_table):
+        table = gaia_table.copy()
+        table["g_mag"] = [13.30, 13.30, 13.35]
+        table["g_mag_reduced"] = [-1.44, -1.44, -1.39]
+        table["phase_angle"] = [0.025, 0.025, 0.031]
+        return table
+
+    def test_the_three_columns_are_carried(self, photometry_table):
+        frame = make_source(photometry_table).frame_from_table(photometry_table, gaia_config())
+
+        assert frame["g_mag"].tolist() == [13.30, 13.30]
+        assert frame["g_mag_reduced"].tolist() == [-1.44, -1.44]
+        assert frame["phase_angle"].tolist() == [0.025, 0.025]
+
+    def test_a_missing_photometry_column_is_tolerated(self, gaia_table):
+        # A local-archive read may not carry photometry, and that must not make
+        # the whole frame invalid - the magnitude diagnostic reports NaN instead.
+        frame = make_source(gaia_table).frame_from_table(gaia_table, gaia_config())
+
+        assert frame["g_mag"].isna().all()
+        assert frame["g_mag_reduced"].isna().all()
+        assert frame["phase_angle"].isna().all()
+        assert verify(frame) == []
+
+    def test_a_non_finite_magnitude_becomes_null(self, photometry_table):
+        photometry_table.loc[0, "g_mag"] = np.nan
+
+        frame = make_source(photometry_table).frame_from_table(photometry_table, gaia_config())
+
+        assert np.isnan(frame["g_mag"].iloc[0])
+        assert frame["g_mag"].iloc[1] == pytest.approx(13.30)
+
+
 class TestIdentifierConventions:
     def test_the_receiver_is_named_gaia(self, gaia_table):
         frame = make_source(gaia_table).frame_from_table(gaia_table, gaia_config())

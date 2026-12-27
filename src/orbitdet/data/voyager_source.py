@@ -128,6 +128,8 @@ class VoyagerSource:
                 "data_source": DataSource.VOYAGER.value,
                 "source_set_id": identifier,
                 "reference": dataset_cfg.get("reference") or identifier,
+                "reference_citation": dataset_cfg.get("reference_citation"),
+                "reference_key": dataset_cfg.get("reference_key"),
                 "observation_type": ObservationType.ABSOLUTE.value,
                 "coordinate_kind": "ra_dec",
                 "frame_center": parameters["frame_center"].value,

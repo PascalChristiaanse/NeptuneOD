@@ -1351,6 +1351,13 @@ class NSDBFormatter:
         observation_type = normalize_observation_type(record.contents.get("type"))
         relative_to = _relative_to_object(record)
         reference = _coalesce(record.reference)
+        citation = next(
+            (entry.citation for entry in record.references if entry.citation), None
+        )
+        reference_key = next(
+            (entry.apa_citation for entry in record.references if entry.apa_citation),
+            None,
+        )
         reduction = normalize_catalogue(parameters.get("reduction"))
 
         rows: list[dict[str, object]] = []
@@ -1362,6 +1369,8 @@ class NSDBFormatter:
                     "data_source": DataSource.NSDB.value,
                     "source_set_id": record.identifier,
                     "reference": reference,
+                    "reference_citation": citation,
+                    "reference_key": reference_key,
                     "observation_type": observation_type.value,
                     "coordinate_kind": coordinate_kind.value,
                     "frame_center": frame_center.value,

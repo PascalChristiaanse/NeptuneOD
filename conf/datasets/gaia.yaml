@@ -2,6 +2,13 @@ identifier: gaia_triton
 
 type: gaia
 target: Triton
+# Gaia's astrometry is published by the Gaia Collaboration; the FPR is the
+# Focused Product Release the archive serves.  Naming it here rather than
+# relying on the reader's fallback is what lets the bibliography table and any
+# table grouped by ``reference_key`` show Gaia as a cited source.
+reference: "Gaia Collaboration, FPR"
+reference_citation: "Gaia Collaboration (2023)"
+reference_key: "Gaia Collaboration (2023)"
 # Gaia source_id for Triton (from the Gaia FPR archive)
 source_ids: [-4293959295]
 

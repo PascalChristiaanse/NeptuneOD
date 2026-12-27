@@ -7,7 +7,7 @@ from .dependent_variable_differenced import (
     DifferencedDependentVariablesPerResult,
 )
 from .envelope import envelope_window_seconds, moving_window_extrema, moving_window_max
-from .error_ratio import TrueToFormalErrorRatio
+from .error_ratio import TrueToFormalErrorRatio, TrueToFormalErrorRatioComparison
 from .estimation_base import EstimationPlot
 from .gaia_transit_errors import GaiaTransitErrorComponents
 from .palettes import DEFAULT_PALETTE, PALETTES, palette
@@ -15,7 +15,10 @@ from .parameter_correlation_heatmap import ParameterCorrelationHeatmap
 from .parameter_history_comparison import ParameterHistoryComparison
 from .parameter_history_per_iteration import ParameterHistoryPerIteration
 from .propagated_formal_errors_cartesian import PropagatedFormalErrorsCartesian
-from .propagated_formal_errors_rsw import PropagatedFormalErrorsRSW
+from .propagated_formal_errors_rsw import (
+    PropagatedFormalErrorsRSW,
+    PropagatedFormalErrorsRSWComparison,
+)
 from .residual_base import ResidualPlot
 from .residual_density import ResidualDensity
 from .residual_histogram import ResidualHistogram, ResidualScanHistogram
@@ -24,7 +27,15 @@ from .residual_psd import ResidualsPSD
 from .residual_qq import ResidualQQ
 from .residual_rms_per_iteration import ResidualRMSPerIteration
 from .residual_scatter import ResidualScatter
-from .residuals import NormalizedResiduals, NormalizedResidualScan, Residuals, ResidualsScan
+from .residuals import (
+    NormalizedResiduals,
+    NormalizedResidualsByCluster,
+    NormalizedResidualScan,
+    NormalizedResidualsComparison,
+    Residuals,
+    ResidualsAnnualPhase,
+    ResidualsScan,
+)
 from .RSW_distance import (
     RSWDistance,
     RSWDistanceComparison,
@@ -52,8 +63,10 @@ from .validation import (
 )
 from .whitened_residuals import (
     MahalanobisResiduals,
+    MahalanobisResidualsComparison,
     SymmetricWhitenedResiduals,
     WhitenedResidualScatter,
+    WhitenedResidualScatterComparison,
 )
 
 __all__ = [
@@ -70,6 +83,7 @@ __all__ = [
     "DifferencedDependentVariables",
     "DifferencedDependentVariablesPerResult",
     "TrueToFormalErrorRatio",
+    "TrueToFormalErrorRatioComparison",
     "envelope_window_seconds",
     "moving_window_extrema",
     "moving_window_max",
@@ -85,14 +99,20 @@ __all__ = [
     "ParameterHistoryPerIteration",
     "PropagatedFormalErrorsCartesian",
     "PropagatedFormalErrorsRSW",
+    "PropagatedFormalErrorsRSWComparison",
     "Residuals",
+    "ResidualsAnnualPhase",
     "ResidualsScan",
     "NormalizedResiduals",
+    "NormalizedResidualsByCluster",
+    "NormalizedResidualsComparison",
     "NormalizedResidualScan",
     "AssignedSigmaComparison",
     "WhitenedResidualScatter",
+    "WhitenedResidualScatterComparison",
     "SymmetricWhitenedResiduals",
     "MahalanobisResiduals",
+    "MahalanobisResidualsComparison",
     "ResidualHistogram",
     "ResidualScanHistogram",
     "ResidualOutlierRejection",

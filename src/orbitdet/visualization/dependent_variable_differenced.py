@@ -11,7 +11,13 @@ from orbitdet.visualization.base import (
     _set_suptitle,
     finalize_layout,
 )
-from orbitdet.visualization.RSW_distance import add_panel_legend, color_collection, color_for
+from orbitdet.visualization.RSW_distance import (
+    add_panel_legend,
+    color_collection,
+    color_for,
+    envelope_series,
+    plot_envelope,
+)
 from orbitdet.visualization.simulation_base import SimulationPlot, _cfg_get
 
 
@@ -263,6 +269,24 @@ class DifferencedDependentVariables(SimulationPlot):
         except Exception:
             pass
 
+        # Components whose difference is an angle, and so only meaningful
+        # modulo a full turn.  Named by panel index in the figure config, e.g.
+        # ``axes.wrap_components: [5]`` for the true longitude of a modified
+        # equinoctial state.  Without wrapping, a difference that crosses the
+        # branch cut draws as a jump across the whole panel.
+        wrap_components = {
+            int(index)
+            for index in (_cfg_get(plot_cfg, "axes", "wrap_components", default=[]) or [])
+        }
+        unknown = wrap_components - set(range(number_of_plots))
+        if unknown:
+            raise ValueError(
+                f"axes.wrap_components names panel(s) {sorted(unknown)} but the "
+                f"figure has {number_of_plots} panel(s)."
+            )
+
+        colors = color_collection(plot_cfg)
+
         # Plot each component with all comparisons overlaid
         for i in range(number_of_plots):
             # Per-component title (configurable), with fallback to default
@@ -284,16 +308,32 @@ class DifferencedDependentVariables(SimulationPlot):
                 pass
 
             if i < number_of_plots - 1:
-                x_data = epochs
                 axes[i].tick_params(axis="x", which="both", labelbottom=False)
             else:
-                x_data = _seconds_since_j2000_to_datetimes(epochs)
                 axes[i].set_xlabel(x_label)
                 _configure_datetime_axis(axes[i])
 
-            # Plot each comparison as a separate line
-            for difference, name in zip(difference_dicts, comparison_names):
-                axes[i].plot(x_data, difference[:, i], label=name)
+            # Plot each comparison as a separate line.  A configured
+            # ``styling.envelope_days`` reduces each series to its
+            # moving-window extrema first: the difference oscillates at the
+            # orbital period, so plotting every sample would alias into a solid
+            # band that hides the other series.
+            band_alpha = float(_cfg_get(plot_cfg, "styling", "envelope_alpha", default=0.25))
+            for index, (difference, name) in enumerate(zip(difference_dicts, comparison_names)):
+                values = difference[:, i]
+                if i in wrap_components:
+                    values = wrap_to_pi(values)
+                centres, low, high, mode = envelope_series(plot_cfg, epochs, values)
+                plot_envelope(
+                    axes[i],
+                    _seconds_since_j2000_to_datetimes(centres),
+                    low,
+                    high,
+                    mode,
+                    color=color_for(colors, index),
+                    label=name,
+                    band_alpha=band_alpha,
+                )
             axes[i].set_title(component_title)
             axes[i].set_ylabel(y_labels[i])
             axes[i].grid()
@@ -520,22 +560,30 @@ class DifferencedDependentVariablesPerResult(SimulationPlot):
                 pass
 
             if i < number_of_plots - 1:
-                x_data = target_epochs
                 axes[i].tick_params(axis="x", which="both", labelbottom=False)
             else:
-                x_data = _seconds_since_j2000_to_datetimes(target_epochs)
                 axes[i].set_xlabel(x_label)
                 _configure_datetime_axis(axes[i])
 
+            # A configured ``styling.envelope_days`` reduces each series to its
+            # moving-window extrema first.  The difference oscillates at the
+            # orbital period, so plotting every sample would alias into a solid
+            # band that hides the other series.
+            band_alpha = float(_cfg_get(plot_cfg, "styling", "envelope_alpha", default=0.25))
             for index, ((_, difference), label) in enumerate(zip(differences, self.labels)):
                 values = difference[:, i]
                 if i in wrap_components:
                     values = wrap_to_pi(values)
-                axes[i].plot(
-                    x_data,
-                    values,
-                    label=label,
+                centres, low, high, mode = envelope_series(plot_cfg, target_epochs, values)
+                plot_envelope(
+                    axes[i],
+                    _seconds_since_j2000_to_datetimes(centres),
+                    low,
+                    high,
+                    mode,
                     color=color_for(colors, index),
+                    label=label,
+                    band_alpha=band_alpha,
                 )
             axes[i].axhline(0.0, color="black", linewidth=0.8, alpha=0.5)
             axes[i].set_title(component_title)

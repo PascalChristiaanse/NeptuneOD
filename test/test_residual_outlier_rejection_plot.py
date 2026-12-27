@@ -57,18 +57,20 @@ def _set(epochs, residuals, reference_point):
     return single_set
 
 
-def _access(rejected_epochs=()):
-    """Two observatories; the given epochs are dropped from their sets.
+def _access(rejected_epochs=(), station="673"):
+    """One observatory; the given epochs are dropped from its set.
 
     Dropping an epoch from the set is exactly what the outlier engine does, so
-    the access layer marks the corresponding frame row as rejected.
+    the access layer marks the corresponding frame row as rejected.  ``station``
+    is the observatory code, which is what a scoped threshold's ``select`` query
+    matches on.
     """
     all_epochs = [1.0, 2.0, 3.0]
     residuals = np.array([[1e-6, 2e-6], [3e-6, 4e-6], [5e-6, 6e-6]])
     keep = [i for i, epoch in enumerate(all_epochs) if epoch not in rejected_epochs]
-    set_a = _set([all_epochs[i] for i in keep], residuals[keep], "673")
+    set_a = _set([all_epochs[i] for i in keep], residuals[keep], station)
 
-    frame = build_frame([_record(epoch) for epoch in all_epochs])
+    frame = build_frame([_record(epoch, station) for epoch in all_epochs])
     frame[OBSERVATION_SET_INDEX_COLUMN] = [0.0, 0.0, 0.0]
     return ObservationAccess.build(obs.ObservationCollection([set_a]), frame)
 
@@ -122,8 +124,9 @@ class TestResidualOutlierRejection:
         assert -1.5 in levels
         plt.close(fig)
 
-    def test_scoped_thresholds_both_drawn(self):
-        access = _access(rejected_epochs=(2.0,))
+    def test_scoped_threshold_drawn_when_the_frame_matches(self):
+        """A scoped band is drawn when the plotted rows fall inside its scope."""
+        access = _access(rejected_epochs=(2.0,), station="Voyager 2")
         cfg = _cfg(
             include_rejected=True,
             outlier_rejection={
@@ -133,14 +136,50 @@ class TestResidualOutlierRejection:
                         "threshold_arcsec": 5,
                         "select": "observatory_code == 'Voyager 2'",
                     },
-                    {"type": "residual_threshold", "threshold_arcsec": 1.5},
+                    {
+                        "type": "residual_threshold",
+                        "threshold_arcsec": 1.5,
+                        "select": "observatory_code != 'Voyager 2'",
+                    },
                 ]
             },
         )
         plot = ResidualOutlierRejection(cfg, access)
         fig, axs = plot._make_figure()
         levels = {line.get_ydata()[0] for line in axs[0].lines}
-        assert {5.0, -5.0, 1.5, -1.5} <= levels
+        assert {5.0, -5.0} <= levels
+        assert not {1.5, -1.5} & levels
+        plt.close(fig)
+
+    def test_scoped_threshold_skipped_when_the_frame_is_outside_its_scope(self):
+        """A band that scopes out every plotted row is not drawn.
+
+        The Voyager 2 figure shows only Voyager 2, so the 1.5" band that scopes
+        the spacecraft out must not appear on it.
+        """
+        access = _access(rejected_epochs=(2.0,), station="673")
+        cfg = _cfg(
+            include_rejected=True,
+            outlier_rejection={
+                "strategies": [
+                    {
+                        "type": "residual_threshold",
+                        "threshold_arcsec": 5,
+                        "select": "observatory_code == 'Voyager 2'",
+                    },
+                    {
+                        "type": "residual_threshold",
+                        "threshold_arcsec": 1.5,
+                        "select": "observatory_code != 'Voyager 2'",
+                    },
+                ]
+            },
+        )
+        plot = ResidualOutlierRejection(cfg, access)
+        fig, axs = plot._make_figure()
+        levels = {line.get_ydata()[0] for line in axs[0].lines}
+        assert {1.5, -1.5} <= levels
+        assert not {5.0, -5.0} & levels
         plt.close(fig)
 
     def test_non_threshold_strategies_are_ignored(self):

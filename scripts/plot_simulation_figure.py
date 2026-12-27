@@ -20,7 +20,9 @@ figure needs (plotter, styling, artifact paths) lives in that one file, and its
 stem is the figure's name.
 
 The figure is written to ``<hydra.run.dir>/<output_file stem>.pdf`` plus a
-``.fig`` pickle for interactive inspection.
+``.fig`` pickle for interactive inspection.  The rule passes ``output_file`` as
+a Hydra override, so the rule's declared output and the file the plotter writes
+cannot drift apart; a standalone run falls back to the config's stem.
 
 Dependent-variable figures
 --------------------------
@@ -57,6 +59,15 @@ result object, because the arrays come from a covariance propagation.  They read
 an ``.npz`` archive named by ``cfg.formal_errors`` (written by the estimation
 stage) with the keys ``epochs``, ``formal_errors``, ``formal_errors_rsw``,
 ``rsw_components`` and ``rsw_sigma``.
+
+``propagated_formal_errors_rsw_comparison`` is the multi-archive form: it reads
+a *list* of archives from ``cfg.formal_errors`` and overlays one curve per
+archive in each RSW panel, which is how several fits' formal errors are compared
+on one figure.  ``true_to_formal_error_ratio_comparison`` reads the same list and
+overlays the true-to-formal ratio instead, which is how several fits' agreement
+with their own uncertainty budget is compared.  Archives whose fit diverged are
+dropped, together with their labels, because a diverged fit has no covariance to
+propagate.
 """
 
 import logging
@@ -76,7 +87,7 @@ from _figure_common import (
 from omegaconf import DictConfig
 from tudatpy.dynamics import propagation as prop
 
-from orbitdet.data import KernelManager
+from orbitdet.data.kernel import KernelManager
 from orbitdet.estimation import read_divergence_report
 from orbitdet.reproducibility import enforce_initialization, initialize
 from orbitdet.utility import load_tudat_object
@@ -86,12 +97,14 @@ from orbitdet.visualization import (
     DifferencedDependentVariablesPerResult,
     PropagatedFormalErrorsCartesian,
     PropagatedFormalErrorsRSW,
+    PropagatedFormalErrorsRSWComparison,
     RSWDistance,
     RSWDistanceComparison,
     RSWDistanceDifference,
     RSWDistanceWithUncertainty,
     StateHistory3D,
     TrueToFormalErrorRatio,
+    TrueToFormalErrorRatioComparison,
 )
 
 logger = logging.getLogger(__name__)
@@ -106,13 +119,16 @@ FIGURE_BUILDERS = {
     "DependentVariable": DependentVariable,
     "DifferencedDependentVariables": DifferencedDependentVariables,
     "DifferencedDependentVariablesPerResult": DifferencedDependentVariablesPerResult,
+    "DifferencedDependentVariablesBetweenResults": DifferencedDependentVariables,
     "RSWDistance": RSWDistance,
     "RSWDistanceComparison": RSWDistanceComparison,
     "RSWDistanceDifference": RSWDistanceDifference,
     "PropagatedFormalErrorsCartesian": PropagatedFormalErrorsCartesian,
     "PropagatedFormalErrorsRSW": PropagatedFormalErrorsRSW,
+    "PropagatedFormalErrorsRSWComparison": PropagatedFormalErrorsRSWComparison,
     "RSWDistanceWithUncertainty": RSWDistanceWithUncertainty,
     "TrueToFormalErrorRatio": TrueToFormalErrorRatio,
+    "TrueToFormalErrorRatioComparison": TrueToFormalErrorRatioComparison,
 }
 
 #: Plotters that read the ``.npz`` archive instead of the simulation result.
@@ -121,6 +137,14 @@ ARRAY_PLOTTERS = {
     "PropagatedFormalErrorsRSW",
     "RSWDistanceWithUncertainty",
     "TrueToFormalErrorRatio",
+}
+
+#: Array plotters that overlay several ``.npz`` archives, read from
+#: ``cfg.formal_errors``.  Each archive is one fit's propagated covariance, so
+#: the overlay compares the formal errors of several fits on one figure.
+MULTI_ARRAY_PLOTTERS = {
+    "PropagatedFormalErrorsRSWComparison",
+    "TrueToFormalErrorRatioComparison",
 }
 
 #: Plotters that plot a single dependent variable selected by index.
@@ -142,12 +166,24 @@ PER_RESULT_DIFFERENCED_PLOTTERS = {"DifferencedDependentVariablesPerResult"}
 #: ``cfg.simulation_results``.
 DIFFERENCE_PLOTTERS = {"RSWDistanceDifference"}
 
+#: Plotters that difference the *same* dependent variable between a reference
+#: result and one or more comparison results.  Where
+#: ``DifferencedDependentVariablesPerResult`` differences two variables inside
+#: each result, this differences one variable across results: the reference is
+#: ``cfg.simulation_result``, the comparisons are ``cfg.simulation_results``,
+#: and ``dependent_variable_index`` selects the variable in both.
+BETWEEN_RESULT_DIFFERENCED_PLOTTERS = {"DifferencedDependentVariablesBetweenResults"}
+
 #: Plotters that read the single result named by ``cfg.simulation_result``.
 #: Only these can be replaced by a divergence notice: the overlay plotters read
 #: ``cfg.simulation_results`` and drop the diverged fits from the overlay
 #: instead, because the remaining fits are still worth drawing.
 SINGLE_RESULT_PLOTTERS = (
-    DEPENDENT_VARIABLE_PLOTTERS | DIFFERENCED_PLOTTERS | DIFFERENCE_PLOTTERS | {"StateHistory3D"}
+    DEPENDENT_VARIABLE_PLOTTERS
+    | DIFFERENCED_PLOTTERS
+    | DIFFERENCE_PLOTTERS
+    | BETWEEN_RESULT_DIFFERENCED_PLOTTERS
+    | {"StateHistory3D"}
 )
 
 
@@ -309,6 +345,56 @@ def _load_formal_errors(cfg: DictConfig) -> dict:
         return {key: archive[key] for key in archive.files}
 
 
+def _load_formal_errors_multi(cfg: DictConfig) -> tuple[list[dict], list[str] | None]:
+    """Load every ``.npz`` archive named by ``cfg.formal_errors``, in order.
+
+    The multi-archive counterpart of :func:`_load_formal_errors`.  A fit that
+    diverged has no covariance to propagate, so its archive is only a zero-byte
+    placeholder and cannot be loaded; those are dropped, and their labels with
+    them, exactly as :func:`_load_results_with_labels` does for trajectories.
+
+    ``series_order`` is applied last, so it indexes the surviving archives: a
+    figure that reorders its curves does not have to know which fits diverged.
+    """
+    paths = [str(path) for path in cfg.formal_errors]
+    if not paths:
+        raise ValueError("cfg.formal_errors is empty; nothing to overlay.")
+
+    diverged = _diverged_indices(paths)
+    if diverged:
+        logger.warning(
+            "Skipping %d diverged fit(s) with no propagated covariance: %s",
+            len(diverged),
+            ", ".join(paths[index] for index in sorted(diverged)),
+        )
+
+    archives = []
+    for index, path in enumerate(paths):
+        if index in diverged:
+            continue
+        logger.info("Loading formal errors from %s", path)
+        with np.load(path) as archive:
+            archives.append({key: archive[key] for key in archive.files})
+    if not archives:
+        raise ValueError(
+            "Every fit named by cfg.formal_errors diverged; nothing to overlay."
+        )
+
+    labels = cfg.get("labels")
+    if labels is not None:
+        labels = list(labels)
+        if len(labels) == len(paths):
+            labels = [label for index, label in enumerate(labels) if index not in diverged]
+        # A mismatch is the rule's bug, not the fit's; keep the labels as given
+        # so the error surfaces rather than being silently truncated.
+
+    order = _series_order(cfg, len(archives))
+    archives = [archives[index] for index in order]
+    if labels is not None and len(labels) == len(order):
+        labels = [labels[index] for index in order]
+    return archives, labels
+
+
 def _select_dependent_variable(result: prop.SimulationResults, index: int):
     """Return the dependent-variable settings at ``index`` in the saved order."""
     settings = list(result.ordered_dependent_variable_settings.values())
@@ -336,6 +422,31 @@ def _build_array_figure(plotter_name: str, figure_cfg: DictConfig, arrays: dict)
             figure_cfg, epochs, arrays["rsw_components"], arrays["rsw_sigma"]
         )
     raise ValueError(f"'{plotter_name}' is not an array plotter.")
+
+
+def _build_multi_array_figure(
+    plotter_name: str,
+    figure_cfg: DictConfig,
+    archives: list[dict],
+    labels: list[str] | None,
+):
+    """Construct an array plotter that overlays several ``.npz`` archives."""
+    if plotter_name == "PropagatedFormalErrorsRSWComparison":
+        return PropagatedFormalErrorsRSWComparison(
+            figure_cfg,
+            [archive["epochs"] for archive in archives],
+            [archive["formal_errors_rsw"] for archive in archives],
+            labels,
+        )
+    if plotter_name == "TrueToFormalErrorRatioComparison":
+        return TrueToFormalErrorRatioComparison(
+            figure_cfg,
+            [archive["epochs"] for archive in archives],
+            [archive["rsw_components"] for archive in archives],
+            [archive["rsw_sigma"] for archive in archives],
+            labels,
+        )
+    raise ValueError(f"'{plotter_name}' is not a multi-archive array plotter.")
 
 
 @hydra.main(
@@ -377,7 +488,12 @@ def main(cfg: DictConfig):
                 return
 
     logger.info("Plotting figure '%s'...", name)
-    if plotter_name in ARRAY_PLOTTERS:
+    if plotter_name in MULTI_ARRAY_PLOTTERS:
+        # Several covariance archives overlaid on one figure.  The labels come
+        # from the figure config so the rule stays free of scheme names.
+        archives, labels = _load_formal_errors_multi(cfg)
+        _build_multi_array_figure(plotter_name, figure_cfg, archives, labels).plot()
+    elif plotter_name in ARRAY_PLOTTERS:
         arrays = _load_formal_errors(cfg)
         _build_array_figure(plotter_name, figure_cfg, arrays).plot()
     elif plotter_name in PER_RESULT_DIFFERENCED_PLOTTERS:
@@ -406,6 +522,30 @@ def main(cfg: DictConfig):
             reference,
             comparisons,
             dependent_variable,
+            labels,
+        ).plot()
+    elif plotter_name in BETWEEN_RESULT_DIFFERENCED_PLOTTERS:
+        # The same dependent variable differenced across results: the reference
+        # is ``simulation_result``, the comparisons are ``simulation_results``.
+        # ``comparison_dependent_variable_index`` defaults to
+        # ``dependent_variable_index``, because the point is to compare one
+        # variable between results rather than two variables within one.
+        reference = _load_result(cfg)
+        comparisons, labels = _load_results_with_labels(cfg)
+        reference_index = int(figure_cfg.get("dependent_variable_index", 0))
+        comparison_index = int(
+            figure_cfg.get("comparison_dependent_variable_index", reference_index)
+        )
+        reference_dv = _select_dependent_variable(reference, reference_index)
+        comparison_dvs = [
+            _select_dependent_variable(result, comparison_index) for result in comparisons
+        ]
+        builder(
+            figure_cfg,
+            reference,
+            comparisons,
+            reference_dv,
+            comparison_dvs,
             labels,
         ).plot()
     else:

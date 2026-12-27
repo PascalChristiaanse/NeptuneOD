@@ -185,3 +185,44 @@ class TestResidualScatter:
         # 2020-01-01T12:00:00 TDB is 7305.0 days after J2000.
         seconds_since_j2000 = 7305.0 * 86400.0
         assert _format_colorbar_tick(seconds_since_j2000) == "2020-01"
+
+
+class TestLegendColours:
+    """Colour encodes the epoch here, so a legend entry must not be tinted by it.
+
+    A proxy built from the axes' handles carries the colour of the first point of
+    its cluster, i.e. one arbitrary date.  That reads as if the series were that
+    colour, which is the opposite of what the colourbar says.
+    """
+
+    def test_legend_entries_use_the_palette(self):
+        from orbitdet.visualization.palettes import OKABE_ITO
+
+        plot = ResidualScatter(_cfg(styling={"palette": "okabe_ito"}), _access())
+        fig, ax = plot._make_figure()
+        colours = [
+            matplotlib.colors.to_rgb(handle.get_markerfacecolor())
+            for handle in fig.legends[0].legend_handles
+        ]
+        # Two series -> the first two palette entries, in order.
+        assert colours[0] == matplotlib.colors.to_rgb(OKABE_ITO[0])
+        assert colours[1] == matplotlib.colors.to_rgb(OKABE_ITO[1])
+        plt.close(fig)
+
+    def test_legend_entries_are_not_epoch_tinted(self):
+        """No entry may carry a colour from the epoch ramp."""
+        plot = ResidualScatter(_cfg(), _access())
+        fig, ax = plot._make_figure()
+        cmap = plt.get_cmap("rainbow")
+        ramp = {matplotlib.colors.to_rgb(cmap(t)) for t in np.linspace(0.0, 1.0, 256)}
+        for handle in fig.legends[0].legend_handles:
+            assert matplotlib.colors.to_rgb(handle.get_markerfacecolor()) not in ramp
+        plt.close(fig)
+
+    def test_legend_keeps_the_marker_shapes(self):
+        """The shape is what identifies a series, so it must survive the recolour."""
+        plot = ResidualScatter(_cfg(), _access())
+        fig, ax = plot._make_figure()
+        markers = [handle.get_marker() for handle in fig.legends[0].legend_handles]
+        assert len(set(markers)) == len(markers)
+        plt.close(fig)

@@ -116,7 +116,7 @@ class GaiaTransitErrorComponents(ResidualPlot):
         """Compute the pooled transit error components across all scan rows."""
         gap = self.transit_gap_seconds
 
-        at_scan = _scan_frame_residuals(self.access, self.include_rejected)
+        at_scan = _scan_frame_residuals(self.access, self.include_rejected and self.plot_outliers)
         if at_scan is None:
             raise ValueError(
                 "GaiaTransitErrorComponents: no observation with a scan angle and residuals "

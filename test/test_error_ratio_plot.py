@@ -11,12 +11,15 @@ import numpy as np  # noqa: E402
 import pytest  # noqa: E402
 from omegaconf import OmegaConf  # noqa: E402
 
-from orbitdet.visualization import TrueToFormalErrorRatio  # noqa: E402
+from orbitdet.visualization import (  # noqa: E402
+    TrueToFormalErrorRatio,
+    TrueToFormalErrorRatioComparison,
+)
 from orbitdet.visualization.error_ratio import _safe_ratio  # noqa: E402
 
 
 def _arrays(n=20):
-    """A true error that is exactly twice the formal error, plus a norm case."""
+    """A true error that is exactly twice the formal error."""
     epochs = np.linspace(0.0, 86400.0 * 365.0, n)
     sigma = np.column_stack(
         [
@@ -49,11 +52,11 @@ class TestSafeRatio:
 
 
 class TestTrueToFormalErrorRatio:
-    def test_four_panels(self):
+    def test_three_panels(self):
         epochs, components, sigma = _arrays()
         plot = TrueToFormalErrorRatio(_cfg(), epochs, components, sigma)
         fig, axes = plot._make_figure()
-        assert len(axes) == 4
+        assert len(axes) == 3
         plt.close(fig)
 
     def test_ratio_is_true_over_formal(self):
@@ -64,15 +67,6 @@ class TestTrueToFormalErrorRatio:
         for ax in axes:
             y = ax.lines[0].get_ydata()
             assert np.allclose(y, 2.0)
-        plt.close(fig)
-
-    def test_norm_panel_uses_quadrature_sigma(self):
-        epochs, components, sigma = _arrays()
-        plot = TrueToFormalErrorRatio(_cfg(), epochs, components, sigma)
-        fig, axes = plot._make_figure()
-        # |2*sigma| / sqrt(sum(sigma**2)) == 2 for a uniform scale factor.
-        y = axes[3].lines[0].get_ydata()
-        assert np.allclose(y, 2.0)
         plt.close(fig)
 
     def test_reference_line_at_one(self):
@@ -180,7 +174,7 @@ class TestTrueToFormalErrorRatio:
         epochs, components, sigma = _arrays()
         plot = TrueToFormalErrorRatio(
             _cfg(
-                titles={"r": "Radial", "s": "Along", "w": "Cross", "norm": "Norm"},
+                titles={"r": "Radial", "s": "Along", "w": "Cross"},
                 axes={"x_label": "Time", "y_label": "Ratio"},
             ),
             epochs,
@@ -188,7 +182,137 @@ class TestTrueToFormalErrorRatio:
             sigma,
         )
         fig, axes = plot._make_figure()
-        assert [ax.get_title() for ax in axes] == ["Radial", "Along", "Cross", "Norm"]
+        assert [ax.get_title() for ax in axes] == ["Radial", "Along", "Cross"]
         assert axes[0].get_ylabel() == "Ratio"
         assert axes[2].get_xlabel() == "Time"
         plt.close(fig)
+
+
+class TestTrueToFormalErrorRatioComparison:
+    def test_three_panels_overlay_one_curve_per_fit(self):
+        epochs, components, sigma = _arrays()
+        plot = TrueToFormalErrorRatioComparison(
+            _cfg(),
+            [epochs, epochs[::2]],
+            [components, components[::2]],
+            [sigma, sigma[::2]],
+            ["a", "b"],
+        )
+        fig, axes = plot._make_figure()
+
+        assert len(axes) == 3
+        # Two data curves per panel, plus the signed reference lines.
+        curves = [
+            [line for line in ax.lines if line.get_label() in ("a", "b")] for ax in axes
+        ]
+        assert [len(panel) for panel in curves] == [2, 2, 2]
+        assert axes[0].get_shared_x_axes().joined(axes[0], axes[2])
+        assert [line.get_label() for line in curves[0]] == ["a", "b"]
+        plt.close(fig)
+
+    def test_each_curve_is_its_own_true_over_formal_ratio(self):
+        epochs, components, sigma = _arrays()
+        plot = TrueToFormalErrorRatioComparison(
+            _cfg(),
+            [epochs, epochs],
+            [components, components * 3.0],
+            [sigma, sigma],
+            ["one", "three"],
+        )
+        fig, axes = plot._make_figure()
+
+        assert np.allclose(axes[0].lines[0].get_ydata(), 2.0)
+        assert np.allclose(axes[0].lines[1].get_ydata(), 6.0)
+        plt.close(fig)
+
+    def test_absolute_mode_and_reference_line(self):
+        epochs, components, sigma = _arrays()
+        plot = TrueToFormalErrorRatioComparison(
+            _cfg(styling={"absolute": True}),
+            [epochs, epochs],
+            [-components, components],
+            [sigma, sigma],
+            ["neg", "pos"],
+        )
+        fig, axes = plot._make_figure()
+
+        assert np.allclose(axes[0].lines[0].get_ydata(), 2.0)
+        assert np.allclose(axes[0].lines[1].get_ydata(), 2.0)
+        # One reference line per panel for an absolute ratio.
+        assert [line.get_ydata()[0] for line in axes[0].lines[2:]] == [1.0]
+        plt.close(fig)
+
+    def test_envelope_is_applied_per_series(self):
+        epochs, components, sigma = _arrays(n=100)
+        plot = TrueToFormalErrorRatioComparison(
+            _cfg(styling={"absolute": True, "envelope_days": 10.0}),
+            [epochs, epochs],
+            [components, components],
+            [sigma, sigma],
+            ["a", "b"],
+        )
+        fig, axes = plot._make_figure()
+
+        # 100 samples over 365 days in 10-day windows -> ~37 points, not 100.
+        assert 30 <= len(axes[0].lines[0].get_ydata()) <= 40
+        plt.close(fig)
+
+    def test_bottom_legend_is_drawn_once(self):
+        epochs, components, sigma = _arrays()
+        plot = TrueToFormalErrorRatioComparison(
+            _cfg(legend={"position": "bottom", "ncols": 2}),
+            [epochs, epochs],
+            [components, components],
+            [sigma, sigma],
+            ["first", "second"],
+        )
+        fig, _ = plot._make_figure()
+
+        assert len(fig.legends) == 1
+        assert [text.get_text() for text in fig.legends[0].get_texts()] == [
+            "first",
+            "second",
+        ]
+        plt.close(fig)
+
+    def test_default_labels_and_validation(self):
+        epochs, components, sigma = _arrays()
+        plot = TrueToFormalErrorRatioComparison(
+            _cfg(), [epochs, epochs], [components, components], [sigma, sigma]
+        )
+        fig, axes = plot._make_figure()
+        labels = [
+            line.get_label()
+            for line in axes[0].lines
+            if not line.get_label().startswith("_")
+        ]
+        assert labels == ["Result 0", "Result 1"]
+        plt.close(fig)
+
+        with pytest.raises(ValueError, match="non-empty"):
+            TrueToFormalErrorRatioComparison(_cfg(), [], [], [])
+        with pytest.raises(ValueError, match="one of"):
+            TrueToFormalErrorRatioComparison(_cfg(), [epochs], [components], [])
+        with pytest.raises(ValueError, match="labels has"):
+            TrueToFormalErrorRatioComparison(
+                _cfg(), [epochs, epochs], [components, components], [sigma, sigma], ["one"]
+            )
+
+    def test_mismatched_shapes_raise(self):
+        epochs, components, sigma = _arrays()
+        plot = TrueToFormalErrorRatioComparison(
+            _cfg(), [epochs], [components], [sigma[:, :2]]
+        )
+        with pytest.raises(ValueError, match="same shape"):
+            plot._make_figure()
+
+    def test_log_scale_requires_absolute(self):
+        epochs, components, sigma = _arrays()
+        plot = TrueToFormalErrorRatioComparison(
+            _cfg(styling={"log_scale": True}),
+            [epochs],
+            [components],
+            [sigma],
+        )
+        with pytest.raises(ValueError, match="requires styling.absolute"):
+            plot._make_figure()

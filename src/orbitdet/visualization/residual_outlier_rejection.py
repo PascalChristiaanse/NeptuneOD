@@ -8,13 +8,12 @@ threshold band and the accepted points inside it.
 
 Where the rejected rows come from
 ---------------------------------
-The estimation stage saves the *preprocessed* collection (after outlier
-rejection and weighting) as ``filtered_observations.tudat``.  The access layer
-derives its ``rejected`` column by diffing each set's epochs against the
-standard frame, so building an access layer from that file marks exactly the
-rows the engine removed.  The collection stage's own output is the
-*pre*-rejection collection and carries no rejected rows at all, which is why
-this figure cannot read it.
+The outlier-rejection stage saves the *post-rejection* collection as
+``filtered_observations.tudat``.  The access layer derives its ``rejected``
+column by diffing each set's epochs against the standard frame, so building an
+access layer from that file marks exactly the rows the engine removed.  The
+collection stage's own output is the *pre*-rejection collection and carries no
+rejected rows at all, which is why this figure cannot read it.
 """
 
 from __future__ import annotations
@@ -27,6 +26,7 @@ import numpy as np
 import pandas as pd
 from matplotlib.lines import Line2D
 
+from orbitdet.observations.selection import compile_selection
 from orbitdet.visualization.base import _make_hover_formatter, _set_suptitle
 from orbitdet.visualization.residual_base import ResidualPlot, _cfg_get
 
@@ -60,8 +60,10 @@ class ResidualOutlierRejection(ResidualPlot):
     The threshold lines are read from ``outlier_rejection.strategies`` in the
     figure config, so the band drawn is the band the engine actually applied.
     A strategy scoped with ``select:`` applies to a subset of the observations,
-    so its threshold is drawn as a dashed line and labelled with the query
-    rather than pretending to be a global cut.
+    so its threshold is drawn only when the plotted frame holds a row the query
+    matches - the same test the engine applies to a set.  A figure showing only
+    Voyager 2 therefore draws the 5" band and not the 1.5" one that scopes it
+    out.
 
     Parameters
     ----------
@@ -70,15 +72,18 @@ class ResidualOutlierRejection(ResidualPlot):
         ``group_by``, ``axes.unit`` and ``include_rejected`` are read from here,
         plus ``outlier_rejection.strategies`` for the threshold lines.
     access : ObservationAccess
-        The access layer built from the *preprocessed* collection, so its
+        The access layer built from the *post-rejection* collection, so its
         ``rejected`` column is populated.
     """
 
-    def _thresholds(self) -> list[tuple[float, str | None]]:
-        """Return ``(threshold_arcsec, select_query)`` per threshold strategy.
+    def _thresholds(self, frame) -> list[tuple[float, str | None]]:
+        """Return ``(threshold_arcsec, select_query)`` per applicable strategy.
 
         ``select_query`` is ``None`` for an unscoped strategy, which applies to
-        every observation.
+        every observation.  A scoped strategy is kept only when *frame* holds a
+        row its query matches, which is the same test the outlier engine applies
+        to a set: a threshold that scopes out every plotted observation is not a
+        band this figure can draw.
         """
         strategies = _cfg_get(self.cfg, "outlier_rejection", "strategies", default=None)
         if not strategies:
@@ -91,7 +96,10 @@ class ResidualOutlierRejection(ResidualPlot):
             value = _cfg_get(strategy, "threshold_arcsec", default=None)
             if value is None:
                 continue
-            thresholds.append((float(value), _cfg_get(strategy, "select", default=None)))
+            select = _cfg_get(strategy, "select", default=None)
+            if select is not None and not compile_selection(select).matches(frame):
+                continue
+            thresholds.append((float(value), select))
         return thresholds
 
     def _make_figure(self):
@@ -117,8 +125,8 @@ class ResidualOutlierRejection(ResidualPlot):
             raise ValueError(
                 "Analysis frame has no 'rejected' column, so the accepted and "
                 "rejected observations cannot be separated.  Build the access "
-                "layer from the preprocessed collection the estimation stage "
-                "writes (filtered_observations.tudat)."
+                "layer from the post-rejection collection the outlier-rejection "
+                "stage writes (filtered_observations.tudat)."
             )
 
         group_cols = self._grouping()
@@ -131,7 +139,7 @@ class ResidualOutlierRejection(ResidualPlot):
             logger.warning(
                 "No rejected observations in the frame; the figure will show the "
                 "accepted set only.  Check that the access layer was built from "
-                "the preprocessed collection."
+                "the post-rejection collection."
             )
 
         colors, marker_size, marker_types = self._styling()
@@ -189,7 +197,7 @@ class ResidualOutlierRejection(ResidualPlot):
         threshold_color = _cfg_get(plot_cfg, "styling", "threshold_color", default="red")
         threshold_alpha = float(_cfg_get(plot_cfg, "styling", "threshold_alpha", default=0.4))
         threshold_style = _cfg_get(plot_cfg, "styling", "threshold_style", default="--")
-        for value, select in self._thresholds():
+        for value, select in self._thresholds(frame):
             for ax in axs:
                 for level in (value, -value):
                     ax.axhline(

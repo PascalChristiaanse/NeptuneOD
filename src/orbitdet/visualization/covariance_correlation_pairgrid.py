@@ -30,10 +30,12 @@ import seaborn as sns
 from matplotlib.cm import ScalarMappable
 from matplotlib.colors import Normalize
 from matplotlib.patches import Ellipse, Rectangle
+from matplotlib.textpath import TextPath
 from tudatpy.dynamics import environment as env
 from tudatpy.estimation import estimation_analysis as est_an
 
 from orbitdet.reproducibility import RuntimeContext
+from orbitdet.visualization.base import _set_suptitle
 from orbitdet.visualization.covariance_ellipses import (
     _get_inertial_state_at_epoch,
     _rotate_covariance_to_rsw,
@@ -78,7 +80,104 @@ def _correlations_from_covariance(covariance: np.ndarray) -> np.ndarray:
     return np.clip(correlations, -1.0, 1.0)
 
 
-def _plot_standard_deviation(ax, std: float, max_std: float) -> None:
+#: Space reserved around the grid, in inches, for the axis labels and the
+#: colourbar.  Fixed in inches rather than figure fractions so that a smaller
+#: page shrinks the cells rather than the labels: a quarter-A4 page and a full
+#: page then differ only in how much room each cell gets.
+_GRID_MARGIN_LEFT_INCHES = 0.42
+_GRID_MARGIN_BOTTOM_INCHES = 0.42
+#: The right margin holds the colourbar, its tick labels and its axis label.
+_GRID_MARGIN_RIGHT_INCHES = 0.95
+_GRID_MARGIN_TOP_INCHES = 0.12
+
+#: Gap between the grid and the colourbar, and the colourbar's own width.
+_COLORBAR_GAP_INCHES = 0.06
+_COLORBAR_WIDTH_INCHES = 0.10
+
+#: Smallest annotation font size that stays legible in print.
+_MIN_ANNOTATION_FONTSIZE = 6.0
+
+#: Fraction of a cell an annotation may occupy.  ``TextPath`` measures the
+#: glyph outlines, which come out a few percent narrower than the rendered
+#: text, so the budget is kept below the full cell width.
+_ANNOTATION_WIDTH_FRACTION = 0.88
+
+#: Gap between neighbouring cells, as a fraction of the cell size.
+_GRID_WSPACE = 0.08
+_GRID_HSPACE = 0.08
+
+
+def _grid_layout(
+    figure_width: float, figure_height: float
+) -> tuple[tuple[float, float, float, float], tuple[float, float, float, float]]:
+    """Return the grid and colourbar rectangles, in figure fractions.
+
+    The grid is laid out explicitly rather than with ``constrained`` layout.
+    Constrained layout gives up ("axes sizes collapsed to zero") when a
+    colourbar shares the grid's space on a small page, and then the whole grid
+    overlaps the colourbar; fixed margins cannot collapse.  The colourbar gets
+    its own axes for the same reason: sharing the grid's axes would take width
+    from the cells, which is what made a quarter-A4 page unusable.
+    """
+    left = _GRID_MARGIN_LEFT_INCHES / figure_width
+    bottom = _GRID_MARGIN_BOTTOM_INCHES / figure_height
+    right = 1.0 - _GRID_MARGIN_RIGHT_INCHES / figure_width
+    top = 1.0 - _GRID_MARGIN_TOP_INCHES / figure_height
+    colorbar = (
+        right + _COLORBAR_GAP_INCHES / figure_width,
+        bottom + 0.25 * (top - bottom),
+        _COLORBAR_WIDTH_INCHES / figure_width,
+        0.5 * (top - bottom),
+    )
+    return (left, bottom, right, top), colorbar
+
+
+def _fit_fontsize(
+    text: str, cell_width_inches: float, preferred: float, minimum: float = 4.0
+) -> float:
+    """Largest font size at or below *preferred* that keeps *text* inside a cell.
+
+    A corner plot puts one annotation in every cell, so the font has to follow
+    the cell size.  At a quarter-A4 page a ten-parameter grid leaves about a
+    third of an inch per cell, and the fixed 7-9 pt the annotations used to
+    request overflowed it, drawing the labels over their neighbours.  The width
+    is measured with ``TextPath`` rather than guessed, so the same code keeps
+    the labels inside the cells at every paper size.
+    """
+    if cell_width_inches <= 0.0:
+        return preferred
+    # ``TextPath`` measures the string at a font size of 1 pt, so its width is
+    # the number of points the text needs per point of font size.
+    points_per_point = TextPath((0.0, 0.0), text, size=1.0).get_extents().width
+    if points_per_point <= 0.0:
+        return preferred
+    budget = cell_width_inches * _ANNOTATION_WIDTH_FRACTION
+    fitting = budget * 72.0 / points_per_point
+    return float(max(minimum, min(preferred, fitting)))
+
+
+def _standard_deviation_label(std: float, cell_width_inches: float) -> tuple[str, float]:
+    """Pick the most precise σ label that still fits the cell legibly.
+
+    The diagonal cell is the narrowest place a number has to go, and how much
+    room it has depends on the paper size: a half-A4 page fits ``2.361e-04`` at
+    the preferred 7 pt, a quarter-A4 page only fits ``2.4e-04``.  Rather than
+    shrink the font until it is unreadable, the format loses significant digits
+    first and the font only shrinks when even the shortest form overflows.
+    """
+    text = f"{std:.3e}"
+    fontsize = _fit_fontsize(text, cell_width_inches, preferred=7.0)
+    for fmt in (".2e", ".1e"):
+        if fontsize >= _MIN_ANNOTATION_FONTSIZE:
+            break
+        text = f"{std:{fmt}}"
+        fontsize = _fit_fontsize(text, cell_width_inches, preferred=7.0)
+    return text, fontsize
+
+
+def _plot_standard_deviation(
+    ax, std: float, max_std: float, *, cell_width_inches: float
+) -> None:
     """Draw one diagonal cell: a bar for the parameter's formal 1σ deviation.
 
     The y axis is shared across the diagonal (``0`` to ``max_std``) so the bars
@@ -106,14 +205,18 @@ def _plot_standard_deviation(ax, std: float, max_std: float) -> None:
     ax.set_ylim(0.0, max_std * 1.25 if max_std > 0.0 else 1.0)
     ax.set_xticks([])
     ax.set_yticks([])
-    ax.annotate(
-        f"{std:.3e}",
-        xy=(0.0, std),
-        xytext=(0, 3),
-        textcoords="offset points",
+    text, fontsize = _standard_deviation_label(std, cell_width_inches)
+    # The label sits at the top of the cell rather than above the bar: the bar
+    # of the most uncertain parameter reaches the top of the shared y axis, so
+    # a label anchored to the bar would be drawn outside the cell.
+    ax.text(
+        0.5,
+        0.97,
+        text,
+        transform=ax.transAxes,
         ha="center",
-        va="bottom",
-        fontsize=7,
+        va="top",
+        fontsize=fontsize,
     )
 
 
@@ -124,6 +227,7 @@ def _plot_covariance_ellipse(
     covariance: np.ndarray,
     index_of: dict[str, int],
     n_sigma: float,
+    cell_width_inches: float = 0.0,
     ax=None,
     color=None,
     label=None,
@@ -156,7 +260,7 @@ def _plot_covariance_ellipse(
             transform=ax.transAxes,
             ha="center",
             va="center",
-            fontsize=7,
+            fontsize=_fit_fontsize("no covariance", cell_width_inches, preferred=7.0),
             color="0.4",
         )
         ax.set_xticks([])
@@ -206,6 +310,7 @@ def _plot_correlation_cell(
     cmap,
     annotate: bool,
     decimal_places: int,
+    cell_width_inches: float = 0.0,
     ax=None,
     color=None,
     label=None,
@@ -258,15 +363,16 @@ def _plot_correlation_cell(
 
     if annotate:
         text_color = "white" if abs(value) > 0.6 else "black"
+        text = f"{value:.{decimal_places}f}"
         ax.text(
             0.5,
             0.5,
-            f"{value:.{decimal_places}f}",
+            text,
             transform=ax.transAxes,
             ha="center",
             va="center",
             color=text_color,
-            fontsize=9,
+            fontsize=_fit_fontsize(text, cell_width_inches, preferred=9.0),
         )
 
 
@@ -279,7 +385,7 @@ class CovarianceCorrelationPairGrid(EstimationPlot):
         The figure's own configuration block (``conf/figures/<name>.yaml``).
         Supported keys: ``rotate_to_rsw``, ``body_name``, ``central_body_name``,
         ``parameter_names``, ``n_sigma``, ``annotation``, ``decimal_places``,
-        ``cmap``, ``figure.width``, ``figure.height``.
+        ``cmap``, ``figure.paper_size``, ``figure.width``, ``figure.height``.
     estimation_output : est_an.EstimationOutput
         The estimation output whose covariance matrix is plotted.
     bodies : env.SystemOfBodies
@@ -289,6 +395,7 @@ class CovarianceCorrelationPairGrid(EstimationPlot):
     """
 
     requires_environment = True
+    uses_parameter_names = True
 
     def __init__(
         self,
@@ -366,12 +473,35 @@ class CovarianceCorrelationPairGrid(EstimationPlot):
         annotate = _cfg_get(plot_cfg, "annotation", default=True)
         decimal_places = _cfg_get(plot_cfg, "decimal_places", default=2)
 
+        # The grid is laid out explicitly, and the colourbar gets its own axes.
+        # ``constrained`` layout cannot do either job here: it gives up when a
+        # colourbar shares the grid's axes on a small page ("axes sizes
+        # collapsed to zero"), and the shared colourbar then takes its width
+        # from the cells.  The margins are fixed in inches, so the cells - not
+        # the labels - absorb a smaller page.
+        grid_rect, colorbar_rect = _grid_layout(figure_width, figure_height)
+        grid.figure.set_layout_engine("none")
+        grid.figure.subplots_adjust(
+            left=grid_rect[0],
+            bottom=grid_rect[1],
+            right=grid_rect[2],
+            top=grid_rect[3],
+            wspace=_GRID_WSPACE,
+            hspace=_GRID_HSPACE,
+        )
+        # The cell size the annotations are fitted to is the one the layout
+        # actually leaves, not the nominal ``figure_width / n_params``: the
+        # margins and the inter-cell gaps both come out of the grid's width.
+        grid_width = (grid_rect[2] - grid_rect[0]) * figure_width
+        cell_width = grid_width / (n_params + (n_params - 1) * _GRID_WSPACE)
+
         grid.map_lower(
             functools.partial(
                 _plot_covariance_ellipse,
                 covariance=plot_covariance,
                 index_of=index_of,
                 n_sigma=n_sigma,
+                cell_width_inches=cell_width,
             )
         )
         grid.map_upper(
@@ -382,6 +512,7 @@ class CovarianceCorrelationPairGrid(EstimationPlot):
                 cmap=cmap,
                 annotate=annotate,
                 decimal_places=decimal_places,
+                cell_width_inches=cell_width,
             )
         )
 
@@ -389,7 +520,12 @@ class CovarianceCorrelationPairGrid(EstimationPlot):
         # seaborn maps the diagonal onto a hidden twin axis, which would leave
         # the visible cell empty and its ticks meaningless.
         for i in range(n_params):
-            _plot_standard_deviation(grid.axes[i, i], standard_deviations[i], max_std)
+            _plot_standard_deviation(
+                grid.axes[i, i],
+                standard_deviations[i],
+                max_std,
+                cell_width_inches=cell_width,
+            )
 
         # Label only the outer edges, as a corner plot does, using the display
         # names rather than the internal grid keys.
@@ -399,28 +535,21 @@ class CovarianceCorrelationPairGrid(EstimationPlot):
                 ax.set_xlabel(parameter_names[j] if i == n_params - 1 else "")
                 ax.set_ylabel(parameter_names[i] if j == 0 else "")
 
-        # The layout engine must be chosen before the colourbar is created:
-        # matplotlib refuses to swap engines once a colourbar exists, because
-        # the colourbar's gridspec belongs to the engine that made it.
-        grid.figure.set_layout_engine("constrained")
-
         # One colourbar for the whole upper triangle, so the correlation colours
-        # are readable without a legend in every cell.
+        # are readable without a legend in every cell.  It gets its own axes:
+        # ``ax=grid.axes`` would make the colourbar share the grid's space and
+        # take its width from the cells.
         if n_params > 1:
             mappable = ScalarMappable(norm=Normalize(vmin=-1.0, vmax=1.0), cmap=cmap)
             mappable.set_array(np.array([]))
-            grid.figure.colorbar(mappable, ax=grid.axes, label="Correlation", shrink=0.6)
+            colorbar_axes = grid.figure.add_axes(colorbar_rect)
+            grid.figure.colorbar(mappable, cax=colorbar_axes, label="Correlation")
 
-        # The frame is part of the default title because the same covariance
-        # rotates into two different matrices; a config that draws several of
-        # these figures (one per model) overrides ``suptitle`` to say which is
-        # which, and keeps the default otherwise.
-        default_suptitle = (
-            f"Covariance and correlation ({n_sigma}σ)"
-            + (" [RSW frame]" if rotate_to_rsw else " [Inertial frame]")
-        )
-        grid.figure.suptitle(
-            _cfg_get(plot_cfg, "suptitle", default=default_suptitle),
+        # The default title is blank; a config that draws several of these
+        # figures (one per model) sets ``suptitle`` to say which is which.
+        _set_suptitle(
+            grid.figure,
+            _cfg_get(plot_cfg, "suptitle", default=""),
             fontsize=14,
         )
         return grid.figure, grid.axes

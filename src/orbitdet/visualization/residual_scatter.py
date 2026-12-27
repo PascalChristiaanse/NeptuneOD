@@ -154,12 +154,12 @@ class ResidualScatter(ResidualPlot):
         # shrink the axes to make room for it, which collapses the plot to a
         # strip.  ``_figure_legend`` measures the legend and reduces the column
         # count until it fits.
-        self._figure_legend(fig, ax)
-
-        # Keep the constrained layout engine the journal style installs.  The
-        # colorbar is created through that engine's gridspec, so switching to
-        # tight layout here would raise (matplotlib refuses to swap engines once
-        # a colorbar exists).
-        fig.set_layout_engine("constrained")
+        #
+        # The legend entries are drawn in the palette's colours rather than in the
+        # colours of the points they name.  Colour here encodes the *epoch*, so a
+        # proxy tinted from its own cluster would show one arbitrary date and read
+        # as if the series were that colour.  The shape is what identifies a
+        # series, so the proxy carries the shape and a neutral palette colour.
+        self._figure_legend(fig, ax, frame=frame, color_by_palette=True)
 
         return fig, ax

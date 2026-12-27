@@ -22,6 +22,8 @@ from omegaconf import OmegaConf  # noqa: E402
 from orbitdet.visualization import CovarianceCorrelationPairGrid  # noqa: E402
 from orbitdet.visualization.covariance_correlation_pairgrid import (  # noqa: E402
     _correlations_from_covariance,
+    _fit_fontsize,
+    _standard_deviation_label,
 )
 
 
@@ -220,22 +222,16 @@ def test_cells_do_not_share_axis_limits():
     assert axes[0, 1].get_xlim() != (-5.0, 5.0)
 
 
-def test_title_names_the_frame():
+def test_default_title_is_blank():
     fig, _, _ = _plot()
 
-    assert "Inertial frame" in fig._suptitle.get_text()
+    assert fig._suptitle is None or fig._suptitle.get_text() == ""
 
 
-def test_rotated_title_names_the_rsw_frame(monkeypatch):
-    """The RSW path is exercised with the frame helpers stubbed out."""
-    import orbitdet.visualization.covariance_correlation_pairgrid as module
+def test_config_suptitle_is_applied():
+    fig, _, _ = _plot(suptitle="Covariance (RSW frame)")
 
-    monkeypatch.setattr(module, "_get_inertial_state_at_epoch", lambda *a, **k: np.ones(6))
-    monkeypatch.setattr(module, "_rotate_covariance_to_rsw", lambda cov, state: cov)
-
-    fig, _, _ = _plot(rotate_to_rsw=True)
-
-    assert "RSW frame" in fig._suptitle.get_text()
+    assert fig._suptitle.get_text() == "Covariance (RSW frame)"
 
 
 def test_rotation_is_applied_before_the_correlations_are_computed(monkeypatch):
@@ -251,3 +247,101 @@ def test_rotation_is_applied_before_the_correlations_are_computed(monkeypatch):
     _, axes, _ = _plot(covariance, rotate_to_rsw=True)
 
     assert axes[0, 1].texts[0].get_text() == "0.00"
+
+
+# -- paper size -------------------------------------------------------------
+#
+# The figure is laid out explicitly rather than with ``constrained`` layout.
+# Constrained layout gave up on a quarter-A4 page ("axes sizes collapsed to
+# zero") once the colourbar shared the grid's axes, and the whole grid then
+# overlapped the colourbar.  These tests pin the explicit layout and the
+# annotation fitting that keeps the labels inside their cells.
+
+
+def _ten_parameter_plot(paper_size):
+    """Build the ten-parameter figure the final-ephemeris config draws."""
+    names = [
+        "$R$", "$S$", "$W$", "$v_R$", "$v_S$", "$v_W$",
+        "$\\alpha_0$", "$\\delta_0$", "$\\alpha_1$", "$\\delta_1$",
+    ]
+    return _plot(
+        _covariance(10),
+        parameter_names=names,
+        figure={"paper_size": paper_size},
+    )
+
+
+def test_quarter_square_page_is_square():
+    """``paper_size: quarter_square`` must give a square page, not half-height."""
+    from orbitdet.visualization.base import PAPER_SIZES
+
+    fig, _, _ = _ten_parameter_plot("quarter_square")
+
+    assert fig.get_size_inches().tolist() == list(PAPER_SIZES["quarter_square"])
+
+
+def test_quarter_square_grid_does_not_collapse():
+    """The cells must keep a usable size on a quarter-A4 page.
+
+    Constrained layout collapsed the grid to a few thousandths of an inch and
+    drew it over the colourbar; the explicit layout keeps every cell at a
+    measurable fraction of the page.
+    """
+    fig, axes, _ = _ten_parameter_plot("quarter_square")
+    fig.canvas.draw()
+
+    cell = axes[0, 0].get_position()
+    cell_width_inches = cell.width * fig.get_size_inches()[0]
+
+    assert cell_width_inches > 0.15, f"cell collapsed to {cell_width_inches:.3f} in"
+
+
+def test_colourbar_has_its_own_axes():
+    """A colourbar sharing the grid's axes takes its width from the cells."""
+    fig, axes, _ = _ten_parameter_plot("quarter_square")
+
+    extra_axes = [ax for ax in fig.axes if ax not in axes.flat]
+
+    assert len(extra_axes) == 1
+    assert extra_axes[0].get_position().width < 0.1
+
+
+def test_annotations_stay_inside_their_cells_at_quarter_a4():
+    """Every annotation must fit the cell it belongs to, at every paper size."""
+    fig, axes, _ = _ten_parameter_plot("quarter_square")
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+
+    overflowing = []
+    for i, j in np.ndindex(axes.shape):
+        ax = axes[i, j]
+        cell = ax.get_window_extent(renderer)
+        for text in ax.texts:
+            extent = text.get_window_extent(renderer)
+            if extent.x0 < cell.x0 - 0.5 or extent.x1 > cell.x1 + 0.5:
+                overflowing.append((i, j, text.get_text()))
+
+    assert not overflowing, f"annotations overflow their cells: {overflowing}"
+
+
+def test_fontsize_shrinks_to_fit_a_narrow_cell():
+    assert _fit_fontsize("-0.52", cell_width_inches=0.10, preferred=9.0) < 9.0
+
+
+def test_fontsize_keeps_the_preferred_size_in_a_wide_cell():
+    assert _fit_fontsize("-0.52", cell_width_inches=2.0, preferred=9.0) == 9.0
+
+
+def test_standard_deviation_label_drops_digits_before_shrinking_below_legibility():
+    """A narrow cell gets ``2.4e-04`` rather than an unreadable ``2.361e-04``."""
+    text, fontsize = _standard_deviation_label(2.361e-04, cell_width_inches=0.40)
+
+    assert text == "2.4e-04"
+    assert fontsize >= 6.0
+
+
+def test_standard_deviation_label_keeps_full_precision_in_a_wide_cell():
+    text, fontsize = _standard_deviation_label(2.361e-04, cell_width_inches=1.0)
+
+    assert text == "2.361e-04"
+    assert fontsize == 7.0

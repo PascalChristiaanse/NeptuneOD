@@ -10,6 +10,8 @@ and :mod:`orbitdet.analysis.tables.parameter_table` for the estimation table.
 """
 
 from .base import Table
+from .bibliography import COLUMNS as BIBLIOGRAPHY_COLUMNS
+from .bibliography import BibliographyTable
 from .config import (
     DEFAULT_STYLE,
     WRITER_STYLES,
@@ -88,6 +90,8 @@ __all__ = [
     "build_writers",
     "resolve_table_builder",
     "TableView",
+    "BibliographyTable",
+    "BIBLIOGRAPHY_COLUMNS",
     "EstimationParameterTable",
     "GoodnessOfFitTable",
     "build_goodness_of_fit_frame",

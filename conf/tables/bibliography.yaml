@@ -1,0 +1,49 @@
+# @package _global_
+
+# Table: the bibliography of an observation collection.
+#
+# One row per cited paper, de-duplicated across the datasets that cite it, so a
+# chapter can cite exactly the papers its figures rest on rather than the whole
+# NSDB catalogue.  The rows come from the collection config's ``datasets``
+# mapping, which the rule passes as ``collection``.
+#
+# The producer derives:
+#
+#   year, authors, title, journal, volume, pages, bibcode, datasets
+#
+# ``datasets`` names every dataset in the collection that cites the paper, so a
+# paper three datasets share is one row rather than three.  The rows are ordered
+# by year and then by author, which is the order a reference list is read in.
+#
+# The DOI and arXiv identifier are not shown: NSDB states one of each across the
+# whole catalogue, so the columns would be dashes.
+
+table: "BibliographyTable"
+
+output_file: "bibliography"
+
+writer:
+  styles:
+    - "aa"
+  caption: "Bibliography of the observation collection."
+  label: "tab:bibliography"
+  headers:
+    year: "Year"
+    authors: "Authors"
+    title: "Title"
+    journal: "Journal"
+    volume: "Vol."
+    pages: "Pages"
+    bibcode: "Bibcode"
+    datasets: "Datasets"
+  formats:
+    year: "int"
+  alignments:
+    year: "r"
+    volume: "r"
+    pages: "l"
+    bibcode: "l"
+    datasets: "l"
+  style_options:
+    aa:
+      typesize: "\\scriptsize"

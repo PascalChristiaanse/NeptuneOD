@@ -81,6 +81,41 @@ GAIA_ERROR_COLUMNS = (
 #: the Triton rows this pipeline needs are only in DR4.
 _ASTROMETRY_CATALOG = "gaiadr4.sso_observation"
 
+#: Gaia DR4 object metadata table.  Unlike DR3/FPR, DR4 keeps ``number_mp`` and
+#: ``denomination`` out of the observation table, so the archive query has to
+#: join them back in: ``GaiaAstrometry`` keys and sorts observations on
+#: ``number_mp`` and names natural satellites by ``denomination``.
+_SOURCE_CATALOG = "gaiadr4.sso_source"
+
+
+def _archive_query(
+    mpc_numbers: tuple[int, ...] | None,
+    source_ids: tuple[int, ...] | None,
+) -> str:
+    """Build the ADQL query selecting observations plus their object metadata.
+
+    The join is inner: a row without a ``sso_source`` entry carries no
+    ``number_mp``, so ``GaiaAstrometry`` could neither key nor sort it.
+
+    Args:
+        mpc_numbers: MPC numbers to select, or None.
+        source_ids: Gaia source IDs to select, or None.
+
+    Returns:
+        The ADQL query string.
+    """
+    if mpc_numbers is not None:
+        where_clause = f"src.number_mp IN ({', '.join(str(m) for m in mpc_numbers)})"
+    else:
+        where_clause = f"obs.source_id IN ({', '.join(str(s) for s in source_ids)})"
+
+    return (
+        "SELECT obs.*, src.number_mp, src.denomination "
+        f"FROM {_ASTROMETRY_CATALOG} AS obs "
+        f"JOIN {_SOURCE_CATALOG} AS src ON obs.source_id = src.source_id "
+        f"WHERE {where_clause}"
+    )
+
 
 def _register_gaia_errors(epochs: np.ndarray | list[float], errors: np.ndarray) -> None:
     """Store the per-observation Gaia errors keyed by their epochs.
@@ -240,16 +275,7 @@ class GaiaQuery:
         """
         from astroquery.gaia import Gaia  # late import because it tends to be slow
 
-        if mpc_numbers is not None:
-            where_clause = f"number_mp IN ({', '.join(str(m) for m in mpc_numbers)})"
-        else:
-            where_clause = f"source_id IN ({', '.join(str(s) for s in source_ids)})"
-
-        query = f"""
-        SELECT *
-        FROM {_ASTROMETRY_CATALOG}
-        WHERE {where_clause}
-        """
+        query = _archive_query(mpc_numbers, source_ids)
         logger.info("Fetching Gaia observations from archive: %s", " ".join(query.split()))
 
         try:
@@ -263,7 +289,7 @@ class GaiaQuery:
         table = table.to_pandas()
 
         if table.empty:
-            raise LookupError(f"No observations found for query {where_clause}")
+            raise LookupError(f"No observations found for query {query}")
 
         # Convert units and sort into the tudat-compatible format.
         return GaiaAstrometry._prepare_table(table)
@@ -280,14 +306,7 @@ class GaiaQuery:
         else:
             from astroquery.gaia import Gaia  # late import because it tends to be slow
 
-            mpc_str = ", ".join(str(m) for m in mpc_numbers) if mpc_numbers is not None else None
-            src_str = ", ".join(str(s) for s in source_ids) if source_ids is not None else None
-            where_clause = (
-                f"number_mp IN ({mpc_str})"
-                if mpc_numbers is not None
-                else f"source_id IN ({src_str})"
-            )
-            query = f"SELECT * FROM {_ASTROMETRY_CATALOG} WHERE {where_clause}"
+            query = _archive_query(mpc_numbers, source_ids)
             try:
                 table = Gaia.launch_job_async(query).get_results().to_pandas()
             except Exception as err:
@@ -295,7 +314,7 @@ class GaiaQuery:
                     f"Error while retrieving astrometric observations: \n{err}"
                 ) from err
             if table.empty:
-                raise LookupError(f"No observations found for query {where_clause}")
+                raise LookupError(f"No observations found for query {query}")
             table = GaiaAstrometry._prepare_table(table)
 
         return GaiaAstrometry(table)

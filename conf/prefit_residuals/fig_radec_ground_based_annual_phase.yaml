@@ -1,0 +1,29 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name prefit_residuals/fig_radec_ground_based_annual_phase``.
+#
+# ``fig_radec_ground_based`` with the epoch replaced by the day of the year, so
+# every year overlays and an annually repeating systematic lines up in one
+# column.  The residuals, the grouping and the panels are the same; only the x
+# axis changes.
+#
+# The opposition markers are deliberately absent.  They mark a point in the
+# year, and this figure already folds the year onto one axis: sixty-two lines
+# would land on the same handful of days and say nothing the axis does not.
+
+defaults:
+  - fig_radec_ground_based
+  - _self_
+
+plotter: "ResidualsAnnualPhase"
+# The fold replaces the epoch, so the opposition markers inherited from the
+# parent config are dropped rather than drawn on top of it.
+epoch_markers: null
+axes:
+  x_label: "Day of Year"
+  hover_x_label: "Day of Year"
+titles:
+  suptitle: "Ground-Based Pre-Fit Residuals for {target_name} by Day of Year"

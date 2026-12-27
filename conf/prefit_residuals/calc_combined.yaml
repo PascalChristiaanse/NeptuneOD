@@ -1,0 +1,49 @@
+# @package _global_
+
+# Residual stage: the combined final-ephemeris collection, reduced to pre-fit
+# residuals.
+#
+# The collection is the one the final-ephemeris fit consumes: every Triton
+# observation from the ground-based, Voyager 2 and Gaia sources.  The dynamics
+# and kernel set are the estimation stage's, so the residuals here are
+# bit-identical to the estimation stage's pre-fit residuals.  That is what lets
+# the outlier-rejection figures and the pre-fit tables read this stage instead
+# of the estimation artifacts.
+#
+# The collection and the standard frame are the rule's inputs; Snakemake
+# overrides both, so the values here are only the standalone fallback.
+
+defaults:
+  - /dynamics: point_masses_de440_voyager_gaia
+  - /kernels: nep097_gaia_inner_moons
+  # The Voyager 2 and Gaia ephemerides are tabulated from their datasets, so the
+  # environment builder needs the dataset configs even though the observations
+  # themselves come from the collection.
+  - /collection: classical_plus_voyager_plus_gaia
+  - /logging: default
+  - _self_
+
+seed: 42
+
+observations: "results/final_ephemeris/observation_collection/observations.tudat"
+standard_frame: "results/final_ephemeris/observation_collection/standard_frame.parquet"
+
+propagation:
+  set_integrated_result: false
+
+observation_source:
+  type: null
+  propagation_result: null
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+
+# Time settings.  The window matches the estimation arc, which brackets every
+# observation with more than a year on each side.
+start_date: 1962-1-1T12:00:00
+end_date: 2026-1-1T12:00:00
+initial_epoch: 1989-08-25T00:00:00

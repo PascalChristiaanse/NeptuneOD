@@ -9,33 +9,33 @@
 #
 # The figure belongs to the pre-fit chapter: it shows which pre-fit residuals the
 # fit discarded, which is a statement about the input set rather than about the
-# fitted trajectory.  It still reads the estimation stage's collection pair,
-# because that is the only place the rejection is recorded.
+# fitted trajectory.  It reads the chapter's own artifacts - the combined pre-fit
+# residual stage and the outlier-rejection component - so it no longer needs the
+# estimation stage to have run.
 #
 # ``ResidualOutlierRejection`` draws the accepted observations in the cluster
 # colours and the rejected ones as red crosses, with the threshold band the
-# engine applied.  It reads the *preprocessed* collection the estimation stage
-# writes (``filtered_observations.tudat``), not the collection stage's output:
-# the access layer derives its ``rejected`` column by diffing each set's epochs
+# engine applied.  It reads the *post-rejection* collection the component writes
+# (``filtered_observations.tudat``), not the collection stage's output: the
+# access layer derives its ``rejected`` column by diffing each set's epochs
 # against the standard frame, so only the post-rejection collection marks the
 # removed rows.
 #
-# ``outlier_rejection.strategies`` is repeated here so the threshold lines match
-# the band the fit actually used.  It must stay in step with
-# ``conf/outlier_rejection/per_set_thresholds.yaml``, which the estimation stage
-# composes; the rule passes the same file, so the two cannot drift.
+# The threshold lines come from the same config the outlier-rejection component
+# composes, so the band drawn is the band applied and the two cannot drift.
 
 defaults:
   - /figures/_residuals
+  - /outlier_rejection: per_set_thresholds
   - _self_
 
 plotter: "ResidualOutlierRejection"
 # The collection saved *with* its pre-fit residuals, before rejection removed
 # any of them.  The rejected rows only carry a residual here: a filtered
 # collection no longer holds them, so it cannot supply their residuals.
-observations: "results/final_ephemeris/estimation/prefit_residuals_observations.tudat"
+observations: "results/prefit_residuals/combined/prefit/observations.tudat"
 # The post-rejection collection.  Diffing the two marks the rejected rows.
-filtered_observations: "results/final_ephemeris/estimation/filtered_observations.tudat"
+filtered_observations: "results/prefit_residuals/combined/outlier_rejection/filtered_observations.tudat"
 # Standard-frame column(s) the accepted observations are grouped by.
 group_by: "observatory_code"
 # The rejected rows are the point of the figure, so they must not be filtered.
@@ -69,17 +69,6 @@ styling:
   threshold_color: "red"
   threshold_style: "--"
   threshold_alpha: 0.4
-# The thresholds drawn on the figure.  Kept in step with
-# conf/outlier_rejection/per_set_thresholds.yaml.
-outlier_rejection:
-  strategies:
-    - type: residual_threshold
-      threshold_arcsec: 5
-      select: "observatory_code == 'Voyager 2'"
-    - type: residual_threshold
-      threshold_arcsec: 1.5
 legend:
-  ncols: 3
-  bbox_to_anchor:
-    x: 0.5
-    y: -0.34
+  position: "bottom"
+  ncols: 2

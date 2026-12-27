@@ -29,6 +29,23 @@ defaults:
 plotter: "ResidualScatter"
 # Standard-frame column(s) the marker shapes are grouped by.
 group_by: "observatory_code"
+# The post-rejection collection.  ``plot_outliers: false`` can only drop the
+# rejected rows if the access layer knows which they are, and it learns that by
+# diffing this collection against the one the residuals were computed from: a
+# collection that never saw the rejection marks every row accepted, so the flag
+# would filter nothing and the discarded observations would still be drawn.
+#
+# The rejection runs on the combined collection, with the estimation stage's
+# dynamics, so the rows it removed are the rows the *fit* discarded.  That is the
+# set these figures must hide, even though the residuals drawn here are the
+# NEP097 ones: a point can be far from NEP097 and still fit the trajectory well,
+# and such a point is not an outlier by the fit's own criterion.
+filtered_observations: "results/prefit_residuals/combined/outlier_rejection/filtered_observations.tudat"
+# The discarded observations are not drawn here.  They are the subject of
+# ``fig_outlier_rejection``, which overlays them as crosses; these figures are
+# the residual cloud the fit actually worked with, so a handful of far-out
+# points must not stretch their axes.
+plot_outliers: false
 figure:
   paper_size: full
 titles:

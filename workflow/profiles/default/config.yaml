@@ -1,1 +1,21 @@
 quiet: [rules]
+
+# Memory accounting for the local scheduler.
+#
+# Rules declare ``resources: mem_mb=...``; Snakemake only enforces those
+# declarations when a global pool exists to draw from.  Without ``resources``
+# below the pool is unbounded and every rule runs concurrently regardless of
+# what it declares.
+#
+# The figure rules in the interior-moon chapter each load all six propagation
+# results (~3.3 GB resident) to draw one figure.  Running three of them at once
+# on a 16 GB machine pushed the box into swap, which is why a result that loads
+# in 1.2 s standalone took 45 s under Snakemake.  A 9 GB pool lets two figure
+# rules run together and keeps the rest queued.
+#
+# ``default-resources`` keeps rules that declare nothing cheap, so the pool
+# does not serialize unrelated chapters.
+resources:
+  mem_mb: 9000
+default-resources:
+  mem_mb: 1000

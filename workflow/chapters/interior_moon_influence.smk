@@ -35,6 +35,9 @@ rule propagate_trajectory_interior_moons:
     wildcard_constraints:
         variant="|".join(VARIANTS),
 
+    resources:
+        mem_mb=3500,
+
     log:
         f"{INTERIOR_MOON_INFLUENCE_FOLDER}/{{variant}}/propagate.log",
 
@@ -72,6 +75,9 @@ rule rsw_difference_interior_moons:
         # config no longer sets: the rule owns the name so the file is unique
         # across the flat figure upload.
         output_file="interior_moon_influence_rsw_difference.pdf",
+
+    resources:
+        mem_mb=4000,
 
     log:
         f"{INTERIOR_MOON_INFLUENCE_FOLDER}/figures/rsw_difference/rsw_difference.log",
@@ -116,6 +122,9 @@ rule equinoctial_difference_interior_moons:
         # across the flat figure upload.
         output_file="interior_moon_influence_equinoctial_difference.pdf",
 
+    resources:
+        mem_mb=4000,
+
     log:
         f"{INTERIOR_MOON_INFLUENCE_FOLDER}/figures/equinoctial_difference/equinoctial_difference.log",
 
@@ -155,6 +164,9 @@ rule rsw_vs_spice_interior_moons:
         # config no longer sets: the rule owns the name so the file is unique
         # across the flat figure upload.
         output_file="interior_moon_influence_rsw_vs_spice.pdf",
+
+    resources:
+        mem_mb=4000,
 
     log:
         f"{INTERIOR_MOON_INFLUENCE_FOLDER}/figures/rsw_vs_spice/rsw_vs_spice.log",
@@ -202,6 +214,9 @@ rule rsw_vs_spice_per_model_interior_moons:
         output_file=lambda wildcards: (
             f"interior_moon_influence_rsw_vs_spice_{wildcards.variant}.pdf"
         ),
+
+    resources:
+        mem_mb=2000,
 
     log:
         f"{INTERIOR_MOON_INFLUENCE_FOLDER}/{{variant}}/figures/rsw_vs_spice/rsw_vs_spice.log",

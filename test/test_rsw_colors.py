@@ -245,3 +245,50 @@ def test_zorder_stays_above_the_grid():
 
 def test_zorder_base_is_configurable():
     assert zorder_for_width([1.0], 0, base=5.0) == 5.0
+
+
+def test_tol_rainbow_has_one_colour_per_ground_based_source():
+    """The by-source figure gives every published dataset its own colour."""
+    from orbitdet.visualization.palettes import TOL_RAINBOW
+
+    assert len(TOL_RAINBOW) == 22
+    assert len(set(TOL_RAINBOW)) == 22
+
+
+def test_tol_rainbow_is_a_subset_of_tols_discrete_rainbow():
+    """The entries are Tol's own 22-colour selection, not hand-picked."""
+    from orbitdet.visualization.palettes import TOL_RAINBOW
+
+    # The 29-colour ramp ``tol_colors`` 2.2 ships in ``colors.json``.
+    ramp = [
+        "#E8ECFB",
+        "#D9CCE3",
+        "#D1BBD7",
+        "#CAACCB",
+        "#BA8DB4",
+        "#AE76A3",
+        "#AA6F9E",
+        "#994F88",
+        "#882E72",
+        "#1965B0",
+        "#437DBF",
+        "#5289C7",
+        "#6195CF",
+        "#7BAFDE",
+        "#4EB265",
+        "#90C987",
+        "#CAE0AB",
+        "#F7F056",
+        "#F7CB45",
+        "#F6C141",
+        "#F4A736",
+        "#F1932D",
+        "#EE8026",
+        "#E8601C",
+        "#E65518",
+        "#DC050C",
+        "#A5170E",
+        "#72190E",
+        "#42150A",
+    ]
+    assert all(color in ramp for color in TOL_RAINBOW)

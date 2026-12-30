@@ -368,7 +368,7 @@ test/test_kernel_coverage.py
 | `workflow/chapters/prefit_residuals.smk` | Currently holds the Nereid rules that must be **moved** |
 | `workflow/Snakefile` (47 lines) | Auto-includes chapters; `rule all` needs the new aggregator added |
 | `conf/gaia_residual_systematics/` | 5 figure YAMLs + README — config templates |
-| `conf/tables/gaia_residual_systematics.yaml` | Table config |
+| `conf/gaia_residual_systematics/table_gaia_residual_systematics.yaml` | Table config |
 | `src/orbitdet/analysis/systematics.py` (652 lines) | Pure reductions: `transit_series`, `discrete_autocorrelation`, `semivariogram`, `sine_scan`, `lomb_scargle_false_alarm` |
 | `src/orbitdet/visualization/residual_systematics.py` | Plotter classes; `NAMED_PERIODS` at line 103 |
 | `src/orbitdet/analysis/tables/gaia_residual_systematics.py` | Table producer; duplicated `_NAMED_PERIODS` at line 76 |

@@ -178,15 +178,15 @@ hydra_dependencies("conf/terrestrial_planet_influence/fig_rsw_difference.yaml")
 "conf/terrestrial_planet_influence/fig_rsw_difference.yaml"
 ```
 
-The one exception is a config named by a **plain key** rather than a `defaults` entry — a table config passed as `table_config=conf/tables/parameter_change.yaml`. `hydra_dependencies` cannot see those, so they are declared as bare paths with a comment saying why:
+The one exception is a config named by a **plain key** rather than a `defaults` entry — a table config passed as `table_config=conf/initial_state_estimation/table_parameter_change.yaml`. `hydra_dependencies` cannot see those, so they are declared as bare paths with a comment saying why:
 
 ```python
 input:
     python_dependencies("scripts/write_estimation_table.py"),
-    hydra_dependencies("conf/write_estimation_table.yaml"),
+    hydra_dependencies("conf/<stage>/write_<table>.yaml"),
     # The table config is named by a plain key rather than a defaults entry,
     # so hydra_dependencies() above does not see it.
-    "conf/tables/parameter_change.yaml",
+    "conf/initial_state_estimation/table_parameter_change.yaml",
 ```
 
 ---
@@ -1057,36 +1057,44 @@ rule plot_parameter_sweep:
 Single-fit table:
 
 ```python
-rule parameter_change_table:
+rule write_parameter_change:
     """Initial vs final parameter table for each pole model's initial state estimate."""
 
     input:
         python_dependencies("scripts/write_estimation_table.py"),
-        hydra_dependencies("conf/write_estimation_table.yaml"),
+        hydra_dependencies("conf/<stage>/write_<table>.yaml"),
         # The table config is named by a plain key rather than a defaults entry,
         # so hydra_dependencies() above does not see it.
-        "conf/tables/parameter_change.yaml",
+        "conf/initial_state_estimation/table_parameter_change.yaml",
         estimation_output=f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/estimation_output.tudat",
 
     output:
-        # One LaTeX file per style the table config names (booktabs and aa).
-        f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/parameter_change_booktabs.tex",
-        f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/parameter_change_aa.tex",
+        # The script always writes CSV and Markdown, plus one LaTeX file per
+        # style the table config names (booktabs and aa).
+        f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/tables/parameter_change/parameter_change.csv",
+        f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/tables/parameter_change/parameter_change.md",
+        f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/tables/parameter_change/parameter_change_booktabs.tex",
+        f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/tables/parameter_change/parameter_change_aa.tex",
 
     wildcard_constraints:
         pole_model="|".join(POLE_MODELS),
         dynamics_model="|".join(DYNAMICS_MODELS),
 
+    params:
+        folder=f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/tables/parameter_change",
+        table_config="conf/initial_state_estimation/table_parameter_change.yaml",
+        output_name="parameter_change",
+
     log:
-        f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/parameter_change.log",
+        f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/tables/parameter_change/parameter_change.log",
 
     shell:
         """
         {PYTHON} scripts/write_estimation_table.py \
-            hydra.run.dir={INITIAL_ESTIMATION_FOLDER}/{wildcards.pole_model}/{wildcards.dynamics_model} \
-            table_config=conf/tables/parameter_change.yaml \
+            hydra.run.dir={params.folder} \
+            table_config={params.table_config} \
             estimation_output={input.estimation_output} \
-            output_name=parameter_change \
+            output_name={params.output_name} \
             > {log} 2>&1
         """
 ```
@@ -1094,13 +1102,13 @@ rule parameter_change_table:
 Comparison table (one row per fit):
 
 ```python
-rule gm_goodness_of_fit_table:
+rule write_gm_goodness_of_fit:
     """Residual RMS and per-RSW-component maximum error for every GM-sweep fit."""
 
     input:
         python_dependencies("scripts/write_estimation_table.py"),
-        hydra_dependencies("conf/write_estimation_table.yaml"),
-        "conf/tables/gm_goodness_of_fit.yaml",
+        hydra_dependencies("conf/<stage>/write_<table>.yaml"),
+        "conf/gm_sweep/table_gm_goodness_of_fit.yaml",
         observations=f"{INITIAL_ESTIMATION_FOLDER}/prefit_observations.tudat",
         estimation_outputs=expand(
             f"{PARAMETER_SWEEP_FOLDER}/gravity/{{spec}}/estimation_output.tudat",
@@ -1108,22 +1116,28 @@ rule gm_goodness_of_fit_table:
         ),
 
     output:
-        f"{GM_SWEEP_FOLDER}/goodness_of_fit_booktabs.tex",
-        f"{GM_SWEEP_FOLDER}/goodness_of_fit_aa.tex",
+        f"{GM_SWEEP_FOLDER}/tables/gm_goodness_of_fit/gm_goodness_of_fit.csv",
+        f"{GM_SWEEP_FOLDER}/tables/gm_goodness_of_fit/gm_goodness_of_fit.md",
+        f"{GM_SWEEP_FOLDER}/tables/gm_goodness_of_fit/gm_goodness_of_fit_booktabs.tex",
+        f"{GM_SWEEP_FOLDER}/tables/gm_goodness_of_fit/gm_goodness_of_fit_aa.tex",
 
     params:
+        folder=f"{GM_SWEEP_FOLDER}/tables/gm_goodness_of_fit",
+        table_config="conf/gm_sweep/table_gm_goodness_of_fit.yaml",
+        output_name="gm_goodness_of_fit",
         # One ``label=path`` override per fit, in the row order the table shows.
         outputs=[f"+estimation_outputs.{slug}={path}" for slug, path in _fit_paths().items()],
 
     log:
-        f"{GM_SWEEP_FOLDER}/goodness_of_fit.log",
+        f"{GM_SWEEP_FOLDER}/tables/gm_goodness_of_fit/gm_goodness_of_fit.log",
 
     shell:
         """
         {PYTHON} scripts/write_estimation_table.py \
-            hydra.run.dir={GM_SWEEP_FOLDER} \
-            table_config=conf/tables/gm_goodness_of_fit.yaml \
+            hydra.run.dir={params.folder} \
+            table_config={params.table_config} \
             observations={input.observations} \
+            output_name={params.output_name} \
             {params.outputs} \
             > {log} 2>&1
         """
@@ -1131,8 +1145,10 @@ rule gm_goodness_of_fit_table:
 
 **Notes**
 
+- **The table gets its own run directory.** `hydra.run.dir` is `<STAGE>_FOLDER>/tables/<table>`, never a folder another rule writes to. `initialize()` writes `config.yaml`, `metadata.yaml`, `conda_environment.yaml` and `run.log` into the run directory, so a shared directory destroys the other rule's provenance.
+- **Declare every output.** The script always writes `.csv` and `.md`, plus one `.tex` per style. An undeclared file is invisible to Snakemake and can go stale.
 - **One `.tex` output per style.** `TABLE_STYLES` in [`_common.smk`](../workflow/chapters/_common.smk) lists `["booktabs", "aa"]`, and the table config's `writer.styles` must match. The rule declares both files.
-- **`output_name`** overrides the table config's `output_file` stem. A rule that writes the same table once per model sets it so the files do not overwrite each other. Tables keep their `output_file`; only figures moved it into the rule.
+- **`output_name`** is the table's name, so the rule, the config stem and the file stem agree. A rule that writes the same table once per model appends the wildcard, so the files do not overwrite each other.
 - **A comparison table takes `estimation_outputs`, not `estimation_output`.** The keys are Hydra override paths, so they cannot contain spaces — hence the slug → label mapping in the table config's `labels:` block.
 - **`parameter_names`** is passed as an override when the parameter vector is longer than the six Cartesian elements and the names depend on which parameters the fit estimated.
 - **The table config names a row source, not a producer class.** `source:` selects a function from `ROW_SOURCES`; `group_by:` says what one row is; `columns:` lists the column classes. See [§5.5](#55-conftablestableyaml).
@@ -1159,8 +1175,8 @@ rule analyse_parameter_sweep:
 
     input:
         python_dependencies("scripts/analyse_parameter_sweep.py"),
-        hydra_dependencies("conf/analyse_parameter_sweep.yaml"),
-        "conf/tables/sweep_comparison.yaml",
+        hydra_dependencies("conf/parameter_sweeps/analyse_parameter_sweep.yaml"),
+        "conf/parameter_sweeps/table_sweep_comparison.yaml",
         lambda wildcards: f"conf/parameter_sweeps/{wildcards.sweep_group}.csv",
         estimation_outputs=lambda wildcards: expand(
             f"{PARAMETER_SWEEP_FOLDER}/{wildcards.sweep_group}/{{sweep_spec}}/estimation_output.tudat",
@@ -1172,13 +1188,16 @@ rule analyse_parameter_sweep:
         ),
 
     output:
-        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_group}}_sweep_comparison.csv",
-        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_group}}_sweep_comparison.md",
+        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/tables/sweep_comparison/"
+        f"{{sweep_group}}_sweep_comparison.csv",
+        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/tables/sweep_comparison/"
+        f"{{sweep_group}}_sweep_comparison.md",
         # One LaTeX file per style.  The style is expanded here rather than
         # left as a wildcard: the rule's wildcard is the group, and a second
         # wildcard in the output would have to be filled by the caller.
         [
-            f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_group}}_sweep_comparison_{style}.tex"
+            f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/tables/sweep_comparison/"
+            f"{{sweep_group}}_sweep_comparison_{style}.tex"
             for style in TABLE_STYLES
         ],
 
@@ -1188,19 +1207,21 @@ rule analyse_parameter_sweep:
     params:
         # Everything the shell needs is a param, so the toy pipeline can reuse
         # this rule with ``use rule ... as ... with:`` instead of duplicating it.
-        folder=PARAMETER_SWEEP_FOLDER,
-        table_config="conf/tables/sweep_comparison.yaml",
+        folder=lambda wildcards: (
+            f"{PARAMETER_SWEEP_FOLDER}/{wildcards.sweep_group}/tables/sweep_comparison"
+        ),
+        table_config="conf/parameter_sweeps/table_sweep_comparison.yaml",
         sweep_csv=lambda wildcards: f"conf/parameter_sweeps/{wildcards.sweep_group}.csv",
 
     log:
-        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/analyse.log",
+        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/tables/sweep_comparison/analyse.log",
 
     shell:
         """
         {PYTHON} scripts/analyse_parameter_sweep.py \
-            hydra.run.dir={params.folder}/{wildcards.sweep_group} \
+            hydra.run.dir={params.folder} \
             sweep_group={wildcards.sweep_group} \
-            sweep_dir={params.folder}/{wildcards.sweep_group} \
+            sweep_dir={PARAMETER_SWEEP_FOLDER}/{wildcards.sweep_group} \
             table_config={params.table_config} \
             sweep_csv={params.sweep_csv} \
             output_name={wildcards.sweep_group}_sweep_comparison \
@@ -1393,7 +1414,7 @@ labels:
 
 - **`suptitle`** uses `{body1}`, `{body2}`, `{central_body}` placeholders filled by the plotter. Do not hard-code body names.
 
-### 5.5 `conf/tables/<table>.yaml`
+### 5.5 `conf/<stage>/table_<table>.yaml`
 
 A table config names a **row source**, a **row system**, a list of **columns** and a **writer**:
 
@@ -1442,7 +1463,7 @@ A table config may compose shared fragments through a `defaults` list, the way a
 ```yaml
 defaults:
   - _observation_nights
-  - _source_labels
+  - ../tables/_source_labels
   - _self_
 
 output_file: "observation_nights"
@@ -1450,6 +1471,8 @@ group_by: "source_set_id"
 ```
 
 A fragment starts with `_`. Two variants of one table share a `_<table>` fragment and differ only in `output_file`, `group_by` and the caption, so they cannot drift apart. The label fragments `_source_labels` and `_observatory_labels` are composed the same way, and the figures compose them too.
+
+The list is resolved against the config file's own directory, so a stage-local config names a shared fragment by its relative path, `../tables/_source_labels`. A base only one stage uses lives beside the configs that compose it, `conf/<stage>/_<base>.yaml`.
 
 #### Column defaults
 
@@ -1470,9 +1493,9 @@ writer:
     rms: ".3f"
 ```
 
-#### Chapter-private table configs
+#### Where a table config lives
 
-`conf/tables/` holds the tables several chapters share. A table that only one chapter writes belongs in that chapter's own folder instead — `conf/<stage>/<table>.yaml` — together with a root config for the table script, `conf/<stage>/write_<table>.yaml`:
+A table config lives in the stage that writes it, `conf/<stage>/table_<table>.yaml`, together with a root config for the table script, `conf/<stage>/write_<table>.yaml`. `conf/tables/` holds only the fragments several stages compose — the label fragments `_source_labels` and `_observatory_labels`, which the figures compose too.
 
 ```yaml
 # @package _global_
@@ -1483,7 +1506,7 @@ defaults:
 
 seed: 42
 
-table_config: "conf/<stage>/<table>.yaml"
+table_config: "conf/<stage>/table_<table>.yaml"
 output_name: null
 estimation_output: "results/<stage>/estimation/estimation_output.tudat"
 
@@ -1498,14 +1521,14 @@ The rule then selects it the way every other rule selects its config, and the ta
 
 ```python
 input:
-    "conf/<stage>/<table>.yaml",
+    "conf/<stage>/table_<table>.yaml",
     script=python_dependencies("scripts/write_estimation_table.py"),
     config=hydra_dependencies("conf/<stage>/write_<table>.yaml"),
     estimation_output=f"{ESTIMATION_FOLDER}/estimation_output.tudat",
 
 params:
     config_name="<stage>/write_<table>",
-    table_config="conf/<stage>/<table>.yaml",
+    table_config="conf/<stage>/table_<table>.yaml",
 
 shell:
     """
@@ -1517,7 +1540,7 @@ shell:
     """
 ```
 
-Editing that table then cannot invalidate another chapter's table, and the chapter's configs stay in one folder.
+Editing that table then cannot invalidate another chapter's table, and the chapter's configs stay in one folder. The rule writes into its own run directory, `<STAGE>_FOLDER>/tables/<table>`, so `initialize()` cannot overwrite another table's provenance.
 
 #### Source options
 
@@ -1548,7 +1571,7 @@ A converted table should say so in the caption or in `writer.notes`, which the w
 - [ ] `conf/<stage>/prop_base.yaml` — `# @package _global_`, `defaults` ending in `_self_`, `dependent_variables`
 - [ ] `conf/<stage>/prop_<variant>.yaml` — one per non-base variant, `override` only what differs
 - [ ] `conf/<stage>/fig_<figure>.yaml` — one per figure rule, with the header comment block and no `output_file`
-- [ ] `conf/<stage>/<table>.yaml` + `conf/<stage>/write_<table>.yaml` — one pair per table rule the chapter alone writes, or `conf/tables/<table>.yaml` when several chapters share it
+- [ ] `conf/<stage>/table_<table>.yaml` + `conf/<stage>/write_<table>.yaml` — one pair per table rule the chapter writes
 
 **Wiring**
 

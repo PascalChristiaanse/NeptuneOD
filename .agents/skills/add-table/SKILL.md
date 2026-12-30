@@ -84,11 +84,13 @@ columns:
    accommodate one table, and never change a base's columns or formats to suit a
    new table. If a base genuinely lacks something every table composing it needs,
    stop and ask — the answer is usually a new base.
-3. **Write the config** at `conf/<stage>/table_<table>.yaml`:
+3. **Write the config** at `conf/<stage>/table_<table>.yaml`, and the rule's
+   private root config beside it at `conf/<stage>/write_<table>.yaml`:
 
 ```yaml
 defaults:
   - _<base>
+  - ../tables/_source_labels
   - _self_
 
 source: "<row source>"
@@ -126,6 +128,9 @@ writer:
      argument.
    - `output_file` is the standalone default. The rule overrides it with
      `output_name`, so the rule owns the name.
+   - The root config names the table config by a plain key and carries the
+     artifact defaults, so the script runs standalone with
+     `--config-name <stage>/write_<table>`.
 4. **Write the rule** in `workflow/chapters/<stage>.smk`, after the rule that
    produces the artifact it reads:
 
@@ -135,7 +140,7 @@ rule write_<table>:
 
     input:
         python_dependencies("scripts/write_estimation_table.py"),
-        hydra_dependencies("conf/write_estimation_table.yaml"),
+        hydra_dependencies("conf/<stage>/write_<table>.yaml"),
         # The table config is named by a plain key, and its ``defaults`` list is
         # resolved by the table loader rather than by Hydra, so neither file is
         # visible to hydra_dependencies().
@@ -150,6 +155,8 @@ rule write_<table>:
         f"{<STAGE>_FOLDER}/tables/<table>/<table>_aa.tex",
 
     params:
+        config_name="<stage>/write_<table>",
+        folder=f"{<STAGE>_FOLDER}/tables/<table>",
         table_config="conf/<stage>/table_<table>.yaml",
         output_name="<table>",
 
@@ -159,7 +166,8 @@ rule write_<table>:
     shell:
         """
         {PYTHON} scripts/write_estimation_table.py \
-            hydra.run.dir={<STAGE>_FOLDER}/tables/<table> \
+            --config-name {params.config_name} \
+            hydra.run.dir={params.folder} \
             table_config={params.table_config} \
             <artifact>={input.<artifact>} \
             output_name={params.output_name} \

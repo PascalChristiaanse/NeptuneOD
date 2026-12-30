@@ -15,7 +15,6 @@ defaults:
   - _transit_error_components
   - _self_
 
-table: "GaiaTransitErrorComponentsTable"
 output_file: "transit_error_components_voyager"
 
 basis: "radec"

@@ -15,8 +15,11 @@
 # This is the tabular counterpart of the ``gaia_transit_error_components``
 # figure; both read the same computation, so they cannot disagree.
 
-table: "GaiaTransitErrorComponentsTable"
+source: "transit_components"
 output_file: "gaia_transit_error_components"
+
+# The source is already one row per item, so each frame row is one table row.
+group_by: null
 
 # Epoch gap above which a new transit starts.  Within a transit the samples span
 # tens of seconds; successive transits are separated by at least a Gaia rotation
@@ -31,11 +34,11 @@ include_rejected: false
 to_unit: "mas"
 
 columns:
-  - "component"
-  - "n_observations"
-  - "n_transits"
-  - "random"
-  - "systematic"
+  - name: "component"
+  - name: "n_observations"
+  - name: "n_transits"
+  - name: "random"
+  - name: "systematic"
 
 writer:
   styles:

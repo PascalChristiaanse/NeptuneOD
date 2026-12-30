@@ -17,9 +17,8 @@ import pandas as pd
 import pytest
 from snakemake.utils import Paramspace
 
-from orbitdet.analysis.tables import (
+from orbitdet.analysis.tables.sweep_comparison import (
     COMPARISON_COLUMNS,
-    SweepComparisonTable,
     build_sweep_frame,
     read_convergence,
     specification_cells,
@@ -337,12 +336,6 @@ class TestBuildSweepFrame:
             *columns,
             "converged",
         ]
-
-    def test_table_builds_the_same_frame(self):
-        rows = self._rows(_GRAVITY_SPECS)
-        table = SweepComparisonTable(_GRAVITY_SPECS, rows)
-        pd.testing.assert_frame_equal(table._build(), build_sweep_frame(_GRAVITY_SPECS, rows))
-        assert table.name == "sweep_comparison"
 
 
 # -- The parameter-sweep CSVs ----------------------------------------------

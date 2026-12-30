@@ -1,25 +1,31 @@
 # @package _global_
 
-# Shared writer block for the four per-body pre-fit systematics tables.
+# Shared block for the per-body pre-fit systematics tables.
 #
-# The four tables differ only in which body they describe, so the caption and the
-# label are the only keys a per-body config sets; everything else - the column
-# selection, the formats, the alignments, the A&A typesize - is shared here so
-# the four cannot drift apart.
+# The tables differ only in which body they describe, so the caption and the
+# label are the only keys a per-body config sets; everything else - the source,
+# the column list, the formats, the alignments, the A&A typesize - is shared here
+# so they cannot drift apart.
 #
 # A table config composes this file through its ``defaults`` list and then
 # overrides ``writer.caption`` and ``writer.label``.  ``_load_with_defaults``
 # merges the fragments first and the file's own keys last, so the per-body keys
 # win.
 
+source: "systematics"
+
+# The source already returns one row per (diagnostic, component), so each frame
+# row is one table row.
+group_by: null
+
 columns:
-  - "diagnostic"
-  - "component"
-  - "statistic"
-  - "value"
-  - "p_value"
-  - "n_transits"
-  - "verdict"
+  - name: "diagnostic"
+  - name: "component"
+  - name: "statistic"
+  - name: "value"
+  - name: "p_value"
+  - name: "n_transits"
+  - name: "verdict"
 
 writer:
   styles:

@@ -66,10 +66,10 @@ Example
 -------
 ::
 
-    from orbitdet.analysis.tables import SweepComparisonTable, summarise_fit
+    from orbitdet.analysis.tables.sweep_comparison import build_sweep_frame, summarise_fit
 
     rows = [summarise_fit(spec, output, log_text) for spec, output, log_text in fits]
-    frame = SweepComparisonTable(specifications, rows)._build()
+    frame = build_sweep_frame(specifications, rows)
 """
 
 from __future__ import annotations
@@ -81,14 +81,11 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pandas as pd
 
-from orbitdet.analysis.tables.base import Table
-
 if TYPE_CHECKING:  # pragma: no cover - import for annotations only
     from tudatpy.estimation import estimation_analysis as est_an
 
 __all__ = [
     "COMPARISON_COLUMNS",
-    "SweepComparisonTable",
     "build_sweep_frame",
     "read_convergence",
     "summarise_fit",
@@ -462,28 +459,3 @@ def build_sweep_frame(
         if column not in frame.columns:
             frame[column] = np.nan
     return frame[columns]
-
-
-class SweepComparisonTable(Table):
-    """The comparison table of one parameter-combination sweep.
-
-    Parameters
-    ----------
-    specifications : Sequence[Mapping[str, object]]
-        The specifications the sweep ran, in table order.
-    rows : Sequence[Mapping[str, object]]
-        Per-fit rows, as returned by :func:`summarise_fit`.
-    name : str, optional
-        Base name for the published files.  Defaults to
-        ``sweep_comparison``.
-    writers : Mapping[str, LatexTableWriter], optional
-        LaTeX renderers keyed by style name.
-    """
-
-    def __init__(self, specifications, rows, name: str | None = None, writers=None):
-        super().__init__(name=name or "sweep_comparison", writers=writers)
-        self.specifications = list(specifications)
-        self.rows = list(rows)
-
-    def _build(self) -> pd.DataFrame:
-        return build_sweep_frame(self.specifications, self.rows)

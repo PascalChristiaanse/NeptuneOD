@@ -30,13 +30,12 @@ Example
 -------
 ::
 
-    from orbitdet.analysis.tables import GoodnessOfFitTable
+    from orbitdet.analysis.tables.goodness_of_fit import build_goodness_of_fit_frame
 
-    table = GoodnessOfFitTable(
+    frame = build_goodness_of_fit_frame(
         {"IAU 2015 pole": output_a, "Jacobson (2009) pole": output_b},
         observations=collection,
     )
-    frame = table._build()
 """
 
 from __future__ import annotations
@@ -48,13 +47,11 @@ import numpy as np
 import pandas as pd
 from tudatpy.astro import frame_conversion as fc
 
-from orbitdet.analysis.tables.base import Table
-
 if TYPE_CHECKING:  # pragma: no cover - import for annotations only
     from tudatpy.estimation import estimation_analysis as est_an
     from tudatpy.estimation import observations as obs
 
-__all__ = ["GoodnessOfFitTable", "build_goodness_of_fit_frame", "RSW_COMPONENTS"]
+__all__ = ["build_goodness_of_fit_frame", "RSW_COMPONENTS"]
 
 #: The RSW component names, in the order the rotation matrix returns them.
 RSW_COMPONENTS: tuple[str, ...] = ("R", "S", "W")
@@ -74,44 +71,6 @@ COLUMNS: tuple[str, ...] = (
     "rms_norm",
     "max_abs_norm",
 )
-
-
-class GoodnessOfFitTable(Table):
-    """Per-fit residual RMS and per-RSW-component maximum error.
-
-    Parameters
-    ----------
-    outputs : Mapping[str, est_an.EstimationOutput]
-        Fit label to estimation output, in the order the rows should appear.
-    observations : obs.ObservationCollection
-        The collection the fits were run against.  Its epochs are the grid the
-        residuals live on, and its observable size says how many scalars each
-        observation contributes.
-    labels : Mapping[str, str], optional
-        Display label per fit key.  A key with no entry is shown as-is.  This
-        exists because a rule passes the fits as Hydra overrides, whose grammar
-        forbids spaces in a key, so the keys are slugs and the labels live here.
-    name : str, optional
-        Base name for the published files.  Defaults to ``goodness_of_fit``.
-    writers : Mapping[str, LatexTableWriter], optional
-        LaTeX renderers keyed by style name.
-    """
-
-    def __init__(
-        self,
-        outputs: Mapping[str, est_an.EstimationOutput],
-        observations: obs.ObservationCollection,
-        labels: Mapping[str, str] | None = None,
-        name: str = "goodness_of_fit",
-        writers=None,
-    ):
-        super().__init__(name=name, writers=writers)
-        self.outputs = dict(outputs)
-        self.observations = observations
-        self.labels = dict(labels or {})
-
-    def _build(self) -> pd.DataFrame:
-        return build_goodness_of_fit_frame(self.outputs, self.observations, labels=self.labels)
 
 
 def build_goodness_of_fit_frame(

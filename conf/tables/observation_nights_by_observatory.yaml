@@ -8,8 +8,8 @@
 # published twice - Flagstaff, Pico dos Dias, Sheshan - therefore contributes one
 # row here and two or more there.
 #
-# The producer, the night gap, the column selection and the formats are shared
-# through ``_observation_nights``, so the two tables cannot drift apart.
+# The source, the night gap, the column list and the formats are shared through
+# ``_observation_nights``, so the two tables cannot drift apart.
 #
 # The night count is still taken per set, so a station group that spans several
 # sources keeps each set's own series: the count is the sum of the per-set counts
@@ -26,13 +26,10 @@ defaults:
 
 output_file: "observation_nights_by_observatory"
 
-by: "observatory_code"
+group_by: "observatory_code"
 
 writer:
   caption: "Observation nights per observing station."
   label: "tab:observation_nights_by_observatory"
   headers:
     source: "Observatory"
-  # The labels are plain text with the code in parentheses, so they are escaped
-  # rather than emitted verbatim.
-  raw: []

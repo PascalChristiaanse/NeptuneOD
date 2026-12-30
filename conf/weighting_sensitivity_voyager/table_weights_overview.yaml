@@ -24,8 +24,11 @@
 # built from that scheme's filtered collection, so the weights are the ones the
 # fit actually used rather than a recomputation.
 
-table: "WeightOverviewTable"
+source: "weight_overview"
 output_file: "weighting_sensitivity_voyager_weights_overview"
+
+# The source is already one row per strategy, so each frame row is one table row.
+group_by: null
 
 # Reporting unit for the sigma columns.
 to_unit: "arcsec"
@@ -53,18 +56,18 @@ labels:
   reported: "Reported (Jacobson 1991)"
 
 columns:
-  - "strategy"
-  - "n_observations"
-  - "n_sources"
-  - "n_weights"
-  - "sigma_first_min"
-  - "sigma_first_median"
-  - "sigma_first_max"
-  - "sigma_second_min"
-  - "sigma_second_median"
-  - "sigma_second_max"
-  - "reduced_chi2"
-  - "ljung_box"
+  - name: "strategy"
+  - name: "n_observations"
+  - name: "n_sources"
+  - name: "n_weights"
+  - name: "sigma_first_min"
+  - name: "sigma_first_median"
+  - name: "sigma_first_max"
+  - name: "sigma_second_min"
+  - name: "sigma_second_median"
+  - name: "sigma_second_max"
+  - name: "reduced_chi2"
+  - name: "ljung_box"
 
 writer:
   styles:

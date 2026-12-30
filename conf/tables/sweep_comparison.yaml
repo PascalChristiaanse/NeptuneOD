@@ -16,22 +16,19 @@
 # The table is written once per group (``gravity`` and ``pole``); the rule
 # overrides ``output_name`` so the two files cannot overwrite each other.
 
-table: "SweepComparisonTable"
+source: "sweep"
+
 output_file: "sweep_comparison"
 
-columns:
-  - "specification"
-  - "neptune_GM"
-  - "triton_GM"
-  - "neptune_j2_j4"
-  - "iau_rotation_model_pole"
-  - "iau_rotation_model_pole_rate"
-  - "iau_rotation_model_pole_librations_order1"
-  - "iau_rotation_model_pole_librations_order2"
-  - "converged"
-  - "rms"
-  - "n_iterations"
-  - "n_parameters"
+# The source already returns one row per specification, in the sweep's own order,
+# so each frame row is one table row.
+group_by: null
+
+# The truth-table columns depend on the group: the gravity sweep toggles the
+# gravitational parameters, the pole sweep the rotation-model ones.  The source
+# derives them from the sweep's CSV, so the table shows whatever it returns
+# rather than a list that would have to be kept in step with every group.
+columns: null
 
 writer:
   styles:

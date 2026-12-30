@@ -4,7 +4,7 @@ One row per weighting strategy, describing how well that strategy's fit explains
 the observations it weighted.  The study asks whether the choice of weighting
 changes the solution, so the metrics are all read from the *same* residuals the
 fit produced - nothing is recomputed against a different model.  ``select``
-scopes the scored rows to one observatory, so the same producer serves the
+scopes the scored rows to one observatory, so the same source serves the
 ground-based, Gaia and Voyager 2 studies.
 
 Why these metrics
@@ -94,15 +94,16 @@ Example
 -------
 ::
 
-    from orbitdet.analysis.tables import WeightingSensitivityTable
+    from orbitdet.analysis.tables.weighting_sensitivity import (
+        build_weighting_sensitivity_frame,
+    )
 
-    table = WeightingSensitivityTable(
+    frame = build_weighting_sensitivity_frame(
         {"id": output_a, "timeframe": output_b},
-        observations=collection,
-        standard_frame=frame,
+        {"id": collection_a, "timeframe": collection_b},
+        standard_frame,
         select="data_source == 'nsdb'",
     )
-    frame = table._build()
 """
 
 from __future__ import annotations
@@ -117,7 +118,6 @@ from scipy.stats import chi2 as chi2_dist
 from orbitdet.analysis.access import ObservationAccess
 from orbitdet.analysis.frames import analysis_frame
 from orbitdet.analysis.statistics import DEFAULT_LJUNG_BOX_LAGS, ljung_box
-from orbitdet.analysis.tables.base import Table
 from orbitdet.analysis.weight_calibration import (
     chi2_and_dof,
     whitened_residuals,
@@ -128,10 +128,7 @@ if TYPE_CHECKING:  # pragma: no cover - import for annotations only
     from tudatpy.estimation import estimation_analysis as est_an
     from tudatpy.estimation import observations as obs
 
-__all__ = [
-    "WeightingSensitivityTable",
-    "build_weighting_sensitivity_frame",
-]
+__all__ = ["build_weighting_sensitivity_frame"]
 
 #: Column order of the produced dataframe.
 COLUMNS: tuple[str, ...] = (
@@ -153,63 +150,6 @@ COLUMNS: tuple[str, ...] = (
 
 #: Radians per arcsecond, for reporting the RMS in the unit astrometry uses.
 _ARCSEC_TO_RAD = np.deg2rad(1.0 / 3600.0)
-
-
-class WeightingSensitivityTable(Table):
-    """Per-strategy goodness-of-fit metrics for a weighting sensitivity study.
-
-    Parameters
-    ----------
-    outputs : Mapping[str, est_an.EstimationOutput]
-        Strategy label to estimation output, in the order the rows should appear.
-    collections : Mapping[str, obs.ObservationCollection]
-        Strategy label to the *filtered* collection that fit was run against - the
-        one the estimation stage saved after outlier rejection.  Each fit rejects
-        a different set of rows, so each has its own collection and its residuals
-        only align with that one.  Its sets carry the applied weights.
-    standard_frame : pd.DataFrame
-        The standard frame the collections were built from.  Supplies the
-        provenance columns ``select`` queries.
-    select : str, optional
-        A pandas query scoping the scored rows.  Defaults to every row.
-    labels : Mapping[str, str], optional
-        Display label per strategy key.  A key with no entry is shown as-is.
-    lags : int
-        Lags for the Ljung-Box test.
-    name : str, optional
-        Base name for the published files.
-    writers : Mapping[str, LatexTableWriter], optional
-        LaTeX renderers keyed by style name.
-    """
-
-    def __init__(
-        self,
-        outputs: Mapping[str, est_an.EstimationOutput],
-        collections: Mapping[str, obs.ObservationCollection],
-        standard_frame: pd.DataFrame,
-        select: str | None = None,
-        labels: Mapping[str, str] | None = None,
-        lags: int = DEFAULT_LJUNG_BOX_LAGS,
-        name: str = "weighting_sensitivity",
-        writers=None,
-    ):
-        super().__init__(name=name, writers=writers)
-        self.outputs = dict(outputs)
-        self.collections = dict(collections)
-        self.standard_frame = standard_frame
-        self.select = select
-        self.labels = dict(labels or {})
-        self.lags = int(lags)
-
-    def _build(self) -> pd.DataFrame:
-        return build_weighting_sensitivity_frame(
-            self.outputs,
-            self.collections,
-            self.standard_frame,
-            select=self.select,
-            labels=self.labels,
-            lags=self.lags,
-        )
 
 
 def build_weighting_sensitivity_frame(

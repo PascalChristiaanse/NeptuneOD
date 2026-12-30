@@ -23,7 +23,7 @@ sub-mas axis with a ~mas axis and hide the structure.
 This module holds the pure computation, so both the figure
 (:class:`orbitdet.visualization.gaia_transit_errors.GaiaTransitErrorComponents`)
 and the table
-(:class:`orbitdet.analysis.tables.gaia_transit_error_components.GaiaTransitErrorComponentsTable`)
+(:func:`orbitdet.analysis.tables.gaia_transit_error_components.build_transit_components_frame`)
 read the same numbers.  It lives in ``analysis`` rather than ``visualization``
 because the table layer must not import the plotting layer; the visualization
 module re-exports these names so existing imports keep working.

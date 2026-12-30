@@ -9,8 +9,11 @@
 # frame with the propagated state at each observation epoch.  Nothing is
 # recomputed, so the table describes exactly the fits that were saved.
 
-table: "GoodnessOfFitTable"
+source: "goodness_of_fit"
 output_file: "goodness_of_fit"
+
+# The source is already one row per item, so each frame row is one table row.
+group_by: null
 
 # Display label per fit slug.  The rule passes the slugs as
 # ``estimation_outputs`` keys (Hydra's override grammar forbids spaces in a

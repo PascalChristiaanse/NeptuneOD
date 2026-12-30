@@ -43,7 +43,7 @@ import pandas as pd
 
 from orbitdet.analysis.access import ObservationAccess
 from orbitdet.analysis.frames import analysis_frame
-from orbitdet.analysis.tables.base import Table, source_label
+from orbitdet.analysis.tables.columns import source_label
 from orbitdet.analysis.transit import (
     DEFAULT_TRANSIT_GAP_SECONDS,
     compute_transit_error_components,
@@ -51,7 +51,7 @@ from orbitdet.analysis.transit import (
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["GaiaTransitErrorComponentsTable"]
+__all__ = ["build_transit_components_frame"]
 
 #: Reporting units and the factor that converts radians into them.
 _UNIT_FACTOR: dict[str, float] = {
@@ -85,7 +85,15 @@ _RA_DEC_AXES: tuple[tuple[str, str], ...] = (
 _BASES = ("scan", "radec")
 
 
-class GaiaTransitErrorComponentsTable(Table):
+def build_transit_components_frame(
+    access: ObservationAccess,
+    basis: str = "scan",
+    transit_gap_seconds: float = DEFAULT_TRANSIT_GAP_SECONDS,
+    include_rejected: bool = False,
+    to_unit: str = "mas",
+    by: str | None = None,
+    source_labels: Mapping[str, str] | None = None,
+) -> pd.DataFrame:
     """Tabulate the random and systematic error components of a residual series.
 
     One row per axis, with the number of observations and clusters the
@@ -129,9 +137,12 @@ class GaiaTransitErrorComponentsTable(Table):
         Displayed name per group, keyed by the value of ``by``.  A group with no
         entry falls back to the first line of the frame's ``reference``, then to
         the group id.
-    name : str, optional
-        Base name for the published files.  Defaults to
-        ``gaia_transit_error_components``.
+
+    Returns
+    -------
+    pd.DataFrame
+        One block of rows per group and axis, with the columns listed in
+        :data:`COLUMNS`.
 
     Raises
     ------
@@ -140,111 +151,66 @@ class GaiaTransitErrorComponentsTable(Table):
         collection with no scan angle, or if ``by`` names a column the frame does
         not carry.
     """
+    if to_unit not in _UNIT_FACTOR:
+        raise ValueError(f"Unknown unit '{to_unit}'; expected one of {sorted(_UNIT_FACTOR)}.")
+    if basis not in _BASES:
+        raise ValueError(f"Unknown basis '{basis}'; expected one of {_BASES}.")
+    source_labels = dict(source_labels or {})
 
-    def __init__(
-        self,
-        access: ObservationAccess,
-        basis: str = "scan",
-        transit_gap_seconds: float = DEFAULT_TRANSIT_GAP_SECONDS,
-        include_rejected: bool = False,
-        to_unit: str = "mas",
-        by: str | None = None,
-        source_labels: Mapping[str, str] | None = None,
-        name: str | None = None,
-    ):
-        super().__init__(name or "gaia_transit_error_components")
-        if to_unit not in _UNIT_FACTOR:
-            raise ValueError(f"Unknown unit '{to_unit}'; expected one of {sorted(_UNIT_FACTOR)}.")
-        if basis not in _BASES:
-            raise ValueError(f"Unknown basis '{basis}'; expected one of {_BASES}.")
-        self.access = access
-        self.basis = basis
-        self.transit_gap_seconds = float(transit_gap_seconds)
-        self.include_rejected = bool(include_rejected)
-        self.to_unit = to_unit
-        self.by = by
-        self.source_labels = dict(source_labels or {})
-
-    def _frame(self) -> pd.DataFrame:
-        """Return the analysis frame in the configured basis, filtered to the rows read."""
-        frame = analysis_frame(self.access, unit=None, scan=self.basis == "scan", normalized=False)
-        if self.basis == "scan":
-            if "scan_angle" not in frame.columns or "residual_along_scan_rad" not in frame:
-                raise ValueError(
-                    "GaiaTransitErrorComponentsTable: no observation with a scan angle "
-                    "and residuals was found.  The transit decomposition is requested in "
-                    "the scan frame, so a collection without scan angles cannot be "
-                    "summarised.  Set basis: radec for a source that records none."
-                )
-            frame = frame.loc[frame["scan_angle"].notna()]
-        elif "residual_first_rad" not in frame.columns:
+    frame = analysis_frame(access, unit=None, scan=basis == "scan", normalized=False)
+    if basis == "scan":
+        if "scan_angle" not in frame.columns or "residual_along_scan_rad" not in frame:
             raise ValueError(
-                "GaiaTransitErrorComponentsTable: no observation with canonical "
-                "residuals was found."
+                "The transit decomposition is requested in the scan frame, so a "
+                "collection without scan angles cannot be summarised.  Set "
+                "basis: radec for a source that records none."
             )
-        if not self.include_rejected and "rejected" in frame.columns:
-            frame = frame.loc[~frame["rejected"].astype(bool)]
-        return frame
+        frame = frame.loc[frame["scan_angle"].notna()]
+    elif "residual_first_rad" not in frame.columns:
+        raise ValueError("No observation with canonical residuals was found.")
+    if not include_rejected and "rejected" in frame.columns:
+        frame = frame.loc[~frame["rejected"].astype(bool)]
+    if frame.empty:
+        raise ValueError("No observation with residuals was found.")
 
-    def _source_name(self, group_id: str, group: pd.DataFrame) -> str:
-        """Resolve the displayed name for one group.
-
-        Precedence: an explicit ``source_labels`` override, then the parsed
-        ``reference_key``, then ``reference_citation``, then the first line of
-        the frame's ``reference``, then the group id.
-        """
-        return source_label(group_id, group, self.source_labels)
-
-    def _build(self) -> pd.DataFrame:
-        """Build the table, one block of rows per group and axis."""
-        frame = self._frame()
-        if frame.empty:
+    if by is None:
+        groups = [("", frame)]
+    else:
+        if by not in frame.columns:
             raise ValueError(
-                "GaiaTransitErrorComponentsTable: no observation with residuals was found."
+                f"Grouping column '{by}' is not in the frame. Available: {sorted(frame.columns)}."
             )
+        groups = [(str(key), group) for key, group in frame.groupby(by, dropna=False, sort=True)]
 
-        if self.by is None:
-            groups = [("", frame)]
-        else:
-            if self.by not in frame.columns:
-                raise ValueError(
-                    f"GaiaTransitErrorComponentsTable: grouping column '{self.by}' is "
-                    f"not in the frame. Available: {sorted(frame.columns)}."
-                )
-            groups = [
-                (str(key), group) for key, group in frame.groupby(self.by, dropna=False, sort=True)
-            ]
+    axes = _AXES if basis == "scan" else _RA_DEC_AXES
+    first_col, second_col = (
+        ("residual_along_scan_rad", "residual_across_scan_rad")
+        if basis == "scan"
+        else ("residual_first_rad", "residual_second_rad")
+    )
+    factor = _UNIT_FACTOR[to_unit]
 
-        axes = _AXES if self.basis == "scan" else _RA_DEC_AXES
-        first_col, second_col = (
-            ("residual_along_scan_rad", "residual_across_scan_rad")
-            if self.basis == "scan"
-            else ("residual_first_rad", "residual_second_rad")
+    records = []
+    for group_id, group in groups:
+        components = compute_transit_error_components(
+            group["epoch_tdb"].to_numpy("float64"),
+            group[first_col].to_numpy("float64"),
+            group[second_col].to_numpy("float64"),
+            gap_seconds=transit_gap_seconds,
         )
-        factor = _UNIT_FACTOR[self.to_unit]
-
-        records = []
-        for group_id, group in groups:
-            components = compute_transit_error_components(
-                group["epoch_tdb"].to_numpy("float64"),
-                group[first_col].to_numpy("float64"),
-                group[second_col].to_numpy("float64"),
-                gap_seconds=self.transit_gap_seconds,
+        for axis, label in axes:
+            record = {}
+            if by is not None:
+                record["source"] = source_label(group_id, group, source_labels)
+            record.update(
+                {
+                    "component": label,
+                    "n_observations": int(components.epochs.size),
+                    "n_transits": int(components.transit_epoch.size),
+                    "random": float(getattr(components, f"random_sigma_{axis}")) * factor,
+                    "systematic": float(getattr(components, f"systematic_sigma_{axis}")) * factor,
+                }
             )
-            for axis, label in axes:
-                record = {}
-                if self.by is not None:
-                    record["source"] = self._source_name(group_id, group)
-                record.update(
-                    {
-                        "component": label,
-                        "n_observations": int(components.epochs.size),
-                        "n_transits": int(components.transit_epoch.size),
-                        "random": float(getattr(components, f"random_sigma_{axis}")) * factor,
-                        "systematic": float(getattr(components, f"systematic_sigma_{axis}"))
-                        * factor,
-                    }
-                )
-                records.append(record)
+            records.append(record)
 
-        return pd.DataFrame(records)
+    return pd.DataFrame(records)

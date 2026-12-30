@@ -1,11 +1,6 @@
 # Table: goodness of fit per Gaia weighting scheme.
 #
-# ``table`` names the producer class, ``columns`` selects which of the columns
-# that producer derives are shown, and ``writer`` describes how the selection is
-# typeset.  Everything outside those keys is passed to the producer as a keyword
-# argument, so a table can add options without the script knowing them.
-#
-# The producer derives one row per strategy:
+# The source derives one row per strategy:
 #
 #   strategy, n_observations, n_parameters, rms, chi2, reduced_chi2,
 #   mean_residual_first, mean_residual_second, ljung_box, ljung_box_p
@@ -19,8 +14,11 @@
 # twenty lags spans a few transits, which is the scale the systematic component
 # operates on.
 
-table: "WeightingSensitivityTable"
+source: "weighting_sensitivity"
 output_file: "weighting_sensitivity_gaia"
+
+# The source is already one row per strategy, so each frame row is one table row.
+group_by: null
 
 select: "data_source == 'gaia_archive'"
 lags: 20
@@ -37,13 +35,13 @@ labels:
   scaled_reported_4p: "Scaled reported (4p)"
 
 columns:
-  - "strategy"
-  - "n_observations"
-  - "rms"
-  - "reduced_chi2"
-  - "mean_residual_first"
-  - "mean_residual_second"
-  - "ljung_box"
+  - name: "strategy"
+  - name: "n_observations"
+  - name: "rms"
+  - name: "reduced_chi2"
+  - name: "mean_residual_first"
+  - name: "mean_residual_second"
+  - name: "ljung_box"
 
 writer:
   styles:

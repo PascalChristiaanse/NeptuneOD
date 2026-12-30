@@ -1,11 +1,6 @@
 # Table: calibration of each Voyager 2 weighting scheme.
 #
-# ``table`` names the producer class, ``columns`` selects which of the columns
-# that producer derives are shown, and ``writer`` describes how the selection is
-# typeset.  Everything outside those keys is passed to the producer as a keyword
-# argument, so a table can add options without the script knowing them.
-#
-# The producer derives one row per strategy:
+# The source derives one row per strategy:
 #
 #   strategy, n_observations, n_parameters, rms, rms_z, chi2, reduced_chi2,
 #   sigma_correction, p_underweighted, p_overweighted, mean_residual_first,
@@ -30,8 +25,11 @@
 # valid for ``fixed_components``, whose weight matrix correlates every pair of
 # observations within a tracking pass.
 
-table: "WeightingSensitivityTable"
+source: "weighting_sensitivity"
 output_file: "weighting_sensitivity_voyager_calibration"
+
+# The source is already one row per strategy, so each frame row is one table row.
+group_by: null
 
 select: "observatory_code == 'Voyager 2'"
 lags: 20
@@ -50,15 +48,15 @@ labels:
   reported: "Reported (Jacobson 1991)"
 
 columns:
-  - "strategy"
-  - "n_observations"
-  - "rms_z"
-  - "chi2"
-  - "reduced_chi2"
-  - "sigma_correction"
-  - "p_underweighted"
-  - "p_overweighted"
-  - "ljung_box"
+  - name: "strategy"
+  - name: "n_observations"
+  - name: "rms_z"
+  - name: "chi2"
+  - name: "reduced_chi2"
+  - name: "sigma_correction"
+  - name: "p_underweighted"
+  - name: "p_overweighted"
+  - name: "ljung_box"
 
 writer:
   styles:

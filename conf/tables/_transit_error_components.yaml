@@ -7,9 +7,12 @@
 # A&A typesize are shared here and the three cannot drift apart.
 #
 # A table config composes this file through its ``defaults`` list and then sets
-# ``table``, ``output_file``, ``basis``, ``transit_gap_seconds`` and the caption
-# and label.  ``_load_with_defaults`` merges the fragments first and the file's
-# own keys last, so the per-source keys win.
+# ``output_file``, ``basis``, ``transit_gap_seconds`` and the caption and label.
+# ``_load_with_defaults`` merges the fragments first and the file's own keys
+# last, so the per-source keys win.
+#
+# The source already returns one row per (group, axis), so ``group_by`` is null
+# and each frame row is one table row.
 #
 # ``basis`` is per source rather than shared: Gaia's errors are physically
 # defined in the scan frame (along-scan is the precise axis, across-scan is
@@ -17,12 +20,16 @@
 # records no scan angle at all.  The three tables therefore report in different
 # bases and are not meant to be read as one comparison - see the caption of each.
 
+source: "transit_components"
+
+group_by: null
+
 columns:
-  - "component"
-  - "n_observations"
-  - "n_transits"
-  - "random"
-  - "systematic"
+  - name: "component"
+  - name: "n_observations"
+  - name: "n_transits"
+  - name: "random"
+  - name: "systematic"
 
 writer:
   styles:

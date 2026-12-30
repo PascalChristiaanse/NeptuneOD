@@ -37,7 +37,6 @@ defaults:
   - _gaia_prefit_systematics
   - _self_
 
-table: "GaiaResidualSystematicsTable"
 output_file: "gaia_prefit_systematics_proteus"
 
 # Epoch gap above which a new transit starts.  Within a transit the samples span

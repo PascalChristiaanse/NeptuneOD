@@ -1,7 +1,7 @@
 """LaTeX renderers for the analysis table layer.
 
-A table producer (:class:`orbitdet.analysis.tables.base.Table`) owns *what* the
-numbers are; a writer owns *how* they are typeset.  Splitting the two means one
+A table (:class:`orbitdet.analysis.tables.table.Table`) owns *what* the numbers
+are; a writer owns *how* they are typeset.  Splitting the two means one
 dataframe can be published as a plain ``booktabs`` table for a report and as a
 journal-specific table for a manuscript without duplicating the reduction.
 
@@ -122,7 +122,7 @@ def _probability(value: object) -> str:
 
 #: Formatters a config can name by string, for cases a ``format()`` spec cannot
 #: express.  ``"math"`` is the useful one: a parameter column holding ``v_x``
-#: becomes ``$v_x$`` without the producer having to store LaTeX in the dataframe.
+#: becomes ``$v_x$`` without the source having to store LaTeX in the dataframe.
 #: A value that already carries its own ``$...$`` delimiters is passed through,
 #: so a config may supply either form.
 #: ``"toggle"`` renders truth-table cells, where a false toggle is a dash rather
@@ -173,19 +173,11 @@ class LatexTableWriter:
     alignments : Mapping[str, str], optional
         Per-column alignment (``"l"``, ``"c"`` or ``"r"``).  Columns not named
         here are right-aligned when numeric and left-aligned otherwise.
-    columns : Sequence[str], optional
-        Columns to render, in this order.  Defaults to every column of the
-        frame, so a producer can compute more than one table shows.
     raw : Sequence[str], optional
         Columns whose text is already LaTeX and must not be escaped, e.g. a
         parameter column holding ``$v_x$``.
-    footer : Sequence[Sequence[str]], optional
-        Extra rows rendered after the data, separated by a rule.  Cells are
-        emitted verbatim, so a caller can put ``"Total"`` in the first column.
     notes : Sequence[str], optional
         Notes rendered below the table.
-    empty_comment : str, optional
-        Text returned instead of a table when the frame is empty.
     """
 
     def __init__(
@@ -195,22 +187,16 @@ class LatexTableWriter:
         headers: Mapping[str, str] | None = None,
         formats: Mapping[str, CellFormat] | None = None,
         alignments: Mapping[str, str] | None = None,
-        columns: Sequence[str] | None = None,
         raw: Sequence[str] | None = None,
-        footer: Sequence[Sequence[str]] | None = None,
         notes: Sequence[str] | None = None,
-        empty_comment: str = "% No data.",
     ):
         self.caption = caption
         self.label = label
         self.headers = dict(headers or {})
         self.formats = dict(formats or {})
         self.alignments = dict(alignments or {})
-        self.columns = list(columns) if columns is not None else None
         self.raw = set(raw or ())
-        self.footer = [list(row) for row in (footer or [])]
         self.notes = list(notes or [])
-        self.empty_comment = empty_comment
 
     # -- Public API -----------------------------------------------------
 
@@ -220,16 +206,15 @@ class LatexTableWriter:
         Parameters
         ----------
         frame : pd.DataFrame
-            The table to render.  Only :attr:`columns` are emitted when set.
+            The table to render.
 
         Returns
         -------
         str
-            The LaTeX source, or :attr:`empty_comment` when the frame is empty.
+            The LaTeX source, or a comment when the frame is empty.
         """
-        frame = self._select(frame)
         if frame.empty:
-            return self.empty_comment
+            return "% No data."
 
         lines: list[str] = []
         lines.extend(self._begin(frame))
@@ -257,15 +242,11 @@ class LatexTableWriter:
         return [f"{cells} \\\\", r"\midrule"]
 
     def _body(self, frame: pd.DataFrame) -> list[str]:
-        """Emit one row per record, then the footer rows."""
-        lines = [
+        """Emit one row per record."""
+        return [
             " & ".join(self.format_cell(row[column], column) for column in frame.columns) + r" \\"
             for _, row in frame.iterrows()
         ]
-        if self.footer:
-            lines.append(r"\midrule")
-            lines.extend(" & ".join(str(cell) for cell in row) + r" \\" for row in self.footer)
-        return lines
 
     def _end(self, frame: pd.DataFrame) -> list[str]:
         """Close the table environment and emit the notes."""
@@ -308,7 +289,13 @@ class LatexTableWriter:
         becomes ``--``, a finite float is rendered with six significant digits,
         and anything else is escaped text.  Columns listed in :attr:`raw` are
         emitted verbatim, so a cell can carry its own markup.
+
+        A blank cell stays blank whatever the column's format says: it is how a
+        column reports that it has no total, and a numeric spec applied to the
+        empty string would raise rather than print nothing.
         """
+        if isinstance(value, str) and not value:
+            return ""
         spec = self.formats.get(column)
         if callable(spec):
             return spec(value)
@@ -326,13 +313,6 @@ class LatexTableWriter:
         return escape_latex(str(value))
 
     # -- Internals ------------------------------------------------------
-
-    def _select(self, frame: pd.DataFrame) -> pd.DataFrame:
-        """Restrict *frame* to :attr:`columns`, ignoring names it lacks."""
-        if self.columns is None:
-            return frame
-        present = [column for column in self.columns if column in frame.columns]
-        return frame[present]
 
     def _alignment(self, frame: pd.DataFrame) -> str:
         """Return the ``tabular`` column specification."""
@@ -380,12 +360,10 @@ class AATableWriter(LatexTableWriter):
         return ["\\tablehead{", cells, "}", "\\startdata"]
 
     def _body(self, frame: pd.DataFrame) -> list[str]:
-        lines = [
+        return [
             " & ".join(self.format_cell(row[column], column) for column in frame.columns) + r" \\"
             for _, row in frame.iterrows()
         ]
-        lines.extend(" & ".join(str(cell) for cell in row) + r" \\" for row in self.footer)
-        return lines
 
     def _end(self, frame: pd.DataFrame) -> list[str]:
         lines = ["\\enddata"]

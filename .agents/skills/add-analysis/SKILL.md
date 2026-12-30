@@ -74,7 +74,7 @@ def main(cfg: DictConfig):
 
 - Read every artifact the config names.
 - Compute the judgement.
-- Publish the evidence — a table through `TableView`, a JSON verdict, or both.
+- Publish the evidence — a table through `publish()`, a JSON verdict, or both.
 - **Gate last.** Write the verdict before raising, so the reason survives the
   failure and can be inspected afterwards.
 

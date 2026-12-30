@@ -53,12 +53,11 @@ from orbitdet.analysis.systematics import (
     sine_scan,
     transit_series,
 )
-from orbitdet.analysis.tables.base import Table
 from orbitdet.analysis.transit import DEFAULT_TRANSIT_GAP_SECONDS
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["GaiaResidualSystematicsTable", "COLUMNS"]
+__all__ = ["build_systematics_frame", "COLUMNS"]
 
 #: Radians to milliarcseconds.
 _RAD_TO_MAS = np.rad2deg(1.0) * 3600.0 * 1e3
@@ -134,7 +133,15 @@ def _verdict(value: float, p_value: float, alpha: float) -> str:
     return "significant" if p_value < alpha else "not significant"
 
 
-class GaiaResidualSystematicsTable(Table):
+def build_systematics_frame(
+    access: ObservationAccess,
+    transit_gap_seconds: float = DEFAULT_TRANSIT_GAP_SECONDS,
+    include_rejected: bool = False,
+    n_lag_bins: int = 12,
+    ljung_box_lags: int = 10,
+    alpha: float = 0.05,
+    magnitude_column: str = "g_mag",
+) -> pd.DataFrame:
     """Tabulate the systematics diagnostics of the Gaia residuals.
 
     Parameters
@@ -158,203 +165,195 @@ class GaiaResidualSystematicsTable(Table):
     magnitude_column : str
         Standard-frame column the magnitude diagnostic correlates against:
         ``"g_mag"`` (observed brightness) or ``"g_mag_reduced"`` (albedo proxy).
-    name : str, optional
-        Base name for the published files.  Defaults to
-        ``gaia_residual_systematics``.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per diagnostic and scan-frame component, with the columns listed
+        in :data:`COLUMNS`.
 
     Raises
     ------
     ValueError
         If the collection carries no scan angle.
     """
-
-    def __init__(
-        self,
-        access: ObservationAccess,
-        transit_gap_seconds: float = DEFAULT_TRANSIT_GAP_SECONDS,
-        include_rejected: bool = False,
-        n_lag_bins: int = 12,
-        ljung_box_lags: int = 10,
-        alpha: float = 0.05,
-        magnitude_column: str = "g_mag",
-        name: str | None = None,
-    ):
-        super().__init__(name or "gaia_residual_systematics")
-        self.access = access
-        self.transit_gap_seconds = float(transit_gap_seconds)
-        self.include_rejected = bool(include_rejected)
-        self.n_lag_bins = int(n_lag_bins)
-        self.ljung_box_lags = int(ljung_box_lags)
-        self.alpha = float(alpha)
-        self.magnitude_column = str(magnitude_column)
-
-    @property
-    def target_name(self) -> str | None:
-        """The observed body's name, which selects the rotation period to test."""
-        frame = self.access.frame
-        if "observed_object" in frame.columns:
-            names = frame["observed_object"].dropna()
-            if not names.empty:
-                return str(names.iloc[0])
-        return None
-
-    def _build(self) -> pd.DataFrame:
-        """Build the table, one row per diagnostic and scan-frame component."""
-        columns = _scan_frame_columns(self.access, self.include_rejected)
-        if columns is None:
-            raise ValueError(
-                "GaiaResidualSystematicsTable: no observation with a scan angle and "
-                "residuals was found.  The transit decomposition is defined in the scan "
-                "frame, so a collection without scan angles cannot be summarised."
-            )
-
-        series = transit_series(
-            columns["epochs"],
-            columns["al"],
-            columns["ac"],
-            gap_seconds=self.transit_gap_seconds,
-            g_mag=columns["g_mag"],
-            g_mag_reduced=columns["g_mag_reduced"],
-            phase_angle=columns["phase_angle"],
+    columns = _scan_frame_columns(access, include_rejected)
+    if columns is None:
+        raise ValueError(
+            "The systematics table needs a collection with scan angles and "
+            "residuals: the transit decomposition is defined in the scan frame, "
+            "so a collection without scan angles cannot be summarised."
         )
 
-        records = []
-        for axis, label in _AXES:
-            values = getattr(series, f"mean_{axis}") * _RAD_TO_MAS
-            records.extend(self._autocorrelation_records(label, series, values))
-            records.extend(self._semivariogram_records(label, series, values))
-            records.extend(self._sine_scan_records(label, series, values))
-            records.extend(self._periodogram_records(label, series, values))
-            records.extend(self._magnitude_records(label, series, values))
+    series = transit_series(
+        columns["epochs"],
+        columns["al"],
+        columns["ac"],
+        gap_seconds=transit_gap_seconds,
+        g_mag=columns["g_mag"],
+        g_mag_reduced=columns["g_mag_reduced"],
+        phase_angle=columns["phase_angle"],
+    )
+    target_name = _target_name(access)
 
-        return pd.DataFrame(records, columns=list(COLUMNS))
-
-    def _record(self, diagnostic, component, statistic, value, p_value, n_transits):
-        """Assemble one table row."""
-        return {
-            "diagnostic": diagnostic,
-            "component": component,
-            "statistic": statistic,
-            "value": float(value),
-            "p_value": float(p_value),
-            "n_transits": int(n_transits),
-            "verdict": _verdict(value, p_value, self.alpha),
-        }
-
-    def _autocorrelation_records(self, label, series, values):
-        """Lag-1 correlation and the Ljung-Box statistic."""
-        result = discrete_autocorrelation(
-            series.epoch_days, values, n_bins=self.n_lag_bins
+    records = []
+    for axis, label in _AXES:
+        values = getattr(series, f"mean_{axis}") * _RAD_TO_MAS
+        records.extend(
+            _autocorrelation_records(label, series, values, n_lag_bins, ljung_box_lags, alpha)
         )
-        lag_one = float(result.correlation[0]) if result.correlation.size else np.nan
-        q_statistic, q_p_value = ljung_box(values, lags=self.ljung_box_lags)
-        return [
-            self._record(
-                "autocorrelation", label, "lag-1 correlation", lag_one, np.nan, series.n_transits
-            ),
-            self._record(
-                "autocorrelation", label, "Ljung-Box Q", q_statistic, q_p_value, series.n_transits
-            ),
-        ]
+        records.extend(_semivariogram_records(label, series, values, n_lag_bins, alpha))
+        records.extend(_sine_scan_records(label, series, values, target_name, alpha))
+        records.extend(_periodogram_records(label, series, values, alpha))
+        records.extend(_magnitude_records(label, series, values, magnitude_column, alpha))
 
-    def _semivariogram_records(self, label, series, values):
-        """Nugget, sill and range."""
-        result = semivariogram(series.epoch_days, values, n_bins=self.n_lag_bins)
-        n = series.n_transits
-        return [
-            self._record("semivariogram", label, "nugget", result.nugget, np.nan, n),
-            self._record("semivariogram", label, "sill", result.sill, np.nan, n),
-            self._record("semivariogram", label, "range", result.range, np.nan, n),
-        ]
+    return pd.DataFrame(records, columns=list(COLUMNS))
 
-    def _sine_scan_records(self, label, series, values):
-        """The strongest named period."""
-        named = named_periods(self.target_name)
-        periods = np.array([period for _, period in named], dtype=float)
-        result = sine_scan(series.epoch_days, values, periods)
-        if not np.any(np.isfinite(result.amplitude)):
-            return [
-                self._record("sine_scan", label, "strongest named period", np.nan, np.nan,
-                             series.n_transits)
-            ]
-        best = int(np.nanargmax(result.amplitude))
-        name = named[best][0]
+
+def _target_name(access: ObservationAccess) -> str | None:
+    """The observed body's name, which selects the rotation period to test."""
+    frame = access.frame
+    if "observed_object" in frame.columns:
+        names = frame["observed_object"].dropna()
+        if not names.empty:
+            return str(names.iloc[0])
+    return None
+
+
+def _record(diagnostic, component, statistic, value, p_value, n_transits, alpha):
+    """Assemble one table row."""
+    return {
+        "diagnostic": diagnostic,
+        "component": component,
+        "statistic": statistic,
+        "value": float(value),
+        "p_value": float(p_value),
+        "n_transits": int(n_transits),
+        "verdict": _verdict(value, p_value, alpha),
+    }
+
+
+def _autocorrelation_records(label, series, values, n_lag_bins, ljung_box_lags, alpha):
+    """Lag-1 correlation and the Ljung-Box statistic."""
+    result = discrete_autocorrelation(series.epoch_days, values, n_bins=n_lag_bins)
+    lag_one = float(result.correlation[0]) if result.correlation.size else np.nan
+    q_statistic, q_p_value = ljung_box(values, lags=ljung_box_lags)
+    return [
+        _record(
+            "autocorrelation", label, "lag-1 correlation", lag_one, np.nan, series.n_transits, alpha
+        ),
+        _record(
+            "autocorrelation",
+            label,
+            "Ljung-Box Q",
+            q_statistic,
+            q_p_value,
+            series.n_transits,
+            alpha,
+        ),
+    ]
+
+
+def _semivariogram_records(label, series, values, n_lag_bins, alpha):
+    """Nugget, sill and range."""
+    result = semivariogram(series.epoch_days, values, n_bins=n_lag_bins)
+    n = series.n_transits
+    return [
+        _record("semivariogram", label, "nugget", result.nugget, np.nan, n, alpha),
+        _record("semivariogram", label, "sill", result.sill, np.nan, n, alpha),
+        _record("semivariogram", label, "range", result.range, np.nan, n, alpha),
+    ]
+
+
+def _sine_scan_records(label, series, values, target_name, alpha):
+    """The strongest named period."""
+    named = named_periods(target_name)
+    periods = np.array([period for _, period in named], dtype=float)
+    result = sine_scan(series.epoch_days, values, periods)
+    if not np.any(np.isfinite(result.amplitude)):
         return [
-            self._record(
+            _record(
                 "sine_scan",
                 label,
-                f"amplitude at {name} ({periods[best]:.3g} d)",
-                result.amplitude[best],
-                result.p_value[best],
+                "strongest named period",
+                np.nan,
+                np.nan,
                 series.n_transits,
+                alpha,
             )
         ]
-
-    def _periodogram_records(self, label, series, values):
-        """The highest Lomb-Scargle peak and its false-alarm probability."""
-        try:
-            frequencies, power = lombscargle_psd(series.epoch_days, values)
-        except ValueError:
-            return [
-                self._record("periodogram", label, "peak power", np.nan, np.nan, series.n_transits)
-            ]
-        # A constant series makes SciPy return a scalar rather than a grid, and
-        # a degenerate grid has no peak to report.
-        frequencies = np.atleast_1d(np.asarray(frequencies, dtype=float))
-        power = np.atleast_1d(np.asarray(power, dtype=float))
-        if frequencies.size == 0 or power.size != frequencies.size:
-            return [
-                self._record("periodogram", label, "peak power", np.nan, np.nan, series.n_transits)
-            ]
-        peak = int(np.argmax(power))
-        if (
-            not np.isfinite(power[peak])
-            or not np.isfinite(frequencies[peak])
-            or frequencies[peak] <= 0.0
-        ):
-            return [
-                self._record("periodogram", label, "peak power", np.nan, np.nan, series.n_transits)
-            ]
-        false_alarm = lomb_scargle_false_alarm(
-            float(power[peak]), series.n_transits, frequencies.size
+    best = int(np.nanargmax(result.amplitude))
+    name = named[best][0]
+    return [
+        _record(
+            "sine_scan",
+            label,
+            f"amplitude at {name} ({periods[best]:.3g} d)",
+            result.amplitude[best],
+            result.p_value[best],
+            series.n_transits,
+            alpha,
         )
-        return [
-            self._record(
-                "periodogram",
-                label,
-                f"peak power at {1.0 / frequencies[peak]:.3g} d",
-                float(power[peak]),
-                false_alarm,
-                series.n_transits,
-            )
-        ]
+    ]
 
-    def _magnitude_records(self, label, series, values):
-        """Pearson correlation with the configured magnitude column."""
-        magnitudes = getattr(series, self.magnitude_column, None)
-        if magnitudes is None:
-            return [
-                self._record(
-                    "magnitude", label, f"Pearson r vs {self.magnitude_column}", np.nan, np.nan,
-                    series.n_transits,
-                )
-            ]
-        finite = np.isfinite(magnitudes) & np.isfinite(values)
-        if finite.sum() < 3:
-            return [
-                self._record(
-                    "magnitude", label, f"Pearson r vs {self.magnitude_column}", np.nan, np.nan,
-                    int(finite.sum()),
-                )
-            ]
-        correlation, p_value = pearsonr(magnitudes[finite], values[finite])
+
+def _periodogram_records(label, series, values, alpha):
+    """The highest Lomb-Scargle peak and its false-alarm probability."""
+    try:
+        frequencies, power = lombscargle_psd(series.epoch_days, values)
+    except ValueError:
         return [
-            self._record(
-                "magnitude",
-                label,
-                f"Pearson r vs {self.magnitude_column}",
-                float(correlation),
-                float(p_value),
-                int(finite.sum()),
-            )
+            _record("periodogram", label, "peak power", np.nan, np.nan, series.n_transits, alpha)
         ]
+    # A constant series makes SciPy return a scalar rather than a grid, and a
+    # degenerate grid has no peak to report.
+    frequencies = np.atleast_1d(np.asarray(frequencies, dtype=float))
+    power = np.atleast_1d(np.asarray(power, dtype=float))
+    if frequencies.size == 0 or power.size != frequencies.size:
+        return [
+            _record("periodogram", label, "peak power", np.nan, np.nan, series.n_transits, alpha)
+        ]
+    peak = int(np.argmax(power))
+    if (
+        not np.isfinite(power[peak])
+        or not np.isfinite(frequencies[peak])
+        or frequencies[peak] <= 0.0
+    ):
+        return [
+            _record("periodogram", label, "peak power", np.nan, np.nan, series.n_transits, alpha)
+        ]
+    false_alarm = lomb_scargle_false_alarm(float(power[peak]), series.n_transits, frequencies.size)
+    return [
+        _record(
+            "periodogram",
+            label,
+            f"peak power at {1.0 / frequencies[peak]:.3g} d",
+            float(power[peak]),
+            false_alarm,
+            series.n_transits,
+            alpha,
+        )
+    ]
+
+
+def _magnitude_records(label, series, values, magnitude_column, alpha):
+    """Pearson correlation with the configured magnitude column."""
+    magnitudes = getattr(series, magnitude_column, None)
+    statistic = f"Pearson r vs {magnitude_column}"
+    if magnitudes is None:
+        return [_record("magnitude", label, statistic, np.nan, np.nan, series.n_transits, alpha)]
+    finite = np.isfinite(magnitudes) & np.isfinite(values)
+    if finite.sum() < 3:
+        return [_record("magnitude", label, statistic, np.nan, np.nan, int(finite.sum()), alpha)]
+    correlation, p_value = pearsonr(magnitudes[finite], values[finite])
+    return [
+        _record(
+            "magnitude",
+            label,
+            statistic,
+            float(correlation),
+            float(p_value),
+            int(finite.sum()),
+            alpha,
+        )
+    ]

@@ -23,7 +23,6 @@ defaults:
   - _source_labels
   - _self_
 
-table: "GaiaTransitErrorComponentsTable"
 output_file: "transit_error_components_ground_based"
 
 basis: "radec"
@@ -39,20 +38,20 @@ include_rejected: false
 
 to_unit: "arcsec"
 
-# The shared base selects the pooled columns; grouping adds the source name.
+# The shared base selects the pooled columns; the source already names each
+# block, so the label is carried through rather than derived from a group key.
 columns:
-  - "source"
-  - "component"
-  - "n_observations"
-  - "n_transits"
-  - "random"
-  - "systematic"
+  - name: "source"
+  - name: "component"
+  - name: "n_observations"
+  - name: "n_transits"
+  - name: "random"
+  - name: "systematic"
 
 writer:
   caption: "Random and systematic error components of the ground-based pre-fit residuals, per dataset."
   label: "tab:transit_error_components_ground_based"
   headers:
     source: "Source"
-  raw: []
   alignments:
     source: "l"

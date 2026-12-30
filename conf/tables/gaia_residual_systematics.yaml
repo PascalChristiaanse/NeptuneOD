@@ -28,8 +28,13 @@
 # photometry) is reported with NaN statistics rather than dropped, so a missing
 # diagnostic is visible rather than absent.
 
-table: "GaiaResidualSystematicsTable"
+source: "systematics"
+
 output_file: "gaia_residual_systematics"
+
+# The source already returns one row per (diagnostic, component), so each frame
+# row is one table row.
+group_by: null
 
 # Epoch gap above which a new transit starts.  Within a transit the samples span
 # tens of seconds; successive transits are separated by at least a Gaia rotation
@@ -52,13 +57,13 @@ alpha: 0.05
 magnitude_column: "g_mag"
 
 columns:
-  - "diagnostic"
-  - "component"
-  - "statistic"
-  - "value"
-  - "p_value"
-  - "n_transits"
-  - "verdict"
+  - name: "diagnostic"
+  - name: "component"
+  - name: "statistic"
+  - name: "value"
+  - name: "p_value"
+  - name: "n_transits"
+  - name: "verdict"
 
 writer:
   styles:

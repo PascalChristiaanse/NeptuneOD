@@ -20,13 +20,19 @@ defaults:
 seed: 42
 
 # The table's own config file.  Its stem is the table's name, and it carries the
-# producer, the writer and the output file name.
+# row source, the row system, the columns, the writer and the output file name.
 table_config: "conf/tables/parameter_change.yaml"
 
 # Override the output file stem.  Left null, the table config's ``output_file``
 # names the output.  A rule that writes the same table once per model sets this
 # so the files do not overwrite each other.
 output_name: null
+
+# Override whether the table gets a total row.  Left null, the table config
+# decides, because whether a total means anything is a property of the row
+# system.  A rule sets this to drop the row from a table that normally has one,
+# or to add it to one that normally has none, without editing the table config.
+total: null
 
 # Artifact to read for a single-fit table.  Written by the estimation stage.
 estimation_output: "results/initial_state_estimation/IAU2015/jacobson2009/estimation_output.tudat"
@@ -44,17 +50,21 @@ collections: {}
 # comparison table reads it; it supplies the epochs the residuals live on.
 observations: "results/initial_state_estimation/prefit_observations.tudat"
 
-# The collection config a collection table (``BibliographyTable``) describes.
+# The collection config a collection table (the ``bibliography`` source) describes.
 # The script composes it and reads its ``datasets`` mapping, so the table lists
 # the papers the collection's datasets cite rather than the whole catalogue.
 collection_config: "conf/collection/classical_plus_voyager_plus_gaia.yaml"
 
 # The post-rejection collection, and the standard frame both collections were
-# built from.  Only an observation table (``OutlierRejectionTable``) reads these:
-# the rejected rows only carry a residual in ``observations`` (the collection
-# saved before rejection), and the rejection flag comes from diffing it against
-# ``filtered_observations``.
-filtered_observations: "results/final_ephemeris/estimation/filtered_observations.tudat"
+# built from.  A rule always passes both, because they belong to the collection
+# the rule reads rather than to the script.
+#
+# ``filtered_observations`` is null by default and must stay that way.  A source
+# that reads it marks ``observations`` against it, so a default pointing at
+# another stage's collection would mark every row of this stage's collection as
+# rejected and the table would come out empty.  A rule that wants the rejection
+# diff names the collection; a rule that does not gets no diff.
+filtered_observations: null
 standard_frame: "results/final_ephemeris/observation_collection/standard_frame.parquet"
 
 # The correction ledger written by ``scripts/write_correction_ledger.py``.  Only
@@ -63,17 +73,11 @@ standard_frame: "results/final_ephemeris/observation_collection/standard_frame.p
 # Left null, those corrections are reported as not applied rather than as zero.
 correction_ledger: null
 
-# One entry per source for a multi-source table (``PrefitResidualSummaryTable``):
+# One entry per source for a multi-source table (the ``prefit_residuals`` source):
 # a label, the collection, and the standard frame it was built from.  A rule
-# overrides this with the sources it summarises.
+# overrides this with the sources it summarises.  Left empty, the combined
+# ``observations`` + ``filtered_observations`` pair is read as one source.
 source_observations: {}
-
-# The alternative form a rule passes, because Hydra's override grammar cannot
-# carry a nested mapping on the command line: a list of source names and the
-# folder holding them, each laid out as
-# ``<source_folder>/<source>/prefit/{observations.tudat,standard_frame.parquet}``.
-sources: []
-source_folder: null
 
 # Hydra settings
 hydra:

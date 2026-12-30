@@ -1,11 +1,7 @@
 # Table: the final ephemeris parameter solution.
 #
-# ``table`` names the producer class, ``columns`` selects which of the columns
-# that producer derives are shown, and ``writer`` describes how the selection is
-# typeset.  Everything outside those keys is passed to the producer as a keyword
-# argument, so a table can add options without the script knowing them.
-#
-# The producer derives one wide frame per parameter:
+# The source derives one row per estimated parameter, with every quantity that
+# can be derived from the estimation output:
 #
 #   parameter, index, initial, final, absolute_change,
 #   relative_change_percent, change_factor, formal_error,
@@ -27,18 +23,24 @@
 # The estimator stores the pole angles in radians.  ``angle_parameters`` names
 # the four angular entries and ``angle_unit: "deg"`` reports them in degrees;
 # the initial state stays in metres and metres per second.
+#
+# ``group_by`` is null: the source is already one row per parameter, so each
+# frame row is one table row.
 
-table: "EstimationParameterTable"
+source: "parameters"
+
 output_file: "final_ephemeris_parameters"
 
+group_by: null
+
 columns:
-  - "parameter"
-  - "initial"
-  - "final"
-  - "absolute_change"
-  - "relative_change_percent"
-  - "formal_error"
-  - "shift_sigma"
+  - name: "parameter"
+  - name: "initial"
+  - name: "final"
+  - name: "absolute_change"
+  - name: "relative_change_percent"
+  - name: "formal_error"
+  - name: "shift_sigma"
 
 parameter_names:
   - "$x$"

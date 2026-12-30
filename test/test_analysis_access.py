@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import numpy as np
-import pandas as pd
 import pytest
 import tudatpy.estimation.observable_models_setup as settings
 import tudatpy.estimation.observations as obs
@@ -11,8 +10,6 @@ from tudatpy.estimation.observable_models_setup import links
 
 from orbitdet.analysis import (
     ObservationAccess,
-    ResidualSummary,
-    SourceResidualSummary,
     aggregate,
     chi2,
     normalized_residuals,
@@ -505,35 +502,3 @@ class TestStatistics:
         frame = build_frame([make_record("673", 1.0)])
         with pytest.raises(ValueError, match="Unknown unit"):
             aggregate(frame, by=None, to_unit="furlong")
-
-
-# ---------------------------------------------------------------------------
-# Tables
-# ---------------------------------------------------------------------------
-
-
-class TestTables:
-    def test_source_summary_builds_frame(self):
-        single_set = make_set([1.0, 2.0], residuals=np.ones((2, 2)) * 1e-6)
-        access = make_access([single_set], [[1.0, 2.0]])
-
-        table = SourceResidualSummary(access)._build()
-        assert isinstance(table, pd.DataFrame)
-        assert table["n_obs"].iloc[0] == 2
-
-    def test_residual_summary_produces_multiple_groupings(self):
-        single_set = make_set([1.0, 2.0], residuals=np.ones((2, 2)) * 1e-6)
-        access = make_access([single_set], [[1.0, 2.0]])
-
-        tables = ResidualSummary(access)._build()
-        assert isinstance(tables, dict)
-        # Every clustering key is prefixed with the table name.
-        assert all(name.startswith("residual_summary_") for name in tables)
-
-    def test_markdown_fallback_renders(self):
-        from orbitdet.analysis.tables.base import _to_markdown_fallback
-
-        frame = pd.DataFrame({"a": [1, 2], "b": ["x", "y"]})
-        text = _to_markdown_fallback(frame)
-        assert "| a | b |" in text
-        assert "| 1 | x |" in text

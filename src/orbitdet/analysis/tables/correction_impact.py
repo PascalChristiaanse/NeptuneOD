@@ -47,11 +47,10 @@ import numpy as np
 import pandas as pd
 
 from orbitdet.analysis.access import ObservationAccess
-from orbitdet.analysis.tables.base import Table
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["CorrectionImpactTable", "COLUMNS", "CORRECTIONS"]
+__all__ = ["build_correction_impact_frame", "COLUMNS", "CORRECTIONS"]
 
 #: Reporting units and the factor that converts radians into them.
 _UNIT_FACTOR: dict[str, float] = {
@@ -189,7 +188,12 @@ def _correlation(first: np.ndarray, second: np.ndarray) -> float:
     return float(np.corrcoef(a, b)[0, 1])
 
 
-class CorrectionImpactTable(Table):
+def build_correction_impact_frame(
+    standard_frame: pd.DataFrame,
+    ledger: pd.DataFrame | None = None,
+    access: ObservationAccess | None = None,
+    to_unit: str = "mas",
+) -> pd.DataFrame:
     """Report the statistical effect of each preprocessing correction.
 
     Parameters
@@ -211,9 +215,12 @@ class CorrectionImpactTable(Table):
     to_unit : str
         Reporting unit for the shift columns: ``"mas"`` (default), ``"arcsec"``
         or ``"rad"``.
-    name : str, optional
-        Base name for the published files.  Defaults to
-        ``correction_impact``.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per correction and provenance group, with the columns listed in
+        :data:`COLUMNS`.
 
     Raises
     ------
@@ -221,236 +228,230 @@ class CorrectionImpactTable(Table):
         If ``to_unit`` is unknown, or the frame lacks the columns the
         frame-derived correction needs.
     """
+    if to_unit not in _UNIT_FACTOR:
+        raise ValueError(f"Unknown unit '{to_unit}'; expected one of {sorted(_UNIT_FACTOR)}.")
+    factor = _UNIT_FACTOR[to_unit]
+    records: list[dict] = []
 
-    def __init__(
-        self,
-        standard_frame: pd.DataFrame,
-        ledger: pd.DataFrame | None = None,
-        access: ObservationAccess | None = None,
-        to_unit: str = "mas",
-        name: str | None = None,
-    ):
-        super().__init__(name or "correction_impact")
-        if to_unit not in _UNIT_FACTOR:
-            raise ValueError(f"Unknown unit '{to_unit}'; expected one of {sorted(_UNIT_FACTOR)}.")
-        self.standard_frame = standard_frame
-        self.ledger = ledger
-        self.access = access
-        self.to_unit = to_unit
+    for spec in CORRECTIONS:
+        resolved = _vectors(spec, standard_frame, ledger)
+        if resolved is None:
+            records.append(_empty_record(spec))
+            continue
 
-    # -- Correction vectors ---------------------------------------------
+        positions, vectors = resolved
+        if vectors.size == 0:
+            records.append(_empty_record(spec))
+            continue
 
-    def _vectors(self, spec: dict) -> tuple[np.ndarray, np.ndarray] | None:
-        """Return ``(row_positions, (n, 2) correction)`` for one correction.
+        for group, mask in _groups(spec, positions, standard_frame):
+            records.append(
+                _record(
+                    spec,
+                    group,
+                    positions[mask],
+                    vectors[mask],
+                    factor,
+                    access,
+                )
+            )
 
-        ``None`` means the correction is not applied, or its vector is not
-        recoverable from the artifacts this table was given.
-        """
-        source = spec.get("source")
-        if source == "frame":
-            return self._frame_vectors()
-        if source == "ledger":
-            return self._ledger_vectors(str(spec["key"]))
+    return pd.DataFrame(records, columns=list(COLUMNS))
+
+
+def _vectors(
+    spec: dict,
+    standard_frame: pd.DataFrame,
+    ledger: pd.DataFrame | None,
+) -> tuple[np.ndarray, np.ndarray] | None:
+    """Return ``(row_positions, (n, 2) correction)`` for one correction.
+
+    ``None`` means the correction is not applied, or its vector is not
+    recoverable from the artifacts the table was given.
+    """
+    source = spec.get("source")
+    if source == "frame":
+        return _frame_vectors(standard_frame)
+    if source == "ledger":
+        return _ledger_vectors(ledger, str(spec["key"]))
+    return None
+
+
+def _frame_vectors(standard_frame: pd.DataFrame) -> tuple[np.ndarray, np.ndarray] | None:
+    """Derive the reorientation correction from the standard frame.
+
+    ``convert_standard_frame`` writes ``ra_rad`` / ``dec_rad`` and leaves
+    ``first_value`` / ``second_value`` untouched, so the shift it applied is the
+    difference of the two.  Only ``ra_dec`` rows are reoriented there; the
+    tangent-plane rows are handled by the factory and appear in the ledger
+    instead.
+    """
+    frame = standard_frame
+    missing = [
+        column
+        for column in ("coordinate_kind", "first_value", "second_value", "ra_rad", "dec_rad")
+        if column not in frame.columns
+    ]
+    if missing:
+        raise ValueError(
+            f"The standard frame lacks {missing}, so the reorientation correction "
+            "cannot be derived from it."
+        )
+
+    kind = frame["coordinate_kind"].astype(str)
+    keep = (
+        (kind == "ra_dec")
+        & frame["ra_rad"].notna().to_numpy()
+        & frame["dec_rad"].notna().to_numpy()
+        & frame["first_value"].notna().to_numpy()
+        & frame["second_value"].notna().to_numpy()
+    )
+    positions = np.flatnonzero(keep)
+    if positions.size == 0:
         return None
 
-    def _frame_vectors(self) -> tuple[np.ndarray, np.ndarray] | None:
-        """Derive the reorientation correction from the standard frame.
+    first = frame["ra_rad"].to_numpy("float64")[positions]
+    second = frame["dec_rad"].to_numpy("float64")[positions]
+    delta_first = _wrap(first - frame["first_value"].to_numpy("float64")[positions])
+    delta_second = second - frame["second_value"].to_numpy("float64")[positions]
+    return positions, np.column_stack([delta_first, delta_second])
 
-        ``convert_standard_frame`` writes ``ra_rad`` / ``dec_rad`` and leaves
-        ``first_value`` / ``second_value`` untouched, so the shift it applied is
-        the difference of the two.  Only ``ra_dec`` rows are reoriented there;
-        the tangent-plane rows are handled by the factory and appear in the
-        ledger instead.
-        """
-        frame = self.standard_frame
-        missing = [
-            column
-            for column in ("coordinate_kind", "first_value", "second_value", "ra_rad", "dec_rad")
-            if column not in frame.columns
-        ]
-        if missing:
-            raise ValueError(
-                f"CorrectionImpactTable: the standard frame lacks {missing}, so the "
-                f"reorientation correction cannot be derived from it."
-            )
 
-        kind = frame["coordinate_kind"].astype(str)
-        keep = (
-            (kind == "ra_dec")
-            & frame["ra_rad"].notna().to_numpy()
-            & frame["dec_rad"].notna().to_numpy()
-            & frame["first_value"].notna().to_numpy()
-            & frame["second_value"].notna().to_numpy()
+def _ledger_vectors(ledger: pd.DataFrame | None, key: str) -> tuple[np.ndarray, np.ndarray] | None:
+    """Read one correction's vectors from the ledger."""
+    if ledger is None or ledger.empty:
+        return None
+    if "correction" not in ledger.columns:
+        raise ValueError(
+            "The ledger has no 'correction' column, so it cannot be split by correction."
         )
-        positions = np.flatnonzero(keep)
-        if positions.size == 0:
-            return None
+    rows = ledger[ledger["correction"].astype(str) == key]
+    if rows.empty:
+        return None
+    positions = rows["row_index"].to_numpy("int64")
+    vectors = rows[["d_first_rad", "d_second_rad"]].to_numpy("float64")
+    return positions, vectors
 
-        first = frame["ra_rad"].to_numpy("float64")[positions]
-        second = frame["dec_rad"].to_numpy("float64")[positions]
-        delta_first = _wrap(first - frame["first_value"].to_numpy("float64")[positions])
-        delta_second = second - frame["second_value"].to_numpy("float64")[positions]
-        return positions, np.column_stack([delta_first, delta_second])
 
-    def _ledger_vectors(self, key: str) -> tuple[np.ndarray, np.ndarray] | None:
-        """Read one correction's vectors from the ledger."""
-        if self.ledger is None or self.ledger.empty:
-            return None
-        if "correction" not in self.ledger.columns:
-            raise ValueError(
-                "CorrectionImpactTable: the ledger has no 'correction' column, so it "
-                "cannot be split by correction."
-            )
-        rows = self.ledger[self.ledger["correction"].astype(str) == key]
-        if rows.empty:
-            return None
-        positions = rows["row_index"].to_numpy("int64")
-        vectors = rows[["d_first_rad", "d_second_rad"]].to_numpy("float64")
-        return positions, vectors
+def _residuals(access: ObservationAccess | None) -> tuple[np.ndarray, np.ndarray] | None:
+    """Return the two residual components, or ``None`` without an access layer."""
+    if access is None:
+        return None
+    frame = access.frame
+    columns = ("residual_first_rad", "residual_second_rad")
+    if any(column not in frame.columns for column in columns):
+        return None
+    return (
+        frame["residual_first_rad"].to_numpy("float64"),
+        frame["residual_second_rad"].to_numpy("float64"),
+    )
 
-    # -- Residual statistics --------------------------------------------
 
-    def _residuals(self) -> tuple[np.ndarray, np.ndarray] | None:
-        """Return the two residual components, or ``None`` without an access layer."""
-        if self.access is None:
-            return None
-        frame = self.access.frame
-        columns = ("residual_first_rad", "residual_second_rad")
-        if any(column not in frame.columns for column in columns):
-            return None
-        return (
-            frame["residual_first_rad"].to_numpy("float64"),
-            frame["residual_second_rad"].to_numpy("float64"),
+def _delta_statistics(
+    positions: np.ndarray,
+    vectors: np.ndarray,
+    access: ObservationAccess | None,
+) -> tuple[float, float]:
+    """Return ``(delta_rms, delta_rho)`` from removing the correction.
+
+    The correction was *added* to the measurement, so the uncorrected residual is
+    the corrected one minus the correction.  Both statistics are pooled over
+    every row, which is what makes them comparable across corrections that touch
+    different subsets.
+    """
+    residuals = _residuals(access)
+    if residuals is None:
+        return float("nan"), float("nan")
+
+    first, second = residuals
+    if positions.size and positions.max() >= first.size:
+        logger.warning(
+            "The ledger names row %d but the residual frame holds %d rows; "
+            "skipping the residual statistics.",
+            int(positions.max()),
+            first.size,
         )
+        return float("nan"), float("nan")
 
-    def _delta_statistics(
-        self,
-        positions: np.ndarray,
-        vectors: np.ndarray,
-    ) -> tuple[float, float]:
-        """Return ``(delta_rms, delta_rho)`` from removing the correction.
+    corrected_first = first.copy()
+    corrected_second = second.copy()
+    corrected_first[positions] -= vectors[:, 0]
+    corrected_second[positions] -= vectors[:, 1]
 
-        The correction was *added* to the measurement, so the uncorrected
-        residual is the corrected one minus the correction.  Both statistics are
-        pooled over every row, which is what makes them comparable across
-        corrections that touch different subsets.
-        """
-        residuals = self._residuals()
-        if residuals is None:
-            return float("nan"), float("nan")
+    before = _rms(np.concatenate([first, second]))
+    after = _rms(np.concatenate([corrected_first, corrected_second]))
+    delta_rms = after - before
 
-        first, second = residuals
-        if positions.size and positions.max() >= first.size:
-            logger.warning(
-                "CorrectionImpactTable: the ledger names row %d but the residual "
-                "frame holds %d rows; skipping the residual statistics.",
-                int(positions.max()),
-                first.size,
-            )
-            return float("nan"), float("nan")
+    rho_before = _correlation(first, second)
+    rho_after = _correlation(corrected_first, corrected_second)
+    delta_rho = rho_after - rho_before
+    return delta_rms, delta_rho
 
-        corrected_first = first.copy()
-        corrected_second = second.copy()
-        corrected_first[positions] -= vectors[:, 0]
-        corrected_second[positions] -= vectors[:, 1]
 
-        before = _rms(np.concatenate([first, second]))
-        after = _rms(np.concatenate([corrected_first, corrected_second]))
-        delta_rms = after - before
+def _empty_record(spec: dict) -> dict:
+    """Return the row for a correction that is not applied."""
+    return {
+        "correction": str(spec["label"]),
+        "group": "",
+        "scope": str(spec["scope"]),
+        "applied": False,
+        "n": 0,
+        "mean_first": float("nan"),
+        "mean_second": float("nan"),
+        "rms_first": float("nan"),
+        "rms_second": float("nan"),
+        "max_abs": float("nan"),
+        "rho": float("nan"),
+        "delta_rms": float("nan"),
+        "delta_rho": float("nan"),
+    }
 
-        rho_before = _correlation(first, second)
-        rho_after = _correlation(corrected_first, corrected_second)
-        delta_rho = rho_after - rho_before
-        return delta_rms, delta_rho
 
-    # -- Assembly --------------------------------------------------------
+def _groups(
+    spec: dict, positions: np.ndarray, standard_frame: pd.DataFrame
+) -> list[tuple[str, np.ndarray]]:
+    """Split the corrected rows by the provenance column the correction is scoped on.
 
-    def _build(self) -> pd.DataFrame:
-        """Build the table, one row per correction and provenance group."""
-        factor = _UNIT_FACTOR[self.to_unit]
-        records: list[dict] = []
+    A correction that applies to one equinox and not another must not be averaged
+    across both.  Without a grouping column - or when the frame does not carry it
+    - every row is one group.
+    """
+    column = spec.get("by")
+    if not column or column not in standard_frame.columns:
+        return [("", np.ones(positions.size, dtype=bool))]
 
-        for spec in CORRECTIONS:
-            resolved = self._vectors(spec)
-            if resolved is None:
-                records.append(self._empty_record(spec))
-                continue
+    values = standard_frame[column].astype(str).to_numpy()[positions]
+    return [(str(value), values == value) for value in pd.unique(values)]
 
-            positions, vectors = resolved
-            if vectors.size == 0:
-                records.append(self._empty_record(spec))
-                continue
 
-            groups = self._groups(spec, positions)
-            for group, mask in groups:
-                record = self._record(spec, group, positions[mask], vectors[mask], factor)
-                records.append(record)
+def _record(
+    spec: dict,
+    group: str,
+    positions: np.ndarray,
+    vectors: np.ndarray,
+    factor: float,
+    access: ObservationAccess | None,
+) -> dict:
+    """Return the row for one correction and one provenance group."""
+    first = vectors[:, 0] * factor
+    second = vectors[:, 1] * factor
+    magnitude = np.hypot(first, second)
+    finite_magnitude = _finite(magnitude)
 
-        return pd.DataFrame(records, columns=list(COLUMNS))
+    delta_rms, delta_rho = _delta_statistics(positions, vectors, access)
 
-    def _empty_record(self, spec: dict) -> dict:
-        """Return the row for a correction that is not applied."""
-        return {
-            "correction": str(spec["label"]),
-            "group": "",
-            "scope": str(spec["scope"]),
-            "applied": False,
-            "n": 0,
-            "mean_first": float("nan"),
-            "mean_second": float("nan"),
-            "rms_first": float("nan"),
-            "rms_second": float("nan"),
-            "max_abs": float("nan"),
-            "rho": float("nan"),
-            "delta_rms": float("nan"),
-            "delta_rho": float("nan"),
-        }
-
-    def _groups(self, spec: dict, positions: np.ndarray) -> list[tuple[str, np.ndarray]]:
-        """Split the corrected rows by the provenance column the correction is scoped on.
-
-        A correction that applies to one equinox and not another must not be
-        averaged across both.  Without a grouping column - or when the frame does
-        not carry it - every row is one group.
-        """
-        column = spec.get("by")
-        if not column or column not in self.standard_frame.columns:
-            return [("", np.ones(positions.size, dtype=bool))]
-
-        values = self.standard_frame[column].astype(str).to_numpy()[positions]
-        groups: list[tuple[str, np.ndarray]] = []
-        for value in pd.unique(values):
-            groups.append((str(value), values == value))
-        return groups
-
-    def _record(
-        self,
-        spec: dict,
-        group: str,
-        positions: np.ndarray,
-        vectors: np.ndarray,
-        factor: float,
-    ) -> dict:
-        """Return the row for one correction and one provenance group."""
-        first = vectors[:, 0] * factor
-        second = vectors[:, 1] * factor
-        magnitude = np.hypot(first, second)
-        finite_magnitude = _finite(magnitude)
-
-        delta_rms, delta_rho = self._delta_statistics(positions, vectors)
-
-        return {
-            "correction": str(spec["label"]),
-            "group": group,
-            "scope": str(spec["scope"]),
-            "applied": True,
-            "n": int(positions.size),
-            "mean_first": _mean(first),
-            "mean_second": _mean(second),
-            "rms_first": _rms(first),
-            "rms_second": _rms(second),
-            "max_abs": float(np.max(finite_magnitude)) if finite_magnitude.size else float("nan"),
-            "rho": _correlation(first, second),
-            "delta_rms": delta_rms * factor,
-            "delta_rho": delta_rho,
-        }
+    return {
+        "correction": str(spec["label"]),
+        "group": group,
+        "scope": str(spec["scope"]),
+        "applied": True,
+        "n": int(positions.size),
+        "mean_first": _mean(first),
+        "mean_second": _mean(second),
+        "rms_first": _rms(first),
+        "rms_second": _rms(second),
+        "max_abs": float(np.max(finite_magnitude)) if finite_magnitude.size else float("nan"),
+        "rho": _correlation(first, second),
+        "delta_rms": delta_rms * factor,
+        "delta_rho": delta_rho,
+    }

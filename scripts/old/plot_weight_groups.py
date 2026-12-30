@@ -97,25 +97,6 @@ def main(cfg: DictConfig):
 
     logger.info("Weight clusters figure saved to %s", HydraConfig.get().runtime.output_dir)
 
-    # Build and print the summary tables.  This script only has the weights CSV,
-    # not the access layer, so it summarises the report directly: the CSV carries
-    # the provenance columns the engine enriched it with.
-    from orbitdet.analysis.tables import WeightSummary
-
-    output_dir = Path(HydraConfig.get().runtime.output_dir)
-    for suffix, by in (
-        ("source", ("source_name",)),
-        ("cluster", ("source_name", "cluster_id")),
-    ):
-        summary = WeightSummary.from_weights(weights_df, by=by, name=f"weight_summary_{suffix}")
-        table = summary.build()
-        if table.empty:
-            logger.info("Weight summary (%s) is empty; skipping.", suffix)
-            continue
-        print(f"\n=== {suffix.capitalize()} summary ===\n" + summary.to_string(table))
-        (output_dir / f"weight_summary_{suffix}.tex").write_text(summary.to_latex(table))
-    logger.info("Weight summary tables saved to %s", output_dir)
-
     # Show interactively if not headless
     if not is_headless_display:
         plt.show(block=True)

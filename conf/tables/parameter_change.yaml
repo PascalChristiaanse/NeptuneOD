@@ -1,18 +1,16 @@
 # Table: initial vs final parameter values of a solved estimation.
 #
-# ``table`` names the producer class, ``columns`` selects which of the columns
-# that producer derives are shown, and ``writer`` describes how the selection is
-# typeset.  Everything outside those keys is passed to the producer as a keyword
-# argument, so a table can add options without the script knowing them.
-#
-# The producer derives one wide frame per parameter:
+# The source derives one row per estimated parameter, with every quantity that
+# can be derived from the estimation output:
 #
 #   parameter, index, initial, final, absolute_change,
 #   relative_change_percent, change_factor, formal_error,
-#   relative_formal_error_percent, initial_sigma, final_sigma,
-#   correlation_with_previous
+#   relative_formal_error_percent, shift_sigma, correlation_with_previous
 #
 # so a new table is a new file here, not a new class.
+#
+# ``group_by`` is null: the source is already one row per parameter, so each
+# frame row is one table row.
 #
 # ``writer.styles`` names every LaTeX format to emit from the one description:
 # ``booktabs`` is the plain journal-neutral table, ``aa`` the A&A / AAS
@@ -22,15 +20,18 @@
 # ``writer.style_options`` adds or overrides keys for one style only, which is
 # where a journal-specific option such as the A&A ``typesize`` belongs.
 
-table: "EstimationParameterTable"
+source: "parameters"
+
 output_file: "parameter_change"
 
+group_by: null
+
 columns:
-  - "parameter"
-  - "initial"
-  - "final"
-  - "relative_change_percent"
-  - "change_factor"
+  - name: "parameter"
+  - name: "initial"
+  - name: "final"
+  - name: "relative_change_percent"
+  - name: "change_factor"
 
 # Display names per parameter, in parameter-vector order.  The initial state fits
 # estimate Triton's Cartesian initial state, so the default (x, y, z, v_x, v_y,

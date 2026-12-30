@@ -1,52 +1,74 @@
 # Table: observations rejected per observation set.
 #
-# ``table`` names the producer class, ``columns`` selects which of the columns
-# that producer derives are shown, and ``writer`` describes how the selection is
-# typeset.  Everything outside those keys is passed to the producer as a keyword
-# argument, so a table can add options without the script knowing them.
-#
-# The producer derives one row per observation set:
-#
-#   set_id, n_total, n_accepted, n_rejected, rejected_percent
-#
-# plus a ``Total`` row, so the reader does not have to add up a column of counts.
-#
 # The counts come from the complementary pair the outlier-rejection stage writes:
 # the collection saved *with* its pre-fit residuals (every row present, so it
 # supplies the total) and the post-rejection collection (diffing the two marks
 # the rejected rows).  This is the same diff the outlier-rejection figure uses,
 # so the table and the figure cannot disagree.
 #
-# ``by`` groups the rows.  The default is one row per set, keyed on the same
-# ``{source_set_id}_{observatory_code}`` pair the outlier engine reports on;
-# ``observatory_code`` alone collapses the several datasets that observe from one
-# station into one row.
+# ``group_by`` is the row system: one row per set, keyed on the same
+# ``{source_set_id}_{observatory_code}`` pair the outlier engine reports on.
+# ``observatory_code`` alone would collapse the several datasets that observe
+# from one station into one row.
+#
+# ``filter`` keeps only the sets that lost at least one observation.  The table
+# is about the rejection, so the sets that lost nothing would otherwise bury the
+# ones that did.  The total row describes the rows that survive the filter, not
+# the whole collection.
+#
+# The shared source-name mapping is composed rather than repeated so the tables
+# that name a source cannot drift apart.
 
-table: "OutlierRejectionTable"
-output_file: "outlier_rejection_summary"
-
-# The shared source-name mapping.  Composed rather than repeated so the two
-# tables that name a source cannot drift apart.
 defaults:
   - _source_labels
   - _self_
 
-by:
+source: "outlier_rejection"
+
+output_file: "outlier_rejection_summary"
+
+group_by:
   - "source_set_id"
   - "observatory_code"
 
-# Keep only the sets that lost at least one observation.  The table is about the
-# rejection, so the sets that lost nothing would otherwise bury the ones that
-# did.  Set to false to list every set.
-only_rejected: true
+filter: "n_rejected > 0"
 
-columns:
+sort_by:
   - "source"
   - "observatory_code"
-  - "n_total"
-  - "n_accepted"
-  - "n_rejected"
-  - "rejected_percent"
+
+total: true
+
+columns:
+  - name: "source"
+    type: "SourceLabel"
+  - name: "observatory_code"
+    type: "FrameColumn"
+  - name: "n_total"
+    type: "Count"
+  - name: "n_accepted"
+    type: "Count"
+    where: "not rejected"
+  - name: "n_rejected"
+    type: "Count"
+    where: "rejected"
+  - name: "rejected_percent"
+    type: "Ratio"
+    numerator: "n_rejected"
+    denominator: "n_total"
+    scale: 100.0
+  # The scatter of the rows the fit kept beside the scatter of the rows it
+  # discarded.  A set that lost one point at 20 sigma and a set that lost one at
+  # 3 sigma have the same rejection count and very different stories, and only
+  # the two RMS values tell them apart.
+  - name: "rms_accepted"
+    type: "ResidualRMS"
+    where: "not rejected"
+    unit: "arcsec"
+  - name: "rms_rejected"
+    type: "ResidualRMS"
+    where: "rejected"
+    unit: "arcsec"
 
 writer:
   styles:
@@ -60,11 +82,18 @@ writer:
     n_accepted: "$N_{\\mathrm{acc}}$"
     n_rejected: "$N_{\\mathrm{rej}}$"
     rejected_percent: "Rejected [\\%]"
+    rms_accepted: "RMS$_{\\mathrm{acc}}$ [\\arcsec]"
+    rms_rejected: "RMS$_{\\mathrm{rej}}$ [\\arcsec]"
   formats:
+    n_total: "int"
+    n_accepted: "int"
+    n_rejected: "int"
     rejected_percent: ".2f"
-  raw: []
+    rms_accepted: ".3f"
+    rms_rejected: ".3f"
   alignments:
     source: "l"
+    observatory_code: "l"
   style_options:
     aa:
       typesize: "\\scriptsize"

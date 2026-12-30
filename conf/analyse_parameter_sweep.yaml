@@ -63,6 +63,11 @@ convergence:
 # name.
 output_name: null
 
+# Override whether the table gets a total row.  Left null, the table config
+# decides.  A sweep table normally has none, because pooling specifications that
+# estimated different parameters is not a summary of anything.
+total: null
+
 # Hydra settings
 hydra:
   run:

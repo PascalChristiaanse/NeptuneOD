@@ -1135,6 +1135,7 @@ rule gm_goodness_of_fit_table:
 - **`output_name`** overrides the table config's `output_file` stem. A rule that writes the same table once per model sets it so the files do not overwrite each other. Tables keep their `output_file`; only figures moved it into the rule.
 - **A comparison table takes `estimation_outputs`, not `estimation_output`.** The keys are Hydra override paths, so they cannot contain spaces — hence the slug → label mapping in the table config's `labels:` block.
 - **`parameter_names`** is passed as an override when the parameter vector is longer than the six Cartesian elements and the names depend on which parameters the fit estimated.
+- **The table config names a row source, not a producer class.** `source:` selects a function from `ROW_SOURCES`; `group_by:` says what one row is; `columns:` lists the column classes. See [§5.5](#55-conftablestableyaml).
 
 ---
 
@@ -1394,16 +1395,19 @@ labels:
 
 ### 5.5 `conf/tables/<table>.yaml`
 
-A table config names its producer class, its columns, and its writer:
+A table config names a **row source**, a **row system**, a list of **columns** and a **writer**:
 
 ```yaml
-table: "EstimationParameterTable"
+source: "parameters"
 output_file: "parameter_change"
 
+# The source is already one row per parameter, so each frame row is one table row.
+group_by: null
+
 columns:
-  - "parameter"
-  - "initial"
-  - "final"
+  - name: "parameter"
+  - name: "initial"
+  - name: "final"
 
 writer:
   styles:
@@ -1420,10 +1424,51 @@ writer:
     parameter: "l"
 ```
 
+- **`source`** names a row source from `ROW_SOURCES` in [`sources.py`](../src/orbitdet/analysis/tables/sources.py). It loads the artifacts and returns the frame the table is built from. A new artifact shape is a new source function; a new table over an existing shape is a new config file.
+- **`group_by`** is the row system: the column(s) one table row is computed from. `null` means each frame row is one table row, which is what a pre-aggregated source (one row per parameter, per fit, per paper) uses. A grouped source gets the raw analysis frame and its columns aggregate it.
+- **`columns`** is a list of mappings, each with a `name` and a `type` from `COLUMN_TYPES` in [`columns.py`](../src/orbitdet/analysis/tables/columns.py). `type` defaults to `FrameColumn`, which carries a frame column through unchanged. The remaining keys go to the column class, so a config sets `unit`, `column`, `lags` and so on without the loader knowing them. `columns: null` shows every column of the frame, which is what a source whose columns depend on the data needs.
+- **`total: true`** appends a total row computed over the pooled groups. Each column decides its own total cell; the default is blank. The run config's `total` overrides it, so a rule can pass `total=false` to drop the row without editing the table config.
+- **`sort_by`** and **`filter`** act on the built rows, before the total. `filter` is a pandas query, e.g. `"n_rejected > 0"`.
+- **`hidden_columns`** names columns to compute but not show, so a variant that groups by a column another variant displays does not repeat it.
 - **`writer.styles` must match `TABLE_STYLES`** in [`_common.smk`](../workflow/chapters/_common.smk), because the rule declares one output per style.
 - **`labels:`** maps a slug to a display name for a comparison table. The slug is the Hydra override key, so it cannot contain spaces.
 - **`parameter_names` is not set here** when the names depend on which parameters a fit estimated — the rule passes them as an override.
 - **`formats: parameter: "math"`** wraps a bare name such as `v_x` in `$...$`. A name that already carries its own delimiters — `"$\\alpha_0$"`, which is what a figure config needs for matplotlib mathtext — is passed through unchanged, so the same `parameter_names` list can serve both a figure and a table. Never wrap it twice: `$$...$$` is display math and breaks the table cell.
+
+#### Shared fragments
+
+A table config may compose shared fragments through a `defaults` list, the way a Hydra config does. `_load_with_defaults` in [`config.py`](../src/orbitdet/analysis/tables/config.py) walks the list, loads each entry from the same directory, and merges the file's own keys last so they win:
+
+```yaml
+defaults:
+  - _observation_nights
+  - _source_labels
+  - _self_
+
+output_file: "observation_nights"
+group_by: "source_set_id"
+```
+
+A fragment starts with `_`. Two variants of one table share a `_<table>` fragment and differ only in `output_file`, `group_by` and the caption, so they cannot drift apart. The label fragments `_source_labels` and `_observatory_labels` are composed the same way, and the figures compose them too.
+
+#### Column defaults
+
+A column class carries a default `header`, `format` and `alignment`, so a table that shows a column the way its class intends does not repeat them. The writer block overrides them per column:
+
+```yaml
+columns:
+  - name: "n_observations"
+    type: "Count"
+  - name: "rms"
+    type: "ResidualRMS"
+    unit: "arcsec"
+
+writer:
+  headers:
+    n_observations: "$N$"
+  formats:
+    rms: ".3f"
+```
 
 #### Chapter-private table configs
 
@@ -1474,9 +1519,9 @@ shell:
 
 Editing that table then cannot invalidate another chapter's table, and the chapter's configs stay in one folder.
 
-#### Producer options
+#### Source options
 
-Everything outside `table`, `output_file`, `writer` and `columns` is passed to the producer as a keyword argument, so a table config can set producer options without the script knowing them. `EstimationParameterTable` takes, besides `parameter_names`:
+Everything outside `source`, `output_file`, `group_by`, `total`, `sort_by`, `filter`, `hidden_columns`, `columns` and `writer` is passed to the row source as a keyword argument, so a table config can set source options without the script knowing them. The `parameters` source takes, besides `parameter_names`:
 
 - **`angle_parameters`** — the indices of the parameters that are angles. The estimator stores them in radians.
 - **`angle_unit`** — `"rad"` (default) or `"deg"`. The a priori, final, change and formal-error columns are converted; the dimensionless ratios are not.

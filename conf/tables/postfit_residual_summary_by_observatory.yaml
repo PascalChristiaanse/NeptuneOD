@@ -8,8 +8,8 @@
 # Flagstaff, Pico dos Dias, Sheshan - therefore contributes one row here and two
 # or more there.
 #
-# The producer, the clustering, the column selection and the formats are shared
-# through ``_postfit_residual_summary``, so the two tables cannot drift apart.
+# The source, the clustering, the column list and the formats are shared through
+# ``_postfit_residual_summary``, so the two tables cannot drift apart.
 #
 # The statistics are pooled over the group's sets, and the cluster gap is still
 # looked up per set from its ``source_set_id``: a station group that spans
@@ -27,13 +27,14 @@ defaults:
 
 output_file: "postfit_residual_summary_by_observatory"
 
-by: "observatory_code"
+group_by: "observatory_code"
+
+# The row label already names the station, so the code column would repeat it.
+hidden_columns:
+  - "observatory_code"
 
 writer:
   caption: "Post-fit residual statistics per observing station."
   label: "tab:postfit_residual_summary_by_observatory"
   headers:
     source: "Observatory"
-  # The labels are plain text with the code in parentheses, so they are escaped
-  # rather than emitted verbatim.
-  raw: []

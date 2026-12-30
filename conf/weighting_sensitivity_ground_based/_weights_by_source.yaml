@@ -13,7 +13,7 @@
 # merges the fragments first and the file's own keys last, so the per-scheme keys
 # win.
 #
-# The producer derives, per source:
+# The source derives, per source:
 #
 #   source, n_observations, n_weights, sigma_first_{min,median,max},
 #   sigma_second_{min,median,max}, reduced_chi2, ljung_box
@@ -43,30 +43,68 @@
 # and Voyager 2 sets keep the fixed weighting the final ephemeris uses, so they
 # are identical across the three fits and would only dilute the comparison.
 
-table: "WeightAssignmentTable"
+source: "weight_assignment"
 
 # Reporting unit for the sigma columns.
 to_unit: "arcsec"
 
 select: "data_source == 'nsdb'"
 
-# Lags the Ljung-Box statistic sums over.  Twenty lags spans a few weeks of a
-# nightly-cadence series, which is the scale a per-night weighting scheme
-# operates on.
-lags: 20
+group_by: "source_set_id"
 
 columns:
-  - "source"
-  - "n_observations"
-  - "n_weights"
-  - "sigma_first_min"
-  - "sigma_first_median"
-  - "sigma_first_max"
-  - "sigma_second_min"
-  - "sigma_second_median"
-  - "sigma_second_max"
-  - "reduced_chi2"
-  - "ljung_box"
+  - name: "source"
+    type: "SourceLabel"
+  - name: "n_observations"
+    type: "Count"
+  - name: "n_weights"
+    type: "DistinctCount"
+    columns:
+      - "weight_first"
+      - "weight_second"
+  - name: "sigma_first_min"
+    type: "SigmaStat"
+    column: "sigma_first_rad"
+    stat: "min"
+    unit: "arcsec"
+  - name: "sigma_first_median"
+    type: "SigmaStat"
+    column: "sigma_first_rad"
+    stat: "median"
+    unit: "arcsec"
+  - name: "sigma_first_max"
+    type: "SigmaStat"
+    column: "sigma_first_rad"
+    stat: "max"
+    unit: "arcsec"
+  - name: "sigma_second_min"
+    type: "SigmaStat"
+    column: "sigma_second_rad"
+    stat: "min"
+    unit: "arcsec"
+  - name: "sigma_second_median"
+    type: "SigmaStat"
+    column: "sigma_second_rad"
+    stat: "median"
+    unit: "arcsec"
+  - name: "sigma_second_max"
+    type: "SigmaStat"
+    column: "sigma_second_rad"
+    stat: "max"
+    unit: "arcsec"
+  # The exact chi-squared is not shown: it is the numerator of the reduced value.
+  - name: "chi2"
+    type: "Chi2"
+    hidden: true
+  - name: "reduced_chi2"
+    type: "ReducedChi2"
+    dof: "nominal"
+  - name: "ljung_box"
+    type: "LjungBox"
+    mode: "whitened"
+    # Twenty lags spans a few weeks of a nightly-cadence series, which is the
+    # scale a per-night weighting scheme operates on.
+    lags: 20
 
 writer:
   styles:
@@ -95,7 +133,6 @@ writer:
     sigma_second_max: ".4f"
     reduced_chi2: ".3f"
     ljung_box: ".1f"
-  raw: []
   alignments:
     source: "l"
   notes:

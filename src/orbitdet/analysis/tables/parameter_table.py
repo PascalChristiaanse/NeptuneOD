@@ -48,10 +48,9 @@ Example
 -------
 ::
 
-    from orbitdet.analysis.tables import EstimationParameterTable
+    from orbitdet.analysis.tables.parameter_table import build_parameter_frame
 
-    table = EstimationParameterTable(estimation_output)
-    frame = table._build()         # the full dataframe, nothing selected
+    frame = build_parameter_frame(estimation_output)   # every column, nothing selected
 """
 
 from __future__ import annotations
@@ -62,12 +61,10 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pandas as pd
 
-from orbitdet.analysis.tables.base import Table
-
 if TYPE_CHECKING:  # pragma: no cover - import for annotations only
     from tudatpy.estimation import estimation_analysis as est_an
 
-__all__ = ["EstimationParameterTable", "DEFAULT_PARAMETER_NAMES", "build_parameter_frame"]
+__all__ = ["DEFAULT_PARAMETER_NAMES", "build_parameter_frame"]
 
 #: Names used when the caller supplies none: the Cartesian state of the body
 #: whose initial state is estimated, in the inertial frame.
@@ -94,56 +91,6 @@ _ANGLE_UNIT_FACTOR: dict[str, float] = {
     "rad": 1.0,
     "deg": float(np.rad2deg(1.0)),
 }
-
-
-class EstimationParameterTable(Table):
-    """The full per-parameter dataframe of a solved estimation.
-
-    Parameters
-    ----------
-    estimation_output : est_an.EstimationOutput
-        The solved estimation problem.
-    parameter_names : Sequence[str], optional
-        Display name per parameter, in parameter-vector order.  Defaults to
-        :data:`DEFAULT_PARAMETER_NAMES`, padded with ``p<i>`` when the vector is
-        longer.
-    angle_parameters : Sequence[int], optional
-        Indices of the parameters that are angles, stored in radians by the
-        estimator.  Converted to ``angle_unit`` in the value columns.
-    angle_unit : str
-        Reporting unit for the angular parameters: ``"rad"`` (default) or
-        ``"deg"``.
-    name : str, optional
-        Base name for the published files.  Defaults to
-        ``estimation_parameters``.
-    writers : Mapping[str, LatexTableWriter], optional
-        LaTeX renderers keyed by style name.  Empty publishes only CSV and
-        Markdown, which is the right default for the wide dataframe: a table
-        config selects the columns it wants and supplies its own writers.
-    """
-
-    def __init__(
-        self,
-        estimation_output: est_an.EstimationOutput,
-        parameter_names: list[str] | tuple[str, ...] | None = None,
-        angle_parameters: Sequence[int] | None = None,
-        angle_unit: str = "rad",
-        name: str = "estimation_parameters",
-        writers=None,
-    ):
-        super().__init__(name=name, writers=writers)
-        self.estimation_output = estimation_output
-        self.parameter_names = list(parameter_names or DEFAULT_PARAMETER_NAMES)
-        self.angle_parameters = tuple(int(index) for index in (angle_parameters or ()))
-        self.angle_unit = angle_unit
-
-    def _build(self) -> pd.DataFrame:
-        return build_parameter_frame(
-            self.estimation_output,
-            self.parameter_names,
-            angle_parameters=self.angle_parameters,
-            angle_unit=self.angle_unit,
-        )
 
 
 def build_parameter_frame(
@@ -216,9 +163,7 @@ def build_parameter_frame(
             "relative_change_percent": _relative_change_percent(initial, final),
             "change_factor": _change_factor(initial, final),
             "formal_error": formal_error,
-            "relative_formal_error_percent": _relative_formal_error_percent(
-                formal_error, final
-            ),
+            "relative_formal_error_percent": _relative_formal_error_percent(formal_error, final),
             "shift_sigma": _shift_sigma(initial, final, formal_error),
             "correlation_with_previous": correlations,
         },

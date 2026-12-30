@@ -20,7 +20,6 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from orbitdet.analysis.tables import PARAMETER_COLUMNS
 from orbitdet.estimation import (
     DIVERGENCE_FILENAME,
     divergence_report_path,
@@ -161,7 +160,7 @@ class TestEmptyParameterTable:
 
         from orbitdet.analysis.tables import build_writers
 
-        frame = pd.DataFrame(columns=list(PARAMETER_COLUMNS))
+        frame = pd.DataFrame(columns=["parameter", "initial", "final"])
         writers = build_writers(OmegaConf.create({"styles": ["booktabs"]}))
 
         rendered = writers["booktabs"].render(frame)
@@ -169,10 +168,13 @@ class TestEmptyParameterTable:
         assert rendered.strip() == "% No data."
 
     def test_publishes_every_declared_file(self, tmp_path, monkeypatch):
+        import sys
+
         from omegaconf import OmegaConf
 
-        from orbitdet.analysis.tables import TableView, build_writers
-        from orbitdet.analysis.tables import view as view_module
+        from orbitdet.analysis.tables import build_writers, publish
+
+        publish_module = sys.modules["orbitdet.analysis.tables.publish"]
 
         class _Runtime:
             output_dir = str(tmp_path)
@@ -182,11 +184,11 @@ class TestEmptyParameterTable:
             def get():
                 return type("Cfg", (), {"runtime": _Runtime()})()
 
-        monkeypatch.setattr(view_module, "HydraConfig", _HydraConfig)
+        monkeypatch.setattr(publish_module, "HydraConfig", _HydraConfig)
 
-        frame = pd.DataFrame(columns=list(PARAMETER_COLUMNS))
+        frame = pd.DataFrame(columns=["parameter", "initial", "final"])
         writers = build_writers(OmegaConf.create({"styles": ["booktabs", "aa"]}))
-        TableView(frame, name="parameter_change", writers=writers).publish()
+        publish(frame, name="parameter_change", writers=writers)
 
         assert (tmp_path / "parameter_change.csv").is_file()
         assert (tmp_path / "parameter_change.md").is_file()

@@ -1,6 +1,6 @@
 # Table: parameter updates of one GM-sweep fit.
 #
-# The same producer and writer as the initial state parameter-change table, but the
+# The same source and writer as the initial state parameter-change table, but the
 # parameter names differ: a GM fit estimates the initial state *and* one or two
 # gravitational parameters, so the vector is longer than the six Cartesian
 # elements and the extra rows need naming.
@@ -10,17 +10,20 @@
 # ``parameter_names`` override.  Running this config by hand needs the same
 # override, e.g. ``"+parameter_names=[x,y,z,v_x,v_y,v_z,mu_N]"``.
 
-table: "EstimationParameterTable"
+source: "parameters"
+
 output_file: "parameter_change"
 
+group_by: null
+
 columns:
-  - "parameter"
-  - "initial"
-  - "final"
-  - "relative_change_percent"
-  - "change_factor"
-  - "formal_error"
-  - "shift_sigma"
+  - name: "parameter"
+  - name: "initial"
+  - name: "final"
+  - name: "relative_change_percent"
+  - name: "change_factor"
+  - name: "formal_error"
+  - name: "shift_sigma"
 
 writer:
   styles:

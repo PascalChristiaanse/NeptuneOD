@@ -1,9 +1,4 @@
-# Table: pre-fit residual statistics, one row per source.
-#
-# ``table`` names the producer class, ``columns`` selects which of the columns
-# that producer derives are shown, and ``writer`` describes how the selection is
-# typeset.  Everything outside those keys is passed to the producer as a keyword
-# argument, so a table can add options without the script knowing them.
+# Table: pre-fit residual statistics, one row per dataset.
 #
 # The layout is the one the Triton astrometry literature uses: for each source,
 # the number of observations, the mean and the RMS of each coordinate component,
@@ -14,7 +9,7 @@
 #
 # The two halves are the first and second residual component.  Their labels come
 # from the frame's ``coordinate_kind``, so a RA/Dec dataset is labelled
-# ``da cos d`` / ``dd`` and a Cartesian one ``dx`` / ``dy``.
+# ``alpha`` / ``delta`` and a Cartesian one ``Delta x`` / ``Delta y``.
 #
 # ``mean`` is the signed mean residual in the reporting unit, so a systematic
 # offset is visible beside the scatter the RMS reports.
@@ -27,43 +22,65 @@
 # time, which the RMS alone cannot show.  The total row is blank: pooling several
 # instruments into one series is not a white-noise test of anything.
 #
-# ``source_labels`` shortens a long author list.  The default label is the first
-# line of the frame's ``reference`` column, which is the full citation; a source
-# whose first line is already short needs no entry here.
+# The source reads the combined collection pair, not the per-source pre-fit
+# collections.  Those never had outlier rejection applied, so they carry no
+# ``rejected`` flag and the accepted set cannot be identified - the table would
+# report pre-rejection statistics while claiming to describe the fit's input.
+#
+# The shared source-name mapping is composed rather than repeated so the tables
+# that name a source cannot drift apart.
 
-table: "PrefitResidualSummaryTable"
-output_file: "prefit_residual_summary"
-
-# The shared source-name mapping.  Composed rather than repeated so the two
-# tables that name a source cannot drift apart.
 defaults:
   - _source_labels
   - _self_
 
+source: "prefit_residuals"
+
+output_file: "prefit_residual_summary"
+
 # One row per dataset.  A source that spans several datasets contributes several
 # rows, which is what makes the per-observatory split visible.
-by:
-  - "source_set_id"
+group_by: "source_set_id"
+
+total: true
 
 columns:
-  - "source"
-  - "n_first"
-  - "type_first"
-  - "mean_first"
-  - "rms_first"
-  - "n_second"
-  - "type_second"
-  - "mean_second"
-  - "rms_second"
-  - "ljung_box"
-
-# Lags the Ljung-Box statistic sums over.  Twenty lags spans a few weeks of a
-# nightly-cadence series, which is the scale a per-night weighting scheme
-# operates on.
-lags: 20
-
-# Displayed source names come from the shared ``_source_labels`` file, so the
-# pre-fit summary and the outlier-rejection summary cannot drift apart.
+  - name: "source"
+    type: "SourceLabel"
+  - name: "n_first"
+    type: "Count"
+  - name: "type_first"
+    type: "ComponentLabel"
+    index: 0
+  - name: "mean_first"
+    type: "Mean"
+    column: "residual_first_rad"
+    unit: "arcsec"
+  - name: "rms_first"
+    type: "ResidualRMS"
+    components:
+      - "residual_first_rad"
+    unit: "arcsec"
+  - name: "n_second"
+    type: "Count"
+  - name: "type_second"
+    type: "ComponentLabel"
+    index: 1
+  - name: "mean_second"
+    type: "Mean"
+    column: "residual_second_rad"
+    unit: "arcsec"
+  - name: "rms_second"
+    type: "ResidualRMS"
+    components:
+      - "residual_second_rad"
+    unit: "arcsec"
+  - name: "ljung_box"
+    type: "LjungBox"
+    mode: "interleaved"
+    # Twenty lags spans a few weeks of a nightly-cadence series, which is the
+    # scale a per-night weighting scheme operates on.
+    lags: 20
 
 writer:
   styles:
@@ -89,7 +106,6 @@ writer:
     rms_first: ".3f"
     rms_second: ".3f"
     ljung_box: ".1f"
-  raw: []
   alignments:
     source: "l"
   style_options:

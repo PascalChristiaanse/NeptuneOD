@@ -50,10 +50,15 @@ Example
 -------
 ::
 
-    from orbitdet.analysis.tables import WeightAssignmentTable, WeightOverviewTable
+    from orbitdet.analysis.tables.weight_assignment import (
+        build_weight_assignment_frame,
+        build_weight_overview_frame,
+    )
 
-    per_source = WeightAssignmentTable(output, collection, frame, select="data_source == 'nsdb'")
-    overview = WeightOverviewTable({"id": output_a}, {"id": collection_a}, frame)
+    per_source = build_weight_assignment_frame(
+        output, collection, frame, select="data_source == 'nsdb'"
+    )
+    overview = build_weight_overview_frame({"id": output_a}, {"id": collection_a}, frame)
 """
 
 from __future__ import annotations
@@ -68,8 +73,8 @@ import pandas as pd
 from orbitdet.analysis.access import ObservationAccess
 from orbitdet.analysis.frames import analysis_frame
 from orbitdet.analysis.statistics import DEFAULT_LJUNG_BOX_LAGS, ljung_box
-from orbitdet.analysis.tables.base import Table, source_label
-from orbitdet.analysis.tables.weight_summary import _UNIT_FACTOR
+from orbitdet.analysis.tables.columns import UNIT_FACTOR as _UNIT_FACTOR
+from orbitdet.analysis.tables.columns import source_label
 from orbitdet.analysis.weight_calibration import (
     chi2_by_set,
     whitened_residuals_for,
@@ -83,8 +88,6 @@ if TYPE_CHECKING:  # pragma: no cover - import for annotations only
 logger = logging.getLogger(__name__)
 
 __all__ = [
-    "WeightAssignmentTable",
-    "WeightOverviewTable",
     "build_weight_assignment_frame",
     "build_weight_overview_frame",
     "COLUMNS",
@@ -122,134 +125,6 @@ OVERVIEW_COLUMNS: tuple[str, ...] = (
     "reduced_chi2",
     "ljung_box",
 )
-
-
-class WeightAssignmentTable(Table):
-    """The sigma one strategy assigned, one row per group.
-
-    Parameters
-    ----------
-    output : est_an.EstimationOutput
-        The fit whose residuals are scored.  Its residuals are written back onto
-        the collection, because the collection the estimation stage saved carries
-        the *pre-fit* ones.
-    observations : obs.ObservationCollection
-        The *filtered* collection the fit was run against, so its sets carry the
-        weights the strategy applied.
-    standard_frame : pd.DataFrame
-        The frame the collection was built from, supplying the provenance columns
-        ``select`` queries.
-    by : str
-        Grouping column.  Defaults to ``"source_set_id"``, one row per academic
-        source.
-    select : str, optional
-        A pandas query scoping the tabulated rows.  Defaults to every row.
-    to_unit : str
-        Reporting unit for the sigma columns: ``"arcsec"`` (default), ``"mas"``
-        or ``"rad"``.
-    source_labels : Mapping[str, str], optional
-        Display label per ``source_set_id``.  A key with no entry is shown as-is.
-    lags : int
-        Lags for the Ljung-Box test.
-    name : str, optional
-        Base name for the published files.
-    writers : Mapping[str, LatexTableWriter], optional
-        LaTeX renderers keyed by style name.
-    """
-
-    def __init__(
-        self,
-        output: est_an.EstimationOutput,
-        observations: obs.ObservationCollection,
-        standard_frame: pd.DataFrame,
-        by: str = "source_set_id",
-        select: str | None = None,
-        to_unit: str = "arcsec",
-        source_labels: Mapping[str, str] | None = None,
-        lags: int = DEFAULT_LJUNG_BOX_LAGS,
-        name: str | None = None,
-        writers=None,
-    ):
-        super().__init__(name or "weights_by_source", writers=writers)
-        self.output = output
-        self.observations = observations
-        self.standard_frame = standard_frame
-        self.by = by
-        self.select = select
-        self.to_unit = to_unit
-        self.source_labels = dict(source_labels or {})
-        self.lags = int(lags)
-
-    def _build(self) -> pd.DataFrame:
-        return build_weight_assignment_frame(
-            self.output,
-            self.observations,
-            self.standard_frame,
-            by=self.by,
-            select=self.select,
-            to_unit=self.to_unit,
-            source_labels=self.source_labels,
-            lags=self.lags,
-        )
-
-
-class WeightOverviewTable(Table):
-    """The sigma each strategy assigned, one row per strategy.
-
-    Parameters
-    ----------
-    outputs : Mapping[str, est_an.EstimationOutput]
-        Strategy label to estimation output, in the order the rows should appear.
-    collections : Mapping[str, obs.ObservationCollection]
-        Strategy label to that strategy's *filtered* collection, keyed the same
-        way.
-    standard_frame : pd.DataFrame
-        The frame the collections were built from.
-    select : str, optional
-        A pandas query scoping the tabulated rows.
-    to_unit : str
-        Reporting unit for the sigma columns.
-    labels : Mapping[str, str], optional
-        Display label per strategy key.  A key with no entry is shown as-is.
-    lags : int
-        Lags for the Ljung-Box test.
-    name : str, optional
-        Base name for the published files.
-    writers : Mapping[str, LatexTableWriter], optional
-        LaTeX renderers keyed by style name.
-    """
-
-    def __init__(
-        self,
-        outputs: Mapping[str, est_an.EstimationOutput],
-        collections: Mapping[str, obs.ObservationCollection],
-        standard_frame: pd.DataFrame,
-        select: str | None = None,
-        to_unit: str = "arcsec",
-        labels: Mapping[str, str] | None = None,
-        lags: int = DEFAULT_LJUNG_BOX_LAGS,
-        name: str | None = None,
-        writers=None,
-    ):
-        super().__init__(name or "weights_overview", writers=writers)
-        self.outputs = dict(outputs)
-        self.collections = dict(collections)
-        self.standard_frame = standard_frame
-        self.select = select
-        self.to_unit = to_unit
-        self.labels = dict(labels or {})
-        self.lags = int(lags)
-
-    def _build(self) -> pd.DataFrame:
-        return build_weight_overview_frame(
-            self.outputs,
-            self.collections,
-            self.standard_frame,
-            select=self.select,
-            to_unit=self.to_unit,
-            labels=self.labels,
-            lags=self.lags,
-        )
 
 
 def build_weight_assignment_frame(
@@ -296,7 +171,7 @@ def build_weight_assignment_frame(
 
     if by not in frame.columns:
         raise ValueError(
-            f"WeightAssignmentTable: grouping column '{by}' is not in the frame. "
+            f"The weight-assignment table: grouping column '{by}' is not in the frame. "
             f"Available: {sorted(frame.columns)}."
         )
 

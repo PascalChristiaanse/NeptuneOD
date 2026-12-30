@@ -64,6 +64,10 @@ Figures
         data into.  A per-timeframe scheme assigns one sigma per timeframe, so
         this is the figure that shows whether the residuals of one timeframe share
         a scale.
+    ``postfit_residuals``
+        The same residuals as measured, in arcseconds.  Read with the normalized
+        figure it separates how large a residual is from how large it is against
+        the weight the scheme chose for it.
     ``mahalanobis_residuals``
         Post-fit Mahalanobis distance per observation, grouped by observatory.
         This is the normalization figure rather than the componentwise
@@ -189,6 +193,7 @@ COLLECTION_FOLDER = f"{RESULTS_ROOT}/final_ephemeris/observation_collection"
 SCHEME_FIGURES = [
     "normalized_residuals",
     "normalized_residuals_by_cluster",
+    "postfit_residuals",
     "mahalanobis_residuals",
     "whitened_residual_scatter",
     "rsw_difference",
@@ -288,6 +293,61 @@ rule plot_weighting_sensitivity_voyager_residuals:
 
     log:
         f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/{{scheme}}/plot_normalized_residuals.log",
+
+    shell:
+        """
+        {PYTHON} scripts/plot_residuals_figure.py \
+            --config-name {params.config_name} \
+            hydra.run.dir={params.folder} \
+            observations={input.observations} \
+            standard_frame={input.standard_frame} \
+            estimation_output={input.estimation_output} \
+            +output_file={params.output_file} \
+            > {log} 2>&1
+        """
+
+
+rule plot_weighting_sensitivity_voyager_postfit_residuals:
+    """Post-fit residuals of one scheme in arcseconds, grouped by observatory.
+
+    ``plot_weighting_sensitivity_voyager_residuals`` divides each residual by the
+    sigma the scheme assigned; this figure draws it as measured.  Read together
+    they separate how large a residual is from how large it is against the weight
+    the scheme chose for it, which is what the study varies.
+    """
+
+    input:
+        script=python_dependencies("scripts/plot_residuals_figure.py"),
+        config=hydra_dependencies(
+            "conf/weighting_sensitivity_voyager/fig_postfit_residuals.yaml"
+        ),
+        observations=f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/{{scheme}}/filtered_observations.tudat",
+        standard_frame=f"{COLLECTION_FOLDER}/standard_frame.parquet",
+        estimation_output=f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/{{scheme}}/estimation_output.tudat",
+
+    output:
+        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/{{scheme}}/figures/postfit_residuals/"
+        f"weighting_sensitivity_voyager_postfit_residuals_{{scheme}}.pdf",
+        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/{{scheme}}/figures/postfit_residuals/"
+        f"weighting_sensitivity_voyager_postfit_residuals_{{scheme}}.fig",
+
+    wildcard_constraints:
+        scheme="|".join(SCHEMES),
+
+    params:
+        config_name="weighting_sensitivity_voyager/fig_postfit_residuals",
+        folder=lambda wildcards: (
+            f"{_voyager_scheme_folder(wildcards.scheme)}/figures/postfit_residuals"
+        ),
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file=lambda wildcards: (
+            f"weighting_sensitivity_voyager_postfit_residuals_{wildcards.scheme}.pdf"
+        ),
+
+    log:
+        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/{{scheme}}/plot_postfit_residuals.log",
 
     shell:
         """

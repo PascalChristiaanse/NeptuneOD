@@ -59,15 +59,26 @@ Figures
     ``rsw_difference``
         The fitted trajectory minus the kernel Triton ephemeris, decomposed into
         the RSW frame.
+    ``whitened_residual_scatter``
+        The two whitened residual components as a 2-D cloud.  The Mahalanobis
+        figure reduces each observation to one number; this one keeps both, so
+        the shape of the cloud - which is what a correlated weight matrix
+        changes - stays visible.
     ``equinoctial_difference``
         The same departure expressed as modified equinoctial elements, which is
         the orbit-averaged view of it.
-Table
+Tables
     ``weighting_sensitivity_gaia``
         Residual RMS, reduced chi-squared, mean normalized residual per component
         and the Ljung-Box statistic, one row per scheme.
+    ``weighting_sensitivity_gaia_calibration``
+        The chi-squared and its two tail probabilities, which say whether the
+        sigmas each scheme assigned are honest rather than whether it fitted.
+    ``weighting_sensitivity_gaia_weights_overview``
+        The sigmas each scheme assigned, pooled over the Gaia observations, so
+        the schemes can be read against each other before any fit is compared.
 
-plus five figures comparing the schemes:
+plus seven figures comparing the schemes:
 
     ``mahalanobis_residuals_comparison``
         The schemes' Mahalanobis distances overlaid, which is how much the
@@ -86,14 +97,20 @@ plus five figures comparing the schemes:
         The schemes' true-to-formal error ratios overlaid, one curve per scheme
         in each RSW panel, which is whether the schemes' solutions are as good as
         their own uncertainty budgets claim.
+    ``whitened_residual_scatter_comparison``
+        The schemes' whitened residual clouds overlaid, which is whether the
+        weighting choice changes the shape of the residual distribution.
+    ``weights_comparison``
+        The 1-sigma each scheme assigned, one series per scheme, which is the
+        quantity the fits inherit.
 
 To produce those it implements rules to
 
 1. solve the orbit determination problem once per scheme, with the two-pass
    calibration the scaled schemes need
 2. propagate each fit's covariance over the fitted arc
-3. draw the Mahalanobis, RSW and equinoctial figures per scheme
-4. draw the five comparison figures and write the table
+3. draw the Mahalanobis, whitened-scatter, RSW and equinoctial figures per scheme
+4. draw the seven comparison figures and write the three tables
 
 The dynamics model is the simplified Jacobson (2009) field with the inner moons
 folded into Neptune's GM, which is cheaper than the final ephemeris' point-mass
@@ -131,6 +148,7 @@ COLLECTION_FOLDER = f"{RESULTS_ROOT}/final_ephemeris/observation_collection"
 #: The figures drawn once per scheme.
 SCHEME_FIGURES = [
     "mahalanobis_residuals",
+    "whitened_residual_scatter",
     "rsw_difference",
     "equinoctial_difference",
 ]
@@ -237,6 +255,69 @@ rule plot_weighting_sensitivity_gaia_mahalanobis:
 
     log:
         f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/{{scheme}}/plot_mahalanobis_residuals.log",
+
+    shell:
+        """
+        {PYTHON} scripts/plot_residuals_figure.py \
+            --config-name {params.config_name} \
+            hydra.run.dir={params.folder} \
+            observations={input.observations} \
+            standard_frame={input.standard_frame} \
+            estimation_output={input.estimation_output} \
+            +output_file={params.output_file} \
+            > {log} 2>&1
+        """
+
+
+rule plot_weighting_sensitivity_gaia_whitened_scatter:
+    """The two whitened residual components of one scheme, as a 2-D cloud.
+
+    The Mahalanobis figure reduces each observation to one number, the length of
+    its whitened residual; this one keeps both components, so the *shape* of the
+    cloud is visible.  A correctly weighted solution forms a unit-variance circle
+    centred on the origin, and a scheme that assigns correlated weights - such as
+    ``fixed_alac_components``, whose systematic part couples every pair of
+    observations in a transit - produces an elongated cloud instead.
+
+    The figure reads the estimation output as well as the collection, because the
+    estimator's residuals are only in that artifact; the script writes them back
+    onto the collection before building the access layer.  The config sets
+    ``basis: scan`` because Gaia records a scan angle, which is where its errors
+    are physically defined.
+    """
+
+    input:
+        script=python_dependencies("scripts/plot_residuals_figure.py"),
+        config=hydra_dependencies(
+            "conf/weighting_sensitivity_gaia/fig_whitened_residual_scatter.yaml"
+        ),
+        observations=f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/{{scheme}}/filtered_observations.tudat",
+        standard_frame=f"{COLLECTION_FOLDER}/standard_frame.parquet",
+        estimation_output=f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/{{scheme}}/estimation_output.tudat",
+
+    output:
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/{{scheme}}/figures/whitened_residual_scatter/"
+        f"weighting_sensitivity_gaia_whitened_residual_scatter_{{scheme}}.pdf",
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/{{scheme}}/figures/whitened_residual_scatter/"
+        f"weighting_sensitivity_gaia_whitened_residual_scatter_{{scheme}}.fig",
+
+    wildcard_constraints:
+        scheme="|".join(SCHEMES),
+
+    params:
+        config_name="weighting_sensitivity_gaia/fig_whitened_residual_scatter",
+        folder=lambda wildcards: (
+            f"{_gaia_scheme_folder(wildcards.scheme)}/figures/whitened_residual_scatter"
+        ),
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file=lambda wildcards: (
+            f"weighting_sensitivity_gaia_whitened_residual_scatter_{wildcards.scheme}.pdf"
+        ),
+
+    log:
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/{{scheme}}/plot_whitened_residual_scatter.log",
 
     shell:
         """
@@ -454,6 +535,80 @@ rule plot_weighting_sensitivity_gaia_mahalanobis_comparison:
 
     log:
         f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/plot_mahalanobis_residuals_comparison.log",
+
+    shell:
+        """
+        {PYTHON} scripts/plot_residuals_figure.py \
+            --config-name {params.config_name} \
+            hydra.run.dir={params.folder} \
+            standard_frame={input.standard_frame} \
+            +labels=[{params.labels}] \
+            {params.outputs} \
+            {params.collections} \
+            +output_file={params.output_file} \
+            > {log} 2>&1
+        """
+
+
+rule plot_weighting_sensitivity_gaia_whitened_scatter_comparison:
+    """The six schemes' whitened residual clouds overlaid on one axes.
+
+    The per-scheme figures show how each scheme's calibration looks; this one
+    shows whether the schemes disagree, which is the question the study asks.
+    Each fit rejected a different set of rows, so each has its own filtered
+    collection and the rule passes one per scheme.
+
+    The whitened components are not comparable across schemes in absolute
+    orientation - whitening is unique only up to an orthogonal rotation, and each
+    scheme's weight matrix factors differently - so the figure compares the spread
+    and shape of the clouds, not their orientation.
+    """
+
+    input:
+        script=python_dependencies("scripts/plot_residuals_figure.py"),
+        config=hydra_dependencies(
+            "conf/weighting_sensitivity_gaia/fig_whitened_residual_scatter_comparison.yaml"
+        ),
+        standard_frame=f"{COLLECTION_FOLDER}/standard_frame.parquet",
+        collections=expand(
+            f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/{{scheme}}/filtered_observations.tudat",
+            scheme=list(SCHEMES),
+        ),
+        estimation_outputs=expand(
+            f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/{{scheme}}/estimation_output.tudat",
+            scheme=list(SCHEMES),
+        ),
+
+    output:
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/figures/whitened_residual_scatter_comparison/"
+        f"weighting_sensitivity_gaia_whitened_residual_scatter_comparison.pdf",
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/figures/whitened_residual_scatter_comparison/"
+        f"weighting_sensitivity_gaia_whitened_residual_scatter_comparison.fig",
+
+    params:
+        config_name="weighting_sensitivity_gaia/fig_whitened_residual_scatter_comparison",
+        folder=(
+            f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/figures/whitened_residual_scatter_comparison"
+        ),
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file="weighting_sensitivity_gaia_whitened_residual_scatter_comparison.pdf",
+        # One ``label=path`` override per scheme, in the order the figure draws
+        # them.  Hydra's override grammar cannot carry a nested mapping on the
+        # command line, so the mappings are built from these.
+        outputs=[
+            f"+estimation_outputs.{scheme}={_gaia_scheme_folder(scheme)}/estimation_output.tudat"
+            for scheme in SCHEMES
+        ],
+        collections=[
+            f"+collections.{scheme}={_gaia_scheme_folder(scheme)}/filtered_observations.tudat"
+            for scheme in SCHEMES
+        ],
+        labels=",".join(f'"{label}"' for label in SCHEMES.values()),
+
+    log:
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/plot_whitened_residual_scatter_comparison.log",
 
     shell:
         """
@@ -694,6 +849,68 @@ rule plot_weighting_sensitivity_gaia_error_ratio_comparison:
         """
 
 
+rule plot_weighting_sensitivity_gaia_weights_comparison:
+    """The 1σ each scheme assigned, one series per scheme, with its distribution.
+
+    The comparison figures above compare the schemes' *fits*; this one shows the
+    quantity the fits inherit.  The left column is the scheme's resolution -
+    ``per_set`` assigns one sigma for the whole Gaia set, so its points form a
+    single horizontal band, while ``reported`` varies from observation to
+    observation and ``fixed_alac_components`` assigns one sigma per transit - and
+    the right column is how the sigma distributions differ.  The weights are read
+    from each scheme's filtered collection, so they are the ones the fit used
+    rather than a recomputation.
+    """
+
+    input:
+        script=python_dependencies("scripts/plot_residuals_figure.py"),
+        config=hydra_dependencies(
+            "conf/weighting_sensitivity_gaia/fig_weights_comparison.yaml"
+        ),
+        standard_frame=f"{COLLECTION_FOLDER}/standard_frame.parquet",
+        collections=expand(
+            f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/{{scheme}}/filtered_observations.tudat",
+            scheme=list(SCHEMES),
+        ),
+
+    output:
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/figures/weights_comparison/"
+        f"weighting_sensitivity_gaia_weights_comparison.pdf",
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/figures/weights_comparison/"
+        f"weighting_sensitivity_gaia_weights_comparison.fig",
+
+    params:
+        config_name="weighting_sensitivity_gaia/fig_weights_comparison",
+        folder=f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/figures/weights_comparison",
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file="weighting_sensitivity_gaia_weights_comparison.pdf",
+        # One ``label=path`` override per scheme, in the order the figure draws
+        # them.  Hydra's override grammar cannot carry a nested mapping on the
+        # command line, so the mapping is built from these.
+        collections=[
+            f"+collections.{scheme}={_gaia_scheme_folder(scheme)}/filtered_observations.tudat"
+            for scheme in SCHEMES
+        ],
+        labels=",".join(f'"{label}"' for label in SCHEMES.values()),
+
+    log:
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/plot_weights_comparison.log",
+
+    shell:
+        """
+        {PYTHON} scripts/plot_residuals_figure.py \
+            --config-name {params.config_name} \
+            hydra.run.dir={params.folder} \
+            standard_frame={input.standard_frame} \
+            +labels=[{params.labels}] \
+            {params.collections} \
+            +output_file={params.output_file} \
+            > {log} 2>&1
+        """
+
+
 rule write_weighting_sensitivity_gaia_table:
     """Residual RMS, reduced chi-squared, mean residual and Ljung-Box per scheme.
 
@@ -724,12 +941,20 @@ rule write_weighting_sensitivity_gaia_table:
         ),
 
     output:
-        # One LaTeX file per style the table config names (booktabs and aa).
-        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weighting_sensitivity_gaia_booktabs.tex",
-        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weighting_sensitivity_gaia_aa.tex",
+        # The script always writes the CSV and the Markdown, plus one LaTeX file
+        # per style the table config names (booktabs and aa).  An undeclared
+        # output is invisible to Snakemake and can go stale.
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weighting_sensitivity_gaia/"
+        f"weighting_sensitivity_gaia.csv",
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weighting_sensitivity_gaia/"
+        f"weighting_sensitivity_gaia.md",
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weighting_sensitivity_gaia/"
+        f"weighting_sensitivity_gaia_booktabs.tex",
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weighting_sensitivity_gaia/"
+        f"weighting_sensitivity_gaia_aa.tex",
 
     params:
-        folder=f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables",
+        folder=f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weighting_sensitivity_gaia",
         table_config="conf/tables/weighting_sensitivity_gaia.yaml",
         output_name="weighting_sensitivity_gaia",
         # One ``label=path`` override per scheme, in the row order the table
@@ -745,7 +970,8 @@ rule write_weighting_sensitivity_gaia_table:
         ],
 
     log:
-        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/write_weighting_sensitivity_table.log",
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weighting_sensitivity_gaia/"
+        f"weighting_sensitivity_gaia.log",
 
     shell:
         """
@@ -753,6 +979,146 @@ rule write_weighting_sensitivity_gaia_table:
             hydra.run.dir={params.folder} \
             table_config={params.table_config} \
             observations={input.observations} \
+            standard_frame={input.standard_frame} \
+            output_name={params.output_name} \
+            {params.outputs} \
+            {params.collections} \
+            > {log} 2>&1
+        """
+
+
+rule write_weighting_sensitivity_gaia_calibration_table:
+    """Chi-squared calibration of each scheme: RMS(z), both tail probabilities.
+
+    The companion to ``write_weighting_sensitivity_gaia_table``.  That table
+    reports how well each scheme fitted; this one reports whether the sigmas each
+    scheme assigned are honest, which is a different question.  The two tail
+    probabilities are the lower and upper tails of the chi-squared distribution
+    with ``2N - p`` degrees of freedom evaluated at the observed statistic, so a
+    small lower tail is evidence that the assigned sigmas are too large.
+    """
+
+    input:
+        # The table config is named by a plain key rather than a defaults entry,
+        # so hydra_dependencies() below does not see it.
+        "conf/tables/weighting_sensitivity_gaia_calibration.yaml",
+        script=python_dependencies("scripts/write_estimation_table.py"),
+        config=hydra_dependencies("conf/write_estimation_table.yaml"),
+        observations=f"{COLLECTION_FOLDER}/observations.tudat",
+        standard_frame=f"{COLLECTION_FOLDER}/standard_frame.parquet",
+        estimation_outputs=expand(
+            f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/{{scheme}}/estimation_output.tudat",
+            scheme=list(SCHEMES),
+        ),
+        collections=expand(
+            f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/{{scheme}}/filtered_observations.tudat",
+            scheme=list(SCHEMES),
+        ),
+
+    output:
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/calibration/"
+        f"weighting_sensitivity_gaia_calibration.csv",
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/calibration/"
+        f"weighting_sensitivity_gaia_calibration.md",
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/calibration/"
+        f"weighting_sensitivity_gaia_calibration_booktabs.tex",
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/calibration/"
+        f"weighting_sensitivity_gaia_calibration_aa.tex",
+
+    params:
+        folder=f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/calibration",
+        table_config="conf/tables/weighting_sensitivity_gaia_calibration.yaml",
+        output_name="weighting_sensitivity_gaia_calibration",
+        # One ``label=path`` override per scheme, in the row order the table
+        # shows.  Hydra's override grammar cannot carry a nested mapping on the
+        # command line, so the mapping is built from these.
+        outputs=[
+            f"+estimation_outputs.{scheme}={_gaia_scheme_folder(scheme)}/estimation_output.tudat"
+            for scheme in SCHEMES
+        ],
+        collections=[
+            f"+collections.{scheme}={_gaia_scheme_folder(scheme)}/filtered_observations.tudat"
+            for scheme in SCHEMES
+        ],
+
+    log:
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/calibration/"
+        f"weighting_sensitivity_gaia_calibration.log",
+
+    shell:
+        """
+        {PYTHON} scripts/write_estimation_table.py \
+            hydra.run.dir={params.folder} \
+            table_config={params.table_config} \
+            observations={input.observations} \
+            standard_frame={input.standard_frame} \
+            output_name={params.output_name} \
+            {params.outputs} \
+            {params.collections} \
+            > {log} 2>&1
+        """
+
+
+rule write_weighting_sensitivity_gaia_weights_overview:
+    """The sigmas each Gaia weighting scheme assigned, one row per scheme.
+
+    The reduction of the per-scheme weight figures: the same statistics pooled
+    over the Gaia observations, so the six schemes can be read against each other
+    in one place.  This is the table that answers the chapter's question directly
+    - how much the choice of scheme moves the weights - before any fit is
+    compared.  ``chi2/nu`` and ``Q_20`` are the scores that say whether the sigmas
+    were honest, which is the other half of the question.
+    """
+
+    input:
+        "conf/weighting_sensitivity_gaia/table_weights_overview.yaml",
+        script=python_dependencies("scripts/write_estimation_table.py"),
+        config=hydra_dependencies("conf/write_estimation_table.yaml"),
+        standard_frame=f"{COLLECTION_FOLDER}/standard_frame.parquet",
+        estimation_outputs=expand(
+            f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/{{scheme}}/estimation_output.tudat",
+            scheme=list(SCHEMES),
+        ),
+        collections=expand(
+            f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/{{scheme}}/filtered_observations.tudat",
+            scheme=list(SCHEMES),
+        ),
+
+    output:
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weights_overview/"
+        f"weighting_sensitivity_gaia_weights_overview.csv",
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weights_overview/"
+        f"weighting_sensitivity_gaia_weights_overview.md",
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weights_overview/"
+        f"weighting_sensitivity_gaia_weights_overview_booktabs.tex",
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weights_overview/"
+        f"weighting_sensitivity_gaia_weights_overview_aa.tex",
+
+    params:
+        folder=f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weights_overview",
+        table_config="conf/weighting_sensitivity_gaia/table_weights_overview.yaml",
+        output_name="weighting_sensitivity_gaia_weights_overview",
+        # One ``label=path`` override per scheme, in the row order the table
+        # shows.  Hydra's override grammar cannot carry a nested mapping on the
+        # command line, so the mapping is built from these.
+        outputs=[
+            f"+estimation_outputs.{scheme}={_gaia_scheme_folder(scheme)}/estimation_output.tudat"
+            for scheme in SCHEMES
+        ],
+        collections=[
+            f"+collections.{scheme}={_gaia_scheme_folder(scheme)}/filtered_observations.tudat"
+            for scheme in SCHEMES
+        ],
+
+    log:
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weights_overview/"
+        f"weighting_sensitivity_gaia_weights_overview.log",
+
+    shell:
+        """
+        {PYTHON} scripts/write_estimation_table.py \
+            hydra.run.dir={params.folder} \
+            table_config={params.table_config} \
             standard_frame={input.standard_frame} \
             output_name={params.output_name} \
             {params.outputs} \
@@ -799,7 +1165,30 @@ rule all_weighting_sensitivity_gaia:
         f"weighting_sensitivity_gaia_error_ratio_comparison.pdf",
         f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/figures/error_ratio_comparison/"
         f"weighting_sensitivity_gaia_error_ratio_comparison.fig",
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/figures/whitened_residual_scatter_comparison/"
+        f"weighting_sensitivity_gaia_whitened_residual_scatter_comparison.pdf",
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/figures/whitened_residual_scatter_comparison/"
+        f"weighting_sensitivity_gaia_whitened_residual_scatter_comparison.fig",
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/figures/weights_comparison/"
+        f"weighting_sensitivity_gaia_weights_comparison.pdf",
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/figures/weights_comparison/"
+        f"weighting_sensitivity_gaia_weights_comparison.fig",
         expand(
-            f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weighting_sensitivity_gaia_{{style}}.tex",
+            f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weighting_sensitivity_gaia/"
+            f"weighting_sensitivity_gaia_{{style}}.tex",
             style=TABLE_STYLES,
         ),
+        expand(
+            f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/calibration/"
+            f"weighting_sensitivity_gaia_calibration_{{style}}.tex",
+            style=TABLE_STYLES,
+        ),
+        expand(
+            f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weights_overview/"
+            f"weighting_sensitivity_gaia_weights_overview_{{style}}.tex",
+            style=TABLE_STYLES,
+        ),
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weights_overview/"
+        f"weighting_sensitivity_gaia_weights_overview.csv",
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weights_overview/"
+        f"weighting_sensitivity_gaia_weights_overview.md",

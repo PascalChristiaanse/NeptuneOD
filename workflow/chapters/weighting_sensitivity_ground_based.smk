@@ -117,6 +117,8 @@ SCHEME_FIGURES = [
     "normalized_residuals",
     "normalized_residuals_by_cluster",
     "postfit_residuals",
+    "mahalanobis_residuals",
+    "whitened_residual_scatter",
     "rsw_difference",
     "equinoctial_difference",
 ]
@@ -386,6 +388,132 @@ rule plot_weighting_sensitivity_residuals_by_cluster:
         """
 
 
+rule plot_weighting_sensitivity_mahalanobis:
+    """Post-fit Mahalanobis distance of one scheme, grouped by observatory.
+
+    The Mahalanobis distance is the right normalization for this study because
+    ``hybrid_geometric_v2``'s weights are correlated: its systematic part couples
+    every pair of observations in a night, so dividing each residual by its own
+    marginal sigma would leave that correlation in and inflate the variance.  The
+    distance is invariant to the whitening factor, so it is the honest
+    per-observation calibration diagnostic.
+
+    The figure reads the estimation output as well as the collection, because the
+    estimator's residuals are only in that artifact; the script writes them back
+    onto the collection before building the access layer.  The config sets
+    ``basis: canonical`` because the ground-based observations record no scan
+    angle.
+    """
+
+    input:
+        script=python_dependencies("scripts/plot_residuals_figure.py"),
+        config=hydra_dependencies(
+            "conf/weighting_sensitivity_ground_based/fig_mahalanobis_residuals.yaml"
+        ),
+        observations=f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/{{scheme}}/filtered_observations.tudat",
+        standard_frame=f"{COLLECTION_FOLDER}/standard_frame.parquet",
+        estimation_output=f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/{{scheme}}/estimation_output.tudat",
+
+    output:
+        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/{{scheme}}/figures/mahalanobis_residuals/"
+        f"weighting_sensitivity_ground_based_mahalanobis_residuals_{{scheme}}.pdf",
+        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/{{scheme}}/figures/mahalanobis_residuals/"
+        f"weighting_sensitivity_ground_based_mahalanobis_residuals_{{scheme}}.fig",
+
+    wildcard_constraints:
+        scheme="|".join(SCHEMES),
+
+    params:
+        config_name="weighting_sensitivity_ground_based/fig_mahalanobis_residuals",
+        folder=lambda wildcards: (
+            f"{_ground_based_scheme_folder(wildcards.scheme)}/figures/mahalanobis_residuals"
+        ),
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file=lambda wildcards: (
+            f"weighting_sensitivity_ground_based_mahalanobis_residuals_{wildcards.scheme}.pdf"
+        ),
+
+    log:
+        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/{{scheme}}/plot_mahalanobis_residuals.log",
+
+    shell:
+        """
+        {PYTHON} scripts/plot_residuals_figure.py \
+            --config-name {params.config_name} \
+            hydra.run.dir={params.folder} \
+            observations={input.observations} \
+            standard_frame={input.standard_frame} \
+            estimation_output={input.estimation_output} \
+            +output_file={params.output_file} \
+            > {log} 2>&1
+        """
+
+
+rule plot_weighting_sensitivity_whitened_scatter:
+    """The two whitened residual components of one scheme, as a 2-D cloud.
+
+    The Mahalanobis figure reduces each observation to one number, the length of
+    its whitened residual; this one keeps both components, so the *shape* of the
+    cloud is visible.  A correctly weighted solution forms a unit-variance circle
+    centred on the origin, and a scheme that assigns correlated weights - such as
+    ``hybrid_geometric_v2``, whose systematic part couples every pair of
+    observations in a night - produces an elongated cloud instead.
+
+    The figure reads the estimation output as well as the collection, because the
+    estimator's residuals are only in that artifact; the script writes them back
+    onto the collection before building the access layer.  The config sets
+    ``basis: canonical`` because the ground-based observations record no scan
+    angle.
+    """
+
+    input:
+        script=python_dependencies("scripts/plot_residuals_figure.py"),
+        config=hydra_dependencies(
+            "conf/weighting_sensitivity_ground_based/fig_whitened_residual_scatter.yaml"
+        ),
+        observations=f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/{{scheme}}/filtered_observations.tudat",
+        standard_frame=f"{COLLECTION_FOLDER}/standard_frame.parquet",
+        estimation_output=f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/{{scheme}}/estimation_output.tudat",
+
+    output:
+        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/{{scheme}}/figures/whitened_residual_scatter/"
+        f"weighting_sensitivity_ground_based_whitened_residual_scatter_{{scheme}}.pdf",
+        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/{{scheme}}/figures/whitened_residual_scatter/"
+        f"weighting_sensitivity_ground_based_whitened_residual_scatter_{{scheme}}.fig",
+
+    wildcard_constraints:
+        scheme="|".join(SCHEMES),
+
+    params:
+        config_name="weighting_sensitivity_ground_based/fig_whitened_residual_scatter",
+        folder=lambda wildcards: (
+            f"{_ground_based_scheme_folder(wildcards.scheme)}/figures/whitened_residual_scatter"
+        ),
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file=lambda wildcards: (
+            f"weighting_sensitivity_ground_based_whitened_residual_scatter_{wildcards.scheme}.pdf"
+        ),
+
+    log:
+        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/{{scheme}}/plot_whitened_residual_scatter.log",
+
+    shell:
+        """
+        {PYTHON} scripts/plot_residuals_figure.py \
+            --config-name {params.config_name} \
+            hydra.run.dir={params.folder} \
+            observations={input.observations} \
+            standard_frame={input.standard_frame} \
+            estimation_output={input.estimation_output} \
+            +output_file={params.output_file} \
+            > {log} 2>&1
+        """
+
+
 rule plot_weighting_sensitivity_rsw:
     """RSW difference of one scheme's fitted trajectory w.r.t. the kernel values.
 
@@ -534,6 +662,152 @@ rule plot_weighting_sensitivity_residuals_comparison:
 
     log:
         f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/plot_normalized_residuals_comparison.log",
+
+    shell:
+        """
+        {PYTHON} scripts/plot_residuals_figure.py \
+            --config-name {params.config_name} \
+            hydra.run.dir={params.folder} \
+            standard_frame={input.standard_frame} \
+            +labels=[{params.labels}] \
+            {params.outputs} \
+            {params.collections} \
+            +output_file={params.output_file} \
+            > {log} 2>&1
+        """
+
+
+rule plot_weighting_sensitivity_mahalanobis_comparison:
+    """The three schemes' post-fit Mahalanobis distances overlaid on one axes.
+
+    The per-scheme figures show how each scheme's calibration looks; this one
+    shows whether the schemes disagree, which is the question the study asks.
+    Each fit rejected a different set of rows, so each has its own filtered
+    collection and the rule passes one per scheme.
+
+    The distance is invariant to the whitening factor, so the comparison is
+    between the *weight matrices* the schemes applied and nothing else - exactly
+    the quantity under test.
+    """
+
+    input:
+        script=python_dependencies("scripts/plot_residuals_figure.py"),
+        config=hydra_dependencies(
+            "conf/weighting_sensitivity_ground_based/fig_mahalanobis_residuals_comparison.yaml"
+        ),
+        standard_frame=f"{COLLECTION_FOLDER}/standard_frame.parquet",
+        collections=expand(
+            f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/{{scheme}}/filtered_observations.tudat",
+            scheme=list(SCHEMES),
+        ),
+        estimation_outputs=expand(
+            f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/{{scheme}}/estimation_output.tudat",
+            scheme=list(SCHEMES),
+        ),
+
+    output:
+        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/figures/mahalanobis_residuals_comparison/"
+        f"weighting_sensitivity_ground_based_mahalanobis_residuals_comparison.pdf",
+        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/figures/mahalanobis_residuals_comparison/"
+        f"weighting_sensitivity_ground_based_mahalanobis_residuals_comparison.fig",
+
+    params:
+        config_name="weighting_sensitivity_ground_based/fig_mahalanobis_residuals_comparison",
+        folder=(
+            f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/figures/mahalanobis_residuals_comparison"
+        ),
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file="weighting_sensitivity_ground_based_mahalanobis_residuals_comparison.pdf",
+        # One ``label=path`` override per scheme, in the order the figure draws
+        # them.  Hydra's override grammar cannot carry a nested mapping on the
+        # command line, so the mappings are built from these.
+        outputs=[
+            f"+estimation_outputs.{scheme}={_ground_based_scheme_folder(scheme)}/estimation_output.tudat"
+            for scheme in SCHEMES
+        ],
+        collections=[
+            f"+collections.{scheme}={_ground_based_scheme_folder(scheme)}/filtered_observations.tudat"
+            for scheme in SCHEMES
+        ],
+        labels=",".join(f'"{label}"' for label in SCHEMES.values()),
+
+    log:
+        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/plot_mahalanobis_residuals_comparison.log",
+
+    shell:
+        """
+        {PYTHON} scripts/plot_residuals_figure.py \
+            --config-name {params.config_name} \
+            hydra.run.dir={params.folder} \
+            standard_frame={input.standard_frame} \
+            +labels=[{params.labels}] \
+            {params.outputs} \
+            {params.collections} \
+            +output_file={params.output_file} \
+            > {log} 2>&1
+        """
+
+rule plot_weighting_sensitivity_whitened_scatter_comparison:
+    """The three schemes' whitened residual clouds overlaid on one axes.
+
+    The per-scheme figures show how each scheme's calibration looks; this one
+    shows whether the schemes disagree, which is the question the study asks.
+    Each fit rejected a different set of rows, so each has its own filtered
+    collection and the rule passes one per scheme.
+
+    The whitened components are not comparable across schemes in absolute
+    orientation - whitening is unique only up to an orthogonal rotation, and each
+    scheme's weight matrix factors differently - so the figure compares the spread
+    and shape of the clouds, not their orientation.
+    """
+
+    input:
+        script=python_dependencies("scripts/plot_residuals_figure.py"),
+        config=hydra_dependencies(
+            "conf/weighting_sensitivity_ground_based/fig_whitened_residual_scatter_comparison.yaml"
+        ),
+        standard_frame=f"{COLLECTION_FOLDER}/standard_frame.parquet",
+        collections=expand(
+            f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/{{scheme}}/filtered_observations.tudat",
+            scheme=list(SCHEMES),
+        ),
+        estimation_outputs=expand(
+            f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/{{scheme}}/estimation_output.tudat",
+            scheme=list(SCHEMES),
+        ),
+
+    output:
+        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/figures/whitened_residual_scatter_comparison/"
+        f"weighting_sensitivity_ground_based_whitened_residual_scatter_comparison.pdf",
+        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/figures/whitened_residual_scatter_comparison/"
+        f"weighting_sensitivity_ground_based_whitened_residual_scatter_comparison.fig",
+
+    params:
+        config_name="weighting_sensitivity_ground_based/fig_whitened_residual_scatter_comparison",
+        folder=(
+            f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/figures/whitened_residual_scatter_comparison"
+        ),
+        # The plotter names its output from ``output_file``, which the figure
+        # config no longer sets: the rule owns the name so the file is unique
+        # across the flat figure upload.
+        output_file="weighting_sensitivity_ground_based_whitened_residual_scatter_comparison.pdf",
+        # One ``label=path`` override per scheme, in the order the figure draws
+        # them.  Hydra's override grammar cannot carry a nested mapping on the
+        # command line, so the mappings are built from these.
+        outputs=[
+            f"+estimation_outputs.{scheme}={_ground_based_scheme_folder(scheme)}/estimation_output.tudat"
+            for scheme in SCHEMES
+        ],
+        collections=[
+            f"+collections.{scheme}={_ground_based_scheme_folder(scheme)}/filtered_observations.tudat"
+            for scheme in SCHEMES
+        ],
+        labels=",".join(f'"{label}"' for label in SCHEMES.values()),
+
+    log:
+        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/plot_whitened_residual_scatter_comparison.log",
 
     shell:
         """
@@ -1037,6 +1311,81 @@ rule write_weights_overview:
         """
 
 
+rule write_weighting_sensitivity_ground_based_calibration_table:
+    """Chi-squared calibration of each scheme: RMS(z), both tail probabilities.
+
+    The companion to ``write_weighting_sensitivity_table``.  That table reports
+    how well each scheme fitted; this one reports whether the sigmas each scheme
+    assigned are honest, which is a different question.  The two tail
+    probabilities are the lower and upper tails of the chi-squared distribution
+    with ``2N - p`` degrees of freedom evaluated at the observed statistic, so a
+    small lower tail is evidence that the assigned sigmas are too large.
+    """
+
+    input:
+        # The table config is named by a plain key rather than a defaults entry,
+        # so hydra_dependencies() below does not see it.
+        "conf/tables/weighting_sensitivity_ground_based_calibration.yaml",
+        script=python_dependencies("scripts/write_estimation_table.py"),
+        config=hydra_dependencies("conf/write_estimation_table.yaml"),
+        observations=f"{COLLECTION_FOLDER}/observations.tudat",
+        standard_frame=f"{COLLECTION_FOLDER}/standard_frame.parquet",
+        estimation_outputs=expand(
+            f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/{{scheme}}/estimation_output.tudat",
+            scheme=list(SCHEMES),
+        ),
+        collections=expand(
+            f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/{{scheme}}/filtered_observations.tudat",
+            scheme=list(SCHEMES),
+        ),
+
+    output:
+        # The script always writes the CSV and the Markdown, plus one LaTeX file
+        # per style the table config names (booktabs and aa).  An undeclared
+        # output is invisible to Snakemake and can go stale.
+        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/tables/calibration/"
+        f"weighting_sensitivity_ground_based_calibration.csv",
+        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/tables/calibration/"
+        f"weighting_sensitivity_ground_based_calibration.md",
+        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/tables/calibration/"
+        f"weighting_sensitivity_ground_based_calibration_booktabs.tex",
+        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/tables/calibration/"
+        f"weighting_sensitivity_ground_based_calibration_aa.tex",
+
+    params:
+        folder=f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/tables/calibration",
+        table_config="conf/tables/weighting_sensitivity_ground_based_calibration.yaml",
+        output_name="weighting_sensitivity_ground_based_calibration",
+        # One ``label=path`` override per scheme, in the row order the table
+        # shows.  Hydra's override grammar cannot carry a nested mapping on the
+        # command line, so the mapping is built from these.
+        outputs=[
+            f"+estimation_outputs.{scheme}={_ground_based_scheme_folder(scheme)}/estimation_output.tudat"
+            for scheme in SCHEMES
+        ],
+        collections=[
+            f"+collections.{scheme}={_ground_based_scheme_folder(scheme)}/filtered_observations.tudat"
+            for scheme in SCHEMES
+        ],
+
+    log:
+        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/tables/calibration/"
+        f"weighting_sensitivity_ground_based_calibration.log",
+
+    shell:
+        """
+        {PYTHON} scripts/write_estimation_table.py \
+            hydra.run.dir={params.folder} \
+            table_config={params.table_config} \
+            observations={input.observations} \
+            standard_frame={input.standard_frame} \
+            output_name={params.output_name} \
+            {params.outputs} \
+            {params.collections} \
+            > {log} 2>&1
+        """
+
+
 rule all_weighting_sensitivity_ground_based:
     input:
         expand(
@@ -1079,9 +1428,22 @@ rule all_weighting_sensitivity_ground_based:
         f"weighting_sensitivity_ground_based_weights_comparison.pdf",
         f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/figures/weights_comparison/"
         f"weighting_sensitivity_ground_based_weights_comparison.fig",
+        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/figures/mahalanobis_residuals_comparison/"
+        f"weighting_sensitivity_ground_based_mahalanobis_residuals_comparison.pdf",
+        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/figures/mahalanobis_residuals_comparison/"
+        f"weighting_sensitivity_ground_based_mahalanobis_residuals_comparison.fig",
+        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/figures/whitened_residual_scatter_comparison/"
+        f"weighting_sensitivity_ground_based_whitened_residual_scatter_comparison.pdf",
+        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/figures/whitened_residual_scatter_comparison/"
+        f"weighting_sensitivity_ground_based_whitened_residual_scatter_comparison.fig",
         expand(
             f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/tables/weighting_sensitivity_ground_based/"
             f"weighting_sensitivity_ground_based_{{style}}.tex",
+            style=TABLE_STYLES,
+        ),
+        expand(
+            f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/tables/calibration/"
+            f"weighting_sensitivity_ground_based_calibration_{{style}}.tex",
             style=TABLE_STYLES,
         ),
         expand(

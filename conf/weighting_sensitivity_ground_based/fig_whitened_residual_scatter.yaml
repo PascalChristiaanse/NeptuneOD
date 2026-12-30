@@ -1,0 +1,62 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name weighting_sensitivity_ground_based/fig_whitened_residual_scatter``.
+#
+# The 2-D scatter of one scheme's two whitened residual components.  Each
+# observation contributes one point ``(z_1, z_2)``; a correctly weighted solution
+# forms a unit-variance circular cloud centred on the origin, so the reference
+# circles at 1, 2 and 3 sigma make miscalibration immediately visible.
+#
+# This is the figure that shows the *correlation structure* the one-dimensional
+# Mahalanobis distance hides.  ``hybrid_geometric_v2`` applies a full per-night
+# weight matrix, so its cloud is elongated along the whitened axes; a scheme that
+# assigns independent sigmas produces a circular one.  Both are unit-variance when
+# the weights are right, so the shape is the extra information.
+#
+# The axes are the *whitened* components, not RA/Dec: whitening mixes the two, so
+# labelling them RA/Dec would be wrong.  ``basis: canonical`` because the
+# ground-based observations record no scan angle - the residuals and the weight
+# matrix are read in raw ``(RA, Dec)``, and the whitening is the same operation
+# either way.
+
+defaults:
+  - /figures/_residuals
+  - _self_
+
+plotter: "WhitenedResidualScatter"
+# The estimation output the post-fit residuals are read from.  The rule overrides
+# it with the path of its input.
+estimation_output: null
+# The basis the residuals and weights are read in.  The ground-based observations
+# have no scan angle, so the raw (RA, Dec) components are whitened.
+basis: "canonical"
+figure:
+  width: 8.27
+  height: 8.27
+# Score only the ground-based observations: the Gaia and Voyager 2 sets keep the
+# weighting the final ephemeris uses, so they are identical across the fits and
+# would only dilute the comparison.
+select: "data_source == 'nsdb'"
+titles:
+  suptitle: "Whitened Residuals for {target_name}"
+axes:
+  x_label: "Whitened component 1 [$\\sigma$]"
+  y_label: "Whitened component 2 [$\\sigma$]"
+  hover_x_label: "z1"
+  hover_y_label: "z2"
+styling:
+  cmap: "tab10"
+  marker_size: 30
+  alpha: 0.5
+  # Bins for the two marginal histograms, one per whitened component.
+  n_bins: 40
+  # ``step`` draws the marginals as outlines rather than filled bars, so the
+  # reference circles and the cloud stay visible underneath.
+  hist_element: "step"
+  hist_alpha: 0.5
+legend:
+  position: "bottom"
+  ncols: 2

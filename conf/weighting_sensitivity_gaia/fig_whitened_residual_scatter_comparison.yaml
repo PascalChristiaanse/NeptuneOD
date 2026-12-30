@@ -1,0 +1,67 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name weighting_sensitivity_gaia/fig_whitened_residual_scatter_comparison``.
+#
+# The six schemes' whitened residual clouds overlaid on one axes.  The per-scheme
+# figures answer "how does this scheme's calibration look?"; this one answers "do
+# the schemes disagree?", which is the question the study asks.
+#
+# The cloud is the correlation structure the one-dimensional Mahalanobis distance
+# hides: a scheme that assigns correlated weights produces an elongated cloud
+# along the whitened axes, while a scheme that assigns independent sigmas
+# produces a circular one.  Both are unit-variance when the weights are right, so
+# the shape is the extra information.
+#
+# The whitened components are not comparable across schemes in absolute
+# orientation - whitening is unique only up to an orthogonal rotation, and each
+# scheme's weight matrix factors differently - so the figure compares the spread
+# and shape of the clouds, not their orientation.  The reference circles at 1, 2
+# and 3 sigma mark the unit-variance target.
+#
+# ``basis: scan`` because Gaia records a scan angle, which is where its errors are
+# physically defined.  The whitening is the same operation either way - it is the
+# weight matrix that carries the correlation.
+#
+# ``estimation_outputs`` and ``collections`` are label -> path mappings in the
+# same order; the labels become the legend entries.  The rule overrides both.
+
+defaults:
+  - /figures/_residuals
+  - _self_
+
+plotter: "WhitenedResidualScatterComparison"
+# Gaia records a scan angle, so the along/across-scan components are whitened.
+basis: "scan"
+figure:
+  width: 8.27
+  height: 8.27
+# Score only the Gaia observations: the ground-based and Voyager 2 sets keep the
+# weighting the final ephemeris uses, so they are identical across the six fits
+# and would only dilute the comparison.
+select: "data_source == 'gaia_archive'"
+estimation_outputs: {}
+collections: {}
+labels: []
+titles:
+  suptitle: "Whitened Residuals per Weighting Scheme for {target_name}"
+axes:
+  x_label: "Whitened component 1 [$\\sigma$]"
+  y_label: "Whitened component 2 [$\\sigma$]"
+  hover_x_label: "z1"
+  hover_y_label: "z2"
+styling:
+  palette: "okabe_ito"
+  alpha: 0.35
+  marker_size: 12
+  # Bins for the two marginal histograms, one per whitened component.
+  n_bins: 40
+  # ``step`` draws the marginals as outlines rather than filled bars: six filled
+  # histograms overplot each other and the colours mix.
+  hist_element: "step"
+  hist_alpha: 0.5
+legend:
+  position: "bottom"
+  ncols: 3

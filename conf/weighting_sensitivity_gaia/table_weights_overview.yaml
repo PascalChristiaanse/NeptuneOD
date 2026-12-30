@@ -1,0 +1,109 @@
+# Table: the sigmas each Gaia weighting scheme assigned, one row per scheme.
+#
+# The Gaia counterpart of the ground-based and Voyager 2 ``weights_overview``
+# tables: the same statistics, pooled over the Gaia observations, so the six
+# schemes can be read against each other in one place.  This is the table that
+# answers the chapter's question directly - how much the choice of scheme moves
+# the weights - before any fit is compared.
+#
+# ``n_sources`` is the number of sources the scheme weighted, which for Gaia is
+# always one, and ``n_weights`` the number of distinct sigmas it assigned across
+# that source.  The gap between the two is the scheme's resolution: ``per_set``
+# assigns one sigma, ``reported`` one per observation, and
+# ``fixed_alac_components`` one per transit.
+#
+# ``reduced_chi2`` and ``ljung_box`` score the fit's residuals against those
+# sigmas.  A scheme that assigns honest sigmas gives ``chi2 / nu ~ 1``; a scheme
+# that inflates them to absorb correlated error passes that test and fails the
+# Ljung-Box one, which is why the two are reported together.  ``chi2`` is the
+# exact ``r^T W r`` per set, so ``fixed_alac_components``' block-diagonal transit
+# covariance contributes its intra-transit correlations.  The degrees of freedom
+# are ``2 N - p``, with ``p`` the scheme's own fitted parameter count.
+#
+# The producer reads one estimation output and one access layer per scheme, each
+# built from that scheme's filtered collection, so the weights are the ones the
+# fit actually used rather than a recomputation.
+
+source: "weight_overview"
+output_file: "weighting_sensitivity_gaia_weights_overview"
+
+# The source is already one row per strategy, so each frame row is one table row.
+group_by: null
+
+# Reporting unit for the sigma columns.  Gaia's along-scan errors are sub-mas, so
+# arcseconds would round them to three leading zeros.
+to_unit: "mas"
+
+# The ground-based and Voyager 2 sets keep the weighting the final ephemeris
+# uses, so they are identical across the fits and would only dilute the
+# comparison.
+select: "data_source == 'gaia_archive'"
+
+# Lags the Ljung-Box statistic sums over.  Gaia has 420 observations over a 22-day
+# span in 52 transits, so twenty lags spans a few transits, which is the scale the
+# systematic component operates on.
+lags: 20
+
+# Display names for the strategy keys.  The keys are the
+# ``weighting_sensitivity_gaia/scheme`` config group entries, which Hydra's
+# override grammar forbids spaces in, so the labels live here.
+labels:
+  per_set: "Per set"
+  reported: "Reported (Gaia archive)"
+  fixed_alac: "Fixed AL/AC"
+  fixed_alac_components: "Fixed AL/AC components"
+  scaled_reported_2p: "Scaled reported (2p)"
+  scaled_reported_4p: "Scaled reported (4p)"
+
+columns:
+  - name: "strategy"
+  - name: "n_observations"
+  - name: "n_sources"
+  - name: "n_weights"
+  - name: "sigma_first_min"
+  - name: "sigma_first_median"
+  - name: "sigma_first_max"
+  - name: "sigma_second_min"
+  - name: "sigma_second_median"
+  - name: "sigma_second_max"
+  - name: "reduced_chi2"
+  - name: "ljung_box"
+
+writer:
+  styles:
+    - "booktabs"
+    - "aa"
+  caption: "Sigmas assigned by each Gaia weighting scheme."
+  label: "tab:weighting_sensitivity_gaia_weights_overview"
+  headers:
+    strategy: "Scheme"
+    n_observations: "$N$"
+    n_sources: "$N_{\\mathrm{src}}$"
+    n_weights: "$N_{w}$"
+    sigma_first_min: "$\\sigma_{\\mathrm{AL},\\min}$"
+    sigma_first_median: "$\\sigma_{\\mathrm{AL}}$"
+    sigma_first_max: "$\\sigma_{\\mathrm{AL},\\max}$"
+    sigma_second_min: "$\\sigma_{\\mathrm{AC},\\min}$"
+    sigma_second_median: "$\\sigma_{\\mathrm{AC}}$"
+    sigma_second_max: "$\\sigma_{\\mathrm{AC},\\max}$"
+    reduced_chi2: "$\\chi^2_{\\nu}$"
+    ljung_box: "$Q_{20}$"
+  formats:
+    n_observations: "int"
+    n_sources: "int"
+    n_weights: "int"
+    sigma_first_min: ".4f"
+    sigma_first_median: ".4f"
+    sigma_first_max: ".4f"
+    sigma_second_min: ".4f"
+    sigma_second_median: ".4f"
+    sigma_second_max: ".4f"
+    reduced_chi2: ".3f"
+    ljung_box: ".1f"
+  alignments:
+    strategy: "l"
+  notes:
+    - "Sigmas are the marginal $\\sqrt{\\mathrm{diag}(W^{-1})}$ of the applied weight matrix, in milliarcseconds.  $N_{w}$ is the number of distinct weight pairs the scheme assigned, which for a diagonal scheme is its number of distinct sigmas.  $\\chi^2_{\\nu}$ divides by $2N - p$, with $p$ the scheme's fitted parameter count; $Q_{20}$ is the Ljung-Box statistic of the whitened residuals $L^{\\top} r$ in epoch order, so it stays valid for a scheme whose weight matrix correlates the observations of a transit."
+  style_options:
+    aa:
+      typesize: "\\scriptsize"

@@ -24,6 +24,20 @@ The argument may be either:
 * a module name or file path for a script outside the package, e.g.
   ``"scripts.solve_least_squares"`` or ``"scripts/solve_least_squares.py"``.
 
+Package ``__init__.py`` files are tracked only when something imports the
+package by name.  Importing ``a.b.c`` does execute ``a/__init__.py``, but a
+re-export-only ``__init__.py`` is never read by the importing module, so
+tracking it would make every rule that touches the package stale whenever an
+unrelated export is added.  Pass ``include_package_inits=True`` to restore the
+strict behaviour.
+
+A package imported by name is a real edge, but only for the names the importer
+binds.  ``from pkg import Thing`` reads ``pkg/__init__.py`` and the module that
+defines ``Thing``, not every module ``pkg`` re-exports.  Following the whole
+re-export list would make a rule stale whenever any sibling of ``Thing``
+changed, which is the same over-tracking one level down.  A ``__init__.py`` that
+does more than re-export names is treated as ordinary code, so its imports are
+followed in full.
 
 This is static analysis, so it cannot see:
 * dynamic imports (``importlib.import_module``, ``__import__``, ``exec``);
@@ -34,6 +48,7 @@ This is static analysis, so it cannot see:
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import os
 import sys
@@ -140,6 +155,135 @@ def _display_path(path: Path) -> str:
         return path.as_posix()
 
 
+def _reexports(path: Path) -> dict[str, str] | None:
+    """Map each name a package ``__init__.py`` re-exports to its defining module.
+
+    Returns ``None`` when *path* is not a pure re-export shim, i.e. when its body
+    does more than import names and assign ``__all__``.  Such a file has real
+    behaviour, so every module it imports is a genuine dependency and must be
+    traversed normally.
+
+    A shim is the common case for a package ``__init__.py``: it exists so that
+    ``from pkg import Thing`` works, and it reads nothing from the modules it
+    names.  Treating those imports as edges makes every consumer of the package
+    depend on every sibling module, which is the over-tracking this function
+    exists to avoid.
+    """
+    tree = ast.parse(path.read_text())
+    exports: dict[str, str] = {}
+    for node in tree.body:
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant):
+            continue  # docstring
+        if isinstance(node, ast.Assign) and any(
+            isinstance(target, ast.Name) and target.id == "__all__" for target in node.targets
+        ):
+            continue
+        if isinstance(node, ast.ImportFrom):
+            if any(alias.name == "*" for alias in node.names):
+                return None  # a star import re-exports names we cannot resolve
+            for alias in node.names:
+                exports[alias.asname or alias.name] = _absolute_import(path, node)
+            continue
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                exports[alias.asname or alias.name.split(".")[0]] = alias.name
+            continue
+        return None  # real logic: not a shim
+    return exports
+
+
+def _absolute_import(path: Path, node: ast.ImportFrom) -> str:
+    """Absolute module name for a relative ``from ... import`` in *path*."""
+    if node.level == 0:
+        return node.module or ""
+    package = path.parent.relative_to(_root_dir(PACKAGE))
+    parts = list(package.parts)
+    if node.level > 1:
+        parts = parts[: len(parts) - (node.level - 1)]
+    return ".".join([PACKAGE, *parts, *(node.module.split(".") if node.module else [])])
+
+
+def _shim_exports(module: str, roots: tuple[str, ...]) -> dict[str, str]:
+    """Re-exported names of *module*, if it is a shim, mapped to their module.
+
+    Empty when *module* is not a package ``__init__.py`` or is not a shim, which
+    leaves the caller's normal traversal in charge.
+    """
+    path = _module_to_file(module, roots)
+    if path is None or path.name != "__init__.py":
+        return {}
+    return _reexports(path) or {}
+
+
+def _imported_names(path: Path, module: str) -> set[str] | None:
+    """Names *path* imports from *module*, or ``None`` if it imports all of it.
+
+    ``None`` means the import cannot be narrowed -- a star import, or a module
+    reached some other way -- so the caller must follow every edge.
+    """
+    names: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            if _absolute_import(path, node) != module:
+                continue
+            if any(alias.name == "*" for alias in node.names):
+                return None
+            names.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.Import):
+            if any(alias.name == module for alias in node.names):
+                return None
+    return names
+
+
+def _upstream_modules(
+    graph: grimp.ImportGraph,
+    module: str,
+    roots: tuple[str, ...],
+) -> set[str]:
+    """Modules *module* imports, transitively, without following shim re-exports.
+
+    Grimp's :meth:`~grimp.ImportGraph.find_upstream_modules` follows every import
+    edge, including the ones a package ``__init__.py`` uses to re-export its
+    siblings.  A consumer of ``from pkg import Thing`` therefore appears to
+    depend on every module ``pkg`` re-exports, so editing any of them invalidates
+    the rule.
+
+    This walks the graph itself and, at a shim ``__init__.py``, follows only the
+    module that defines the name actually imported.  The shim itself stays in the
+    result: editing it changes what the import binds, so it is a real dependency.
+    """
+    seen: set[str] = set()
+    stack = [module]
+    while stack:
+        current = stack.pop()
+        path = _module_to_file(current, roots)
+        for imported in graph.find_modules_directly_imported_by(current):
+            exports = _shim_exports(imported, roots)
+            if exports:
+                # A shim: keep the file, but descend only into the modules that
+                # define the names this importer actually binds.  Each importer
+                # binds a different subset, so the targets are resolved per
+                # importer rather than once for the first one to reach the shim.
+                seen.add(imported)
+                names = _imported_names(path, imported) if path else None
+                targets = (
+                    set(exports.values())
+                    if names is None
+                    else {exports[name] for name in names if name in exports}
+                )
+                for target in targets:
+                    if target not in seen:
+                        seen.add(target)
+                        stack.append(target)
+                continue
+
+            if imported in seen:
+                continue
+            seen.add(imported)
+            stack.append(imported)
+    return seen
+
+
 def _ancestor_packages(module: str) -> set[str]:
     """Packages whose ``__init__.py`` runs when *module* is imported.
 
@@ -220,7 +364,10 @@ def _resolve_entrypoint(entrypoint: str) -> str:
     return entrypoint
 
 
-def python_dependencies(entrypoint: str) -> list[str]:
+def python_dependencies(
+    entrypoint: str,
+    include_package_inits: bool = False,
+) -> list[str]:
     """Return all Python source files required by an entry-point module.
 
     Includes the entry point itself and every module it imports transitively
@@ -235,6 +382,20 @@ def python_dependencies(entrypoint: str) -> list[str]:
         ``"orbitdet.visualization.residuals"``, or a script module name or path,
         e.g. ``"scripts.solve_least_squares"`` or
         ``"scripts/solve_least_squares.py"``.
+    include_package_inits:
+        Whether to track the ``__init__.py`` of every *ancestor* package of an
+        imported module, even when nothing imports that package by name.
+
+        Importing ``a.b.c`` does execute ``a/__init__.py`` and
+        ``a/b/__init__.py``, so in principle editing one changes what the import
+        does.  In practice a package ``__init__.py`` that only re-exports names
+        is not read by the importing module at all, and tracking it makes every
+        rule that touches the package stale whenever an unrelated export is
+        added.  Defaults to ``False`` for that reason.
+
+        A package that *is* imported by name (``from orbitdet.data import
+        KernelManager``) is a real import edge and is always tracked, whatever
+        this flag says.
 
     Returns
     -------
@@ -253,14 +414,12 @@ def python_dependencies(entrypoint: str) -> list[str]:
     Examples
     --------
     >>> python_dependencies("orbitdet.visualization.residuals")
-    ['src/orbitdet/analysis/__init__.py',
-     'src/orbitdet/visualization/__init__.py',
-     'src/orbitdet/visualization/base.py',
+    ['src/orbitdet/visualization/base.py',
      'src/orbitdet/visualization/residuals.py',
      ...]
     >>> python_dependencies("scripts/solve_least_squares.py")
     ['scripts/solve_least_squares.py',
-     'src/orbitdet/analysis/__init__.py',
+     'src/orbitdet/analysis/access.py',
      ...]
     """
     module = _resolve_entrypoint(entrypoint)
@@ -282,16 +441,19 @@ def python_dependencies(entrypoint: str) -> list[str]:
     # `find_upstream_modules` returns the modules *imported by* the entry point,
     # transitively. The entry point itself is not included, so add it.
     modules = {module}
-    modules.update(graph.find_upstream_modules(module))
+    modules.update(_upstream_modules(graph, module, roots))
 
     # Keep only the tracked roots: third-party modules are pinned by the
     # environment, not edited alongside the code.
     modules = {name for name in modules if name.split(".")[0] in roots}
 
     # Importing a module also executes its parent packages' __init__.py, which
-    # Grimp does not model as an import edge.
-    for name in list(modules):
-        modules.update(_ancestor_packages(name))
+    # Grimp does not model as an import edge.  Those are opt-in: a re-export-only
+    # __init__.py is not read by the importing module, so tracking it would make
+    # every rule stale on an unrelated export change.
+    if include_package_inits:
+        for name in list(modules):
+            modules.update(_ancestor_packages(name))
 
     files = {path for name in modules if (path := _module_to_file(name, roots)) is not None}
 

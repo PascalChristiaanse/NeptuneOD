@@ -1,0 +1,51 @@
+# @package _global_
+
+# Generation config for the observation collection stage.
+#
+# This is the config ``scripts/generate_observation_collection.py`` runs with by
+# default, so the stage works with no arguments:
+#
+#     python scripts/generate_observation_collection.py
+#
+# It deliberately composes NO figure configs.  Figures are separate rules with
+# their own config files under ``conf/figures/``, so editing a figure title
+# cannot invalidate this stage.
+#
+
+defaults:
+  - /datasets/simulated_3d_point_1899@datasets.simulated
+  - /dynamics: prefit
+  - /kernels: classical
+  - /logging: default
+  - _self_
+
+seed: 42
+
+# The collection stage only builds observations, so the propagator's integrated
+# result is not needed here.
+propagation:
+  set_integrated_result: false
+
+# Artifact names written into the Hydra run directory.  The defaults are the
+# generic names; a stage that wants its artifacts labelled for what they are
+# overrides them, e.g. the initial state estimation pre-fit stage writes
+# ``prefit_observations.tudat`` / ``prefit_standard_frame.parquet``.
+output:
+  observations: "observations"
+  standard_frame: "standard_frame.parquet"
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+
+# The simulated arc must cover the dataset's observation period plus at least a
+# year on each side: the propagated ephemeris is a high-order Lagrange
+# interpolation, which diverges near the edge of its tabulation.  The dataset
+# spans 1901-01-01 .. 2026-12-31, so the arc runs 1900 .. 2028.  1900 is the
+# earliest start that still clears de421's Jupiter coverage (1899-07-28).
+start_date: 1900-1-1T12:00:00
+end_date: 2028-1-1T12:00:00
+initial_epoch: 1989-08-25T00:00:00

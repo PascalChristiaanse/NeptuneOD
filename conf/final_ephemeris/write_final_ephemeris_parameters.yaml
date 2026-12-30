@@ -1,0 +1,36 @@
+# @package _global_
+
+# Config for ``scripts/write_estimation_table.py``: the final ephemeris
+# parameter table.
+#
+# This is the rule's private root config.  It composes the logging pipeline and
+# names the table config beside it, so editing this table cannot invalidate
+# another chapter's table.  The rule selects it with
+# ``--config-name final_ephemeris/write_final_ephemeris_parameters``.
+#
+# The table config is named by a plain key rather than a defaults entry, so
+# ``hydra_dependencies`` does not see it; the rule declares it as a bare input
+# path.
+
+defaults:
+  - /logging: default
+  - _self_
+
+seed: 42
+
+# The table's own config file, beside this one.  Its stem is the table's name.
+table_config: "conf/final_ephemeris/table_final_ephemeris_parameters.yaml"
+
+# Override the output file stem.  Left null, the table config's ``output_file``
+# names the output.
+output_name: null
+
+# Artifact to read.  Snakemake overrides it with the path of the rule's input.
+estimation_output: "results/final_ephemeris/estimation/estimation_output.tudat"
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false

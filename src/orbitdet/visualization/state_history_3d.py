@@ -5,8 +5,9 @@ Plots the Cartesian position history (x, y, z) of a
 """
 
 import matplotlib.pyplot as plt
-import numpy as np
 
+from orbitdet.utility import history_to_array
+from orbitdet.visualization.base import add_axes_legend, finalize_layout
 from orbitdet.visualization.simulation_base import SimulationPlot, _cfg_get
 
 
@@ -31,7 +32,7 @@ class StateHistory3D(SimulationPlot):
         if not state_history:
             raise ValueError("SimulationResults.state_history is empty; nothing to plot.")
 
-        states = np.array([np.asarray(state).flatten() for state in state_history.values()])
+        _, states = history_to_array(state_history)
         if states.shape[1] < 3:
             raise ValueError(
                 f"state_history entries must have at least 3 components (position). "
@@ -45,9 +46,7 @@ class StateHistory3D(SimulationPlot):
         x_label = _cfg_get(plot_cfg, "axes", "x_label", default="x [m]")
         y_label = _cfg_get(plot_cfg, "axes", "y_label", default="y [m]")
         z_label = _cfg_get(plot_cfg, "axes", "z_label", default="z [m]")
-        suptitle = _cfg_get(
-            plot_cfg, "titles", "suptitle", default="Propagated Trajectory (Inertial Frame)"
-        )
+        suptitle = _cfg_get(plot_cfg, "titles", "suptitle", default="")
 
         color = _cfg_get(plot_cfg, "line", "color", default="tab:blue")
         linewidth = _cfg_get(plot_cfg, "line", "width", default=1.5)
@@ -90,7 +89,7 @@ class StateHistory3D(SimulationPlot):
         ax.set_ylabel(y_label)
         ax.set_zlabel(z_label)
         ax.set_title(suptitle)
-        ax.legend()
+        add_axes_legend(ax, plot_cfg)
         ax.grid(True, alpha=0.3)
 
         # Equal aspect ratio so the orbit is not distorted
@@ -102,10 +101,6 @@ class StateHistory3D(SimulationPlot):
                 ax.set_ylim(mid[1] - max_range, mid[1] + max_range)
                 ax.set_zlim(mid[2] - max_range, mid[2] + max_range)
 
-        fig.set_tight_layout(True)
-
-        out = _cfg_get(plot_cfg, "output_file", default=None)
-        if out:
-            fig.savefig(out)
+        finalize_layout(fig)
 
         return fig, ax

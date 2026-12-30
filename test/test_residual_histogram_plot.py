@@ -96,7 +96,9 @@ class TestResidualHistogram:
         plot = ResidualHistogram(_cfg(), access)
         fig, axs = plot._make_figure()
         labels = [t.get_text() for t in axs[0].get_legend().get_texts()]
-        assert "673" in labels and "689" in labels
+        # An observatory cluster is labelled "Name (code)" from the MPC catalogue.
+        assert any("(673)" in label for label in labels)
+        assert any("(689)" in label for label in labels)
         plt.close(fig)
 
     def test_group_by_argument_overrides_default(self):
@@ -184,5 +186,29 @@ class TestResidualScanHistogram:
         plot = ResidualScanHistogram(_cfg(), access)
         fig, axs = plot._make_figure()
         labels = [t.get_text() for t in axs[0].get_legend().get_texts()]
-        assert "673" in labels and "689" in labels
+        # An observatory cluster is labelled "Name (code)" from the MPC catalogue.
+        assert any("(673)" in label for label in labels)
+        assert any("(689)" in label for label in labels)
+        plt.close(fig)
+
+
+class TestLegendOptions:
+    """``legend.enabled`` / ``legend.position`` reach the residual plotters."""
+
+    def test_disabled_legend_draws_none(self):
+        access = _access()
+        plot = ResidualHistogram(_cfg(legend={"enabled": False}), access)
+        fig, axs = plot._make_figure()
+        assert axs[0].get_legend() is None
+        assert axs[1].get_legend() is None
+        assert not fig.legends
+        plt.close(fig)
+
+    def test_bottom_position_moves_the_legend_off_the_axes(self):
+        access = _access()
+        plot = ResidualHistogram(_cfg(legend={"position": "bottom"}), access)
+        fig, axs = plot._make_figure()
+        assert axs[0].get_legend() is None
+        assert axs[1].get_legend() is None
+        assert len(fig.legends) == 1
         plt.close(fig)

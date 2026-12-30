@@ -1,0 +1,101 @@
+# Table: the sigmas each ground-based weighting scheme assigned, one row per scheme.
+#
+# The reduction of the three per-scheme tables: the same statistics, pooled over
+# every ground-based source, so the three schemes can be read against each other
+# in one place.  This is the table that answers the chapter's question directly -
+# how much the choice of scheme moves the weights - before any fit is compared.
+#
+# ``n_sources`` is the number of sources the scheme weighted, and ``n_weights``
+# the number of distinct sigmas it assigned across all of them.  The gap between
+# the two is the scheme's resolution: ``id`` assigns 23 sigmas over 22 sources,
+# ``timeframe`` and ``hybrid_geometric_v2`` assign 1602.
+#
+# ``reduced_chi2`` and ``ljung_box`` score the fit's residuals against those
+# sigmas, pooled over every ground-based source.  A scheme that assigns honest
+# sigmas gives ``chi2 / nu ~ 1``; a scheme that inflates them to absorb
+# correlated error passes that test and fails the Ljung-Box one, which is why the
+# two are reported together.  ``chi2`` is the exact ``r^T W r`` per set, so a
+# block-diagonal weight matrix contributes its correlations.  The degrees of
+# freedom are ``2 N - p``, with ``p`` the scheme's own fitted parameter count.
+#
+# The producer reads one estimation output and one access layer per scheme, each
+# built from that scheme's filtered collection, so the weights are the ones the
+# fit actually used rather than a recomputation.
+
+source: "weight_overview"
+
+output_file: "weights_overview"
+
+# The source is already one row per strategy, so each frame row is one table row.
+group_by: null
+
+# Reporting unit for the sigma columns.
+to_unit: "arcsec"
+
+select: "data_source == 'nsdb'"
+
+# Lags the Ljung-Box statistic sums over.  Twenty lags spans a few weeks of a
+# nightly-cadence series, which is the scale a per-night weighting scheme
+# operates on.
+lags: 20
+
+# Display names for the strategy keys.  The keys are the
+# ``weighting_sensitivity_ground_based/scheme`` config group entries, which Hydra's
+# override grammar forbids spaces in, so the labels live here.
+labels:
+  id: "Per file"
+  timeframe: "Per timeframe"
+  hybrid_geometric_v2: "Scaled hybrid geometric"
+
+columns:
+  - name: "strategy"
+  - name: "n_observations"
+  - name: "n_sources"
+  - name: "n_weights"
+  - name: "sigma_first_min"
+  - name: "sigma_first_median"
+  - name: "sigma_first_max"
+  - name: "sigma_second_min"
+  - name: "sigma_second_median"
+  - name: "sigma_second_max"
+  - name: "reduced_chi2"
+  - name: "ljung_box"
+
+writer:
+  styles:
+    - "booktabs"
+    - "aa"
+  caption: "Sigmas assigned by each ground-based weighting scheme."
+  label: "tab:weights_overview"
+  headers:
+    strategy: "Scheme"
+    n_observations: "$N$"
+    n_sources: "$N_{\\mathrm{src}}$"
+    n_weights: "$N_{w}$"
+    sigma_first_min: "$\\sigma_{\\alpha,\\min}$"
+    sigma_first_median: "$\\sigma_{\\alpha}$"
+    sigma_first_max: "$\\sigma_{\\alpha,\\max}$"
+    sigma_second_min: "$\\sigma_{\\delta,\\min}$"
+    sigma_second_median: "$\\sigma_{\\delta}$"
+    sigma_second_max: "$\\sigma_{\\delta,\\max}$"
+    reduced_chi2: "$\\chi^2_{\\nu}$"
+    ljung_box: "$Q_{20}$"
+  formats:
+    n_observations: "int"
+    n_sources: "int"
+    n_weights: "int"
+    sigma_first_min: ".4f"
+    sigma_first_median: ".4f"
+    sigma_first_max: ".4f"
+    sigma_second_min: ".4f"
+    sigma_second_median: ".4f"
+    sigma_second_max: ".4f"
+    reduced_chi2: ".3f"
+    ljung_box: ".1f"
+  alignments:
+    strategy: "l"
+  notes:
+    - "Sigmas are the marginal $\\sqrt{\\mathrm{diag}(W^{-1})}$ of the applied weight matrix, in arcseconds.  $N_{w}$ is the number of distinct sigmas the scheme assigned across all sources.  $\\chi^2_{\\nu}$ divides by $2N - p$, with $p$ the scheme's fitted parameter count; $Q_{20}$ is the Ljung-Box statistic of the whitened residuals $L^{\\top} r$ in epoch order."
+  style_options:
+    aa:
+      typesize: "\\scriptsize"

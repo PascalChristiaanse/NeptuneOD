@@ -1,0 +1,73 @@
+# @package _global_
+
+# Table: the bibliography of an observation collection.
+#
+# One row per cited paper, de-duplicated across the datasets that cite it, so a
+# chapter can cite exactly the papers its figures rest on rather than the whole
+# NSDB catalogue.  The rows come from the collection config's ``datasets``
+# mapping, which the rule passes as ``collection``.
+#
+# The source derives:
+#
+#   year, authors, title, journal, volume, pages, bibcode, cite, datasets
+#
+# ``datasets`` names every dataset in the collection that cites the paper, so a
+# paper three datasets share is one row rather than three.  The rows are ordered
+# by year and then by author, which is the order a reference list is read in.
+#
+# ``cite`` is a ``\textcite{<bibcode>}`` the document resolves against the
+# bibliography file, so the table never repeats an author-year label the
+# bibliography already holds.  It is emitted verbatim (``raw``), because the
+# writer would otherwise escape the backslash.
+#
+# The DOI and arXiv identifier are not shown: NSDB states one of each across the
+# whole catalogue, so the columns would be dashes.
+
+source: "bibliography"
+
+output_file: "bibliography"
+
+# The source is already one row per paper, so each frame row is one table row.
+group_by: null
+
+columns:
+  - name: "year"
+  - name: "authors"
+  - name: "title"
+  - name: "journal"
+  - name: "volume"
+  - name: "pages"
+  - name: "bibcode"
+  - name: "cite"
+  - name: "datasets"
+
+writer:
+  styles:
+    - "aa"
+  caption: "Bibliography of the observation collection."
+  label: "tab:bibliography"
+  headers:
+    year: "Year"
+    authors: "Authors"
+    title: "Title"
+    journal: "Journal"
+    volume: "Vol."
+    pages: "Pages"
+    bibcode: "Bibcode"
+    cite: "Cite"
+    datasets: "Datasets"
+  formats:
+    year: "int"
+  # ``cite`` carries its own LaTeX, so it is emitted verbatim.
+  raw:
+    - "cite"
+  alignments:
+    year: "r"
+    volume: "r"
+    pages: "l"
+    bibcode: "l"
+    cite: "l"
+    datasets: "l"
+  style_options:
+    aa:
+      typesize: "\\scriptsize"

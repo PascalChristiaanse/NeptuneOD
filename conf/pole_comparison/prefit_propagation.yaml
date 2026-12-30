@@ -1,0 +1,57 @@
+# @package _global_
+
+# Config for propagating pre-fit for Atanas' chapter 4 figure 1.
+#
+# The dynamics is ``jacobson2009_point_mass_moons_de440_triton``: Jacobson (2009)
+# Neptune gravity with the seven inner moons interior to Triton as explicit point
+# masses, and the field GM split from the DE440 Triton GM.  The pole model is not
+# set here: the workflow overrides ``bodies_to_create.Neptune.rotation_model.type``
+# per run with each entry of ``pole_models`` (``IAU2015`` or
+# ``Pole_Model_Jacobson2009``), so the two results differ only in the pole.
+#
+# The inner moons are explicit point masses, so their SPICE states must resolve:
+# ``nep097.bsp`` carries Neptune and Triton only.  ``nep097_gaia_inner_moons``
+# loads the three ``nep098`` parts first and ``nep097.bsp`` last, which supplies
+# the moons while keeping Triton and Neptune on NEP097.
+
+defaults:
+  - /dynamics: jacobson2009_point_mass_moons_de440_triton
+  - /kernels: nep097_gaia_inner_moons
+  - /logging: default
+  - _self_
+
+seed: 42
+
+propagation:
+  set_integrated_result: true
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+
+start_date: 1900-1-1T12:00:00
+end_date: 2100-1-1T12:00:00
+initial_epoch: 1989-08-25T12:00:00
+
+dependent_variables:
+  - type: keplerian_state
+    body: "Triton Spice"
+    central_body: "Neptune"
+  - type: keplerian_state
+    body: "Triton"
+    central_body: "Neptune"
+  - type: relative_position
+    body: "Triton Spice"
+    secondary_body: "Triton"
+  - type: relative_velocity
+    body: "Triton Spice"
+    secondary_body: "Triton"
+  - type: modified_equinoctial_state
+    body: "Triton Spice"
+    central_body: "Neptune"
+  - type: modified_equinoctial_state
+    body: "Triton"
+    central_body: "Neptune"

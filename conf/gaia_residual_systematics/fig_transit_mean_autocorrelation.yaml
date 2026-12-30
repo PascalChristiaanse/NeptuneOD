@@ -1,0 +1,53 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name gaia_residual_systematics/fig_transit_mean_autocorrelation``.
+#
+# The figure draws the discrete autocorrelation of the per-transit mean
+# residuals, one panel per scan-frame component.  It answers whether a transit's
+# offset predicts the next transit's: a white series has no memory, a correlated
+# one does, and the lag at which the correlation dies says how fast the error
+# decorrelates.
+#
+# The transit mean is the independent unit.  Within a transit the observing
+# geometry is essentially fixed, so the samples share one systematic offset;
+# treating 420 observations as 420 independent draws would overstate every
+# significance by the within-transit sample count.
+#
+# The ``+/-1.96/sqrt(N)`` band is the white-noise reference: a point outside it is
+# a lag at which the series remembers itself.  The Ljung-Box Q summarises the
+# whole correlogram as one number.
+
+defaults:
+  - /figures/_residuals
+  - _self_
+
+plotter: "TransitMeanAutocorrelation"
+
+# Epoch gap above which a new transit starts.  Within a transit the samples span
+# tens of seconds; successive transits are separated by at least a Gaia rotation
+# (~106 min), so 30 min sits safely between the two.
+transit_gap_seconds: 1800.0
+
+# Log-spaced lag bins.  The separations span decades - minutes within a visit,
+# months between them - so linear bins would put every pair in the first bin.
+n_lag_bins: 12
+min_pairs: 3
+ljung_box_lags: 10
+
+figure:
+  paper_size: half_height
+titles:
+  suptitle: "Transit-Mean Autocorrelation of the Gaia Post-Fit Residuals for {target_name}"
+axes:
+  unit: "mas"
+  x_label: "Lag [d]"
+  y_label: "Correlation coefficient"
+  hover_x_label: "Lag [d]"
+  hover_y_label: "Correlation coefficient"
+styling:
+  palette: "tol_muted"
+legend:
+  ncols: 2

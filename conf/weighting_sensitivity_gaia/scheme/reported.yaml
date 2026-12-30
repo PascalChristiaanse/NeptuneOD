@@ -1,0 +1,53 @@
+# @package _global_
+
+# Weighting sensitivity (Gaia): the uncertainty the Gaia archive reports.
+#
+# The archive publishes a per-observation uncertainty for every transit, and the
+# standard frame carries it in ``first_uncertainty`` / ``second_uncertainty``.
+# This scheme inverts those directly, so it is the only one that asks what the
+# archive thinks its own errors are rather than what the residuals say they are.
+#
+# ``covariance_mode: diagonal`` treats the two reported sigmas as independent
+# ``(RA, Dec)`` uncertainties, which is what the archive's per-observation
+# columns describe.  The archive's *transit* covariance - the correlated one - is
+# what ``gaia_archive`` uses; this scheme deliberately does not, so the two are
+# distinct points in the study.
+#
+# See ``per_set.yaml`` for why the ground-based and Voyager 2 overrides are
+# inherited, and why ``min_sigma_arcsec`` and the clustering are the same for
+# every scheme.
+
+weighting:
+  min_sigma_arcsec: 0.005
+  default:
+    strategy:
+      type: hybrid_geometric_v2
+  overrides:
+    - select: "data_source == 'gaia_archive'"
+      strategy:
+        type: reported
+        covariance_mode: diagonal
+    - select: "observatory_code == 'Voyager 2'"
+      strategy:
+        type: layered
+        combine: geometric
+        layers:
+          - level: section
+            mode: fixed
+            sigmas:
+              pre_encounter:  {ra: 1.0, dec: 1.0}
+              post_encounter: {ra: 4.0, dec: 4.0}
+      clustering:
+        levels:
+          - type: section
+            sections:
+              - {name: "pre_encounter",  start: -1e30,             end: -326688543.8172541}
+              - {name: "post_encounter", start: -326688543.8172541, end: 1e30}
+          - type: timeframe
+            gap_threshold_hours: 8.0
+            min_obs_per_frame: 1
+  clustering:
+    levels:
+      - type: timeframe
+        gap_threshold_hours: 8.0
+        min_obs_per_frame: 1

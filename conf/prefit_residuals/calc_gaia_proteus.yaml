@@ -1,0 +1,44 @@
+# @package _global_
+
+# Residual stage: the Gaia astrometry of Proteus with respect to NEP098.
+#
+# The dynamical model carries Gaia's tabulated ephemeris, which the observation
+# model needs to resolve the receiver link end.  Proteus's own ephemeris comes
+# from the kernel set, so the residuals are taken with respect to NEP098 - the
+# generation that carries Proteus.  ``nep097.bsp`` has no Proteus at all, so
+# NEP097 cannot be the reference here the way it is for Triton.
+#
+# The kernel set is ``nep097_gaia_proteus``: the NEP098 part that carries Proteus
+# first, then ``nep097.bsp`` so Triton and Neptune stay on NEP097.  Proteus is
+# bit-identical to a pure NEP098 load because only one kernel carries it, so the
+# trailing ``nep097.bsp`` does not move its reference.
+
+defaults:
+  - /dynamics: jacobson2009_gaia_proteus
+  - /kernels: nep097_gaia_proteus
+  - /logging: default
+  - _self_
+
+seed: 42
+
+observations: "results/prefit_residuals/gaia_proteus/observations.tudat"
+standard_frame: "results/prefit_residuals/gaia_proteus/standard_frame.parquet"
+
+propagation:
+  set_integrated_result: false
+
+observation_source:
+  type: null
+  propagation_result: null
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+
+# Time settings — Gaia's first light to the end of the nominal mission.
+start_date: 2014-1-1T12:00:00
+end_date: 2026-1-1T12:00:00
+initial_epoch: 2014-1-1T12:00:00

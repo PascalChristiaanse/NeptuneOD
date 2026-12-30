@@ -1,0 +1,61 @@
+# @package _global_
+
+# Config for ``scripts/propagate_covariance.py``.
+#
+# The stage reads a solved estimation's covariance and propagates it over the
+# fitted arc, then saves the result as ``propagated_formal_errors.npz``.  The
+# figures that consume it are ``PropagatedFormalErrorsCartesian``,
+# ``PropagatedFormalErrorsRSW`` and ``RSWDistanceWithUncertainty``.
+#
+# The dynamics and kernel set are the ones the fit used, because the RSW frame
+# is defined by the fitted trajectory.  Snakemake overrides ``estimation_output``
+# and ``simulation_result`` with the paths of the rule's inputs.
+
+defaults:
+  - /dynamics: Wang2023_voyager_gaia
+  - /kernels: nep097_gaia
+  - /logging: default
+  - _self_
+
+seed: 42
+
+# The solved fit whose covariance is propagated.
+estimation_output: "results/final_ephemeris/estimation/estimation_output.tudat"
+
+# The final-iteration trajectory, used to define the RSW frame at each epoch.
+simulation_result: "results/final_ephemeris/estimation/final_iteration_simulation_results.tudat"
+
+# Index of ``relative_position(reference, fitted)`` in the result's ordered
+# dependent variables.  The estimation config declares four variables, all three
+# wide, so index 2 is the relative position:
+#   0 keplerian_state(Triton Spice)   1 keplerian_state(Triton)
+#   2 relative_position               3 relative_velocity
+dependent_variable_index: 2
+
+# The covariance is reported on a regular grid over the fitted arc.
+#
+# The step must resolve Triton's orbit, not just the secular growth of the
+# along-track error.  Triton's period is 5.877 days, so a ten-day grid sampled
+# it 0.59 times per revolution: the radial and cross-track components - which
+# oscillate once per orbit - aliased into noise, and the true-to-formal ratio
+# figure showed a dense band of spikes instead of the oscillation.  Half a day
+# gives ~12 samples per orbit, which resolves the oscillation, and the archive
+# is still only a few megabytes.
+step_days: 0.5
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+
+# Time settings.  This is the range the covariance is *reported* over, which is
+# narrower than the arc the fit integrated: the fit runs 1949 .. 2051 so the
+# interpolator is never evaluated at its own boundary, and the figure shows
+# 1950 .. 2050.  The year of margin at each end is what keeps the formal errors
+# free of the edge artefact - on the previous 1960 .. 2026 arc a one-day step at
+# the boundary moved sigma_R from 586 km to 1068 km.
+start_date: 1950-1-1T12:00:00
+end_date: 2050-1-1T12:00:00
+initial_epoch: 1989-08-25T00:00:00

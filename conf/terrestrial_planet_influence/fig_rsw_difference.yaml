@@ -1,0 +1,30 @@
+# @package _global_
+
+defaults:
+  - /figures/_simulation
+  - _self_
+plotter: RSWDistanceDifference
+central_body: Neptune
+# The relative-position dependent variable, in the order declared by
+# conf/terrestrial_planet_influence/prop_base.yaml:
+#   2 relative_position(Triton Spice, Triton)
+dependent_variable_index: 2
+labels:
+  - "Point-mass terrestrial planets - Jacobson (2009)"
+figure:
+  paper_size: half_height
+styling:
+  palette: "black"
+legend:
+  position: "bottom"
+titles:
+  r: "Radial (R)"
+  s: "Transverse (S)"
+  w: "Cross-track (W)"
+  norm: "L2 Norm of RSW"
+axes:
+  x_label: "Epoch"
+  unit: "km"
+  y_label: "Distance [km]"
+  hover_x_label: "Epoch"
+  hover_y_label: "Distance [km]"

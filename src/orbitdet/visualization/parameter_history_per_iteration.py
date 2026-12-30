@@ -1,6 +1,7 @@
 import matplotlib.pyplot as plt
 import numpy as np
 
+from orbitdet.visualization.base import add_axes_legend, finalize_layout
 from orbitdet.visualization.estimation_base import EstimationPlot, _cfg_get
 
 
@@ -16,6 +17,8 @@ class ParameterHistoryPerIteration(EstimationPlot):
     estimation_output : est_an.EstimationOutput
         The estimation output whose ``parameter_history`` is plotted.
     """
+
+    uses_parameter_names = True
 
     def _make_figure(self):
         plot_cfg = self.cfg
@@ -61,8 +64,8 @@ class ParameterHistoryPerIteration(EstimationPlot):
 
         ax.set_xlabel("Iteration (0 = pre-estimation)")
         ax.set_ylabel(y_label)
-        ax.set_title("Parameter History per Iteration")
-        ax.legend(bbox_to_anchor=(1.05, 1), loc="upper left", fontsize="small")
+        ax.set_title(_cfg_get(plot_cfg, "titles", "suptitle", default=""))
+        add_axes_legend(ax, plot_cfg, bbox_to_anchor=(1.05, 1), loc="upper left", fontsize="small")
         ax.grid()
-        plt.tight_layout()
+        finalize_layout(fig)
         return fig, ax

@@ -1,0 +1,61 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name weighting_sensitivity_voyager/fig_mahalanobis_residuals``.
+#
+# The figure draws the *post-fit* Mahalanobis distance of one weighting-scheme
+# fit, grouped by observatory.  It reads the estimation output as well as the
+# collection, because the estimator's residuals are only in that artifact; the
+# script writes them back onto the collection before building the access layer.
+#
+# The Mahalanobis distance is the right normalization for this study because one
+# of the schemes' weights are correlated: ``fixed_components`` keeps the random
+# (within-pass) and systematic (pass-to-pass) sigmas apart, so the systematic
+# part couples every pair of observations in a tracking pass.  Dividing each
+# residual by its own marginal sigma would leave that correlation in and inflate
+# the variance, so the componentwise ``z = r / sigma`` figure would misreport
+# that scheme.  ``||z_i|| = sqrt(r_i^T W_i r_i)`` is invariant to the whitening
+# factor, so it is the honest per-observation calibration diagnostic.
+#
+# ``basis: canonical`` because Voyager 2 records no scan angle: the residuals and
+# the weight matrix are read in raw ``(RA, Dec)``.  The whitening is the same
+# operation either way - it is the weight matrix that carries the correlation.
+#
+# For a 2-component block the squared distance is chi-squared with 2 degrees of
+# freedom, so ``E[||z_i||^2] = 2`` and the reference line sits at ``sqrt(2)``.
+
+defaults:
+  - /figures/_residuals
+  - _self_
+
+plotter: "MahalanobisResiduals"
+# The estimation output the post-fit residuals are read from.  The rule overrides
+# it with the path of its input.
+estimation_output: null
+# The basis the residuals and weights are read in.  Voyager 2 has no scan angle,
+# so the raw (RA, Dec) components are whitened.
+basis: "canonical"
+figure:
+  width: 16.54
+  height: 8.27
+# Score only the Voyager 2 observations: the ground-based and Gaia sets keep the
+# weighting the final ephemeris uses, so they are identical across the fits and
+# would only dilute the comparison.
+select: "observatory_code == 'Voyager 2'"
+titles:
+  suptitle: "Mahalanobis Residuals for {target_name}"
+axes:
+  x_label: "Epoch [Date TDB]"
+  y_label: "Mahalanobis distance [$\\sigma$]"
+  hover_x_label: "Epoch [Date TDB]"
+  hover_y_label: "Mahalanobis distance"
+styling:
+  cmap: "tab10"
+  marker_size: 30
+legend:
+  ncols: 2
+  bbox_to_anchor:
+    x: 0.5
+    y: -0.15

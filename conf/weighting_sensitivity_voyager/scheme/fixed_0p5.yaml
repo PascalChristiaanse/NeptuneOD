@@ -1,0 +1,53 @@
+# @package _global_
+
+# Weighting sensitivity (Voyager 2): fixed pre/post-encounter sigmas scaled by
+# 0.5.
+#
+# The final ephemeris weights Voyager 2 with fixed 1" pre-encounter and 4"
+# post-encounter sigmas (see ``conf/weighting/voyager_fixed_gaia_fixed_scan.yaml``).
+# This scheme keeps that structure and multiplies every sigma by 0.5, which
+# inflates the weight by 4.  The three multipliers bracket the nominal value, so
+# the study asks how much the Voyager 2 solution depends on trusting those sigmas.
+#
+# See ``id.yaml`` for why the Gaia override is inherited, why the ground-based
+# default is held fixed, and why ``min_sigma_arcsec`` and the clustering are the
+# same for every scheme.
+
+weighting:
+  min_sigma_arcsec: 0.005
+  default:
+    strategy:
+      type: hybrid_geometric_v2
+  overrides:
+    - select: "data_source == 'gaia_archive'"
+      strategy:
+        type: fixed_scan_components
+        random_along_scan_mas: 0.382
+        random_across_scan_mas: 114.0
+        systematic_along_scan_mas: 10.4
+        systematic_across_scan_mas: 103.0
+    - select: "observatory_code == 'Voyager 2'"
+      strategy:
+        type: layered
+        combine: geometric
+        sigma_scale: 0.5
+        layers:
+          - level: section
+            mode: fixed
+            sigmas:
+              pre_encounter:  {ra: 1.0, dec: 1.0}
+              post_encounter: {ra: 4.0, dec: 4.0}
+      clustering:
+        levels:
+          - type: section
+            sections:
+              - {name: "pre_encounter",  start: -1e30,             end: -326688543.8172541}
+              - {name: "post_encounter", start: -326688543.8172541, end: 1e30}
+          - type: timeframe
+            gap_threshold_hours: 8.0
+            min_obs_per_frame: 1
+  clustering:
+    levels:
+      - type: timeframe
+        gap_threshold_hours: 8.0
+        min_obs_per_frame: 1

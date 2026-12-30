@@ -20,18 +20,27 @@ The pipeline it completes:
         -> this module        (config to standard frame)
         -> observation factory
 
-What is deliberately *not* mapped
----------------------------------
+The reported uncertainties
+--------------------------
 The tables carry per-observation ``sigma_alpha cos(delta)`` and ``sigma_delta``
-columns, and they are left out of the frame.  Two reasons: the columns are read
-as text and four of the 413 entries are corrupt (``'0.0005 051'``,
-``'40 0.00042'``), and their unit is ambiguous - the header says arcseconds, but
-the values are ~3.5e-4, which is 0.35 mas as arcseconds (implausibly precise for
-a 1979 vidicon) against 1.26 arcsec as degrees (which matches both the documented
-Voyager accuracy and the 1 arcsec hardcoded in ``conf/weighting``).  Weighting is
-owned by :mod:`orbitdet.observations.weighting` and currently applies fixed
-Voyager sigmas from config, so nothing consumes these columns today; recording
-them under an unverified unit would be worse than omitting them.
+columns, which become the frame's ``first_uncertainty`` / ``second_uncertainty``
+so the ``reported`` weighting strategy can invert them.
+
+Their unit is **degrees**, not the arcseconds the header claims: the values are
+~3.5e-4, which is 1.26 arcsec as degrees - matching both the documented Voyager
+accuracy and the 1 arcsec ``conf/weighting`` hardcodes - against 0.35 mas as
+arcseconds, which no 1979 vidicon reached.  The single post-encounter row reads
+4.14 arcsec, against the 4 arcsec that config uses after the encounter.
+
+``sigma_alpha cos(delta)`` is de-projected by ``cos(delta)``, because the frame's
+``first_uncertainty`` is the sigma on ``first_value`` and ``first_value`` is raw
+right ascension: the pipeline's residuals are raw ``alpha``, not
+``alpha cos(delta)``.
+
+A sigma that does not parse raises rather than becoming null.  The transcription
+is hand-made and has carried corrupt cells (``'0.0005 051'``, ``'40 0.00042'``);
+a silent null would let the strategy fall back to the residual RMS and quietly
+turn this scheme into a different one.
 """
 
 from __future__ import annotations
@@ -120,6 +129,7 @@ class VoyagerSource:
         receiver = self._receiver_name(dataset_cfg)
         parameters = self._parameters(dataset_cfg)
         identifier = str(dataset_cfg.get("identifier") or "")
+        sigma_first, sigma_second = self._reported_sigmas(merged, usable, dec, identifier)
 
         records = [
             {
@@ -128,6 +138,10 @@ class VoyagerSource:
                 "data_source": DataSource.VOYAGER.value,
                 "source_set_id": identifier,
                 "reference": dataset_cfg.get("reference") or identifier,
+                "reference_citation": dataset_cfg.get("reference_citation"),
+                "reference_key": dataset_cfg.get("reference_key"),
+                "reference_bibcode": dataset_cfg.get("reference_bibcode"),
+                "reference_index": None,
                 "observation_type": ObservationType.ABSOLUTE.value,
                 "coordinate_kind": "ra_dec",
                 "frame_center": parameters["frame_center"].value,
@@ -143,13 +157,53 @@ class VoyagerSource:
                 "second_value": np.deg2rad(float(dec_value)),
                 "first_unit": "deg",
                 "second_unit": "deg",
+                "first_uncertainty": first_sigma,
+                "second_uncertainty": second_sigma,
             }
-            for epoch_jd, ra_value, dec_value in zip(
-                epoch[usable].tolist(), ra[usable].tolist(), dec[usable].tolist()
+            for epoch_jd, ra_value, dec_value, first_sigma, second_sigma in zip(
+                epoch[usable].tolist(),
+                ra[usable].tolist(),
+                dec[usable].tolist(),
+                sigma_first,
+                sigma_second,
             )
         ]
 
         return build_frame(records)
+
+    @staticmethod
+    def _reported_sigmas(
+        merged: pd.DataFrame,
+        usable: np.ndarray,
+        dec_deg: pd.Series,
+        identifier: str,
+    ) -> tuple[list[float], list[float]]:
+        """Return the table's reported sigmas as ``(first, second)`` radians.
+
+        ``sigma_alpha cos(delta)`` is de-projected by ``cos(delta)`` so the value
+        is the sigma on the raw right ascension the frame stores, and both are
+        converted from the table's degrees.
+
+        Raises:
+            ValueError: If a usable row carries no finite, positive sigma.  The
+                transcription is hand-made, so a corrupt cell is a data error to
+                fix rather than a row to weight by something else.
+        """
+        first = pd.to_numeric(merged["sigma_alpha cos(delta)"], errors="coerce")
+        second = pd.to_numeric(merged["sigma_delta"], errors="coerce")
+        first = first / np.cos(np.deg2rad(dec_deg))
+        bad = ~(np.isfinite(first) & np.isfinite(second) & (first > 0.0) & (second > 0.0))
+        bad &= usable
+        if bad.any():
+            rows = merged.loc[bad, "PICNO"].astype(str).tolist()
+            raise ValueError(
+                f"Voyager dataset {identifier}: {len(rows)} row(s) carry no usable "
+                f"reported sigma: {', '.join(rows)}."
+            )
+        return (
+            np.deg2rad(first[usable].to_numpy(dtype="float64")).tolist(),
+            np.deg2rad(second[usable].to_numpy(dtype="float64")).tolist(),
+        )
 
     @staticmethod
     def _target_name(dataset_cfg) -> str:

@@ -2,13 +2,23 @@ identifier: gaia_triton
 
 type: gaia
 target: Triton
+# Gaia's astrometry is published by the Gaia Collaboration; the FPR is the
+# Focused Product Release the archive serves.  Naming it here rather than
+# relying on the reader's fallback is what lets the bibliography table and any
+# table grouped by ``reference_key`` show Gaia as a cited source.
+reference: "Gaia Collaboration, FPR"
+reference_citation: "Gaia Collaboration (2023)"
+reference_key: "Gaia Collaboration (2023)"
+# The FPR has no ADS bibcode of its own; the Gaia DR3 data-release paper is the
+# citable record for the astrometry the archive serves.
+reference_bibcode: "2023A&A...674A...1G"
 # Gaia source_id for Triton (from the Gaia FPR archive)
 source_ids: [-4293959295]
 
 # Keep all rows returned by the archive (no astrometric_outcome filtering).
 # Triton rows may have astrometric_outcome_ccd/transit != 1, which would
 # otherwise discard ~half the observations.
-filter_outcomes: true
+filter_outcomes: false
 
 light_deflection: ["Sun"]
 correct_photocenter: True

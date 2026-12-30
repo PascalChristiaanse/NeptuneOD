@@ -1,0 +1,40 @@
+# @package _global_
+
+# Config for ``scripts/write_estimation_table.py``: the observation-night counts.
+#
+# This is the rule's private root config.  It composes the logging pipeline and
+# names the table config beside it, so editing this table cannot invalidate
+# another chapter's table.  The rule selects it with
+# ``--config-name prefit_residuals/write_observation_nights``.
+#
+# The table config is named by a plain key rather than a defaults entry, so
+# ``hydra_dependencies`` does not see it; the rule declares it as a bare input
+# path.
+
+defaults:
+  - /logging: default
+  - _self_
+
+seed: 42
+
+# The table's own config file, beside this one.  Its stem is the table's name.
+table_config: "conf/prefit_residuals/table_observation_nights.yaml"
+
+# Override the output file stem.  Left null, the table config's ``output_file``
+# names the output.
+output_name: null
+
+# Artifacts to read.  Snakemake overrides them with the paths of the rule's
+# inputs.
+# The combined collection pair: the pre-fit collection (every row present) and
+# the post-rejection one (diffing the two marks the rejected rows).
+observations: "results/prefit_residuals/combined/prefit/observations.tudat"
+filtered_observations: "results/prefit_residuals/combined/outlier_rejection/filtered_observations.tudat"
+standard_frame: "results/prefit_residuals/combined/prefit/standard_frame.parquet"
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false

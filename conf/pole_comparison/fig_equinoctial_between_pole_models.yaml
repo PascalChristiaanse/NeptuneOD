@@ -1,0 +1,85 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_simulation_figure.py``.
+#
+# This file is a Hydra root config: the rules select it with
+# ``--config-name pole_comparison/fig_equinoctial_between_pole_models``.
+#
+# The plotter resolves body radii from the kernel pool, so it needs the kernels.
+
+defaults:
+  - /figures/_simulation
+  - _self_
+plotter: "DifferencedDependentVariablesBetweenResults"
+# The same variable is read from every result, so the difference is
+# "IAU 2015 pole minus Jacobson (2009) pole" - the pole signal itself, with the
+# SPICE comparison cancelled out.  This is the equinoctial counterpart of
+# ``fig_rsw_between_pole_models``: that figure shows the same separation as an
+# RSW distance, this one shows which orbital element carries it.
+#
+# ``dependent_variable_index`` selects the variable in the reference result and
+# in every comparison result.  Index 5 is
+# ``modified_equinoctial_state(Triton, Neptune)``, the propagated state, per
+# conf/pole_comparison/prefit_propagation.yaml:
+#   4 modified_equinoctial_state(Triton Spice, Neptune)  <- SPICE ephemeris
+#   5 modified_equinoctial_state(Triton, Neptune)        <- propagated
+#
+# The propagated state is the one to difference: differencing the SPICE states
+# would compare two identical ephemerides and draw a flat zero.
+dependent_variable_index: 5
+# One legend entry per entry in cfg.simulation_results, in the same order.
+labels:
+  - "IAU (2015) - Jacobson (2009)"
+# All six panels share one A4 page.  ``paper_size`` is the size of the whole
+# figure, not of each panel.
+figure:
+  paper_size: "full"
+styling:
+  palette: "black"
+  # The difference oscillates at Triton's 5.877-day orbital period, so the raw
+  # samples alias into a solid band that hides the secular drift.  A 30-day
+  # window collapses each series to its min/max per window, which keeps both
+  # the amplitude and the drift visible.
+  envelope_days: 30.0
+  envelope_mode: "minmax"
+  envelope_alpha: 0.1
+legend:
+  position: "bottom"
+titles:
+  # suptitle: "Difference in Modified Equinoctial State of {associated_body} w.r.t. {secondary_body} between Two Pole Models"
+  # The panel title names the element; the y-axis label carries only the unit,
+  # so the two do not repeat each other.
+  # Single-quoted YAML strings: in a double-quoted string a backslash starts an
+  # escape sequence, so "$\Delta$" fails to parse with "unknown escape
+  # character 'D'".  Single quotes keep the backslash literal.
+  component_0: '$\Delta$ Semi-latus Rectum'
+  component_1: '$\Delta$ f (eccentricity vector, cos)'
+  component_2: '$\Delta$ g (eccentricity vector, sin)'
+  component_3: '$\Delta$ h (inclination vector, cos)'
+  component_4: '$\Delta$ k (inclination vector, sin)'
+  component_5: '$\Delta$ L (true longitude)'
+axes:
+  x_label: "Epoch"
+  # Only L is an angle.  The two poles put Triton's node and pericenter in
+  # slightly different places, so the raw difference in L runs through a full
+  # turn over the arc; wrapping keeps that branch-cut crossing from drawing as a
+  # jump across the whole panel and leaves the ~1e-3 rad drift visible.
+  wrap_components: [5]
+  # One unit per element, in TudatPy's saved order: p, f, g, h, k, L.  The
+  # element names live in ``titles.component_N`` above.
+  y_label:
+    - "[m]"
+    - "[-]"
+    - "[-]"
+    - "[-]"
+    - "[-]"
+    - "[rad]"
+  hover_x_label: "Epoch"
+  # The hover readout keeps the full name, since there is no title next to it.
+  hover_y_label:
+    - '$\Delta$ Semi-latus Rectum [m]'
+    - '$\Delta$ f (eccentricity vector, cos)'
+    - '$\Delta$ g (eccentricity vector, sin)'
+    - '$\Delta$ h (inclination vector, cos)'
+    - '$\Delta$ k (inclination vector, sin)'
+    - '$\Delta$ L (true longitude) [rad]'

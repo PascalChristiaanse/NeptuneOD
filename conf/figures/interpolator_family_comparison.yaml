@@ -1,7 +1,6 @@
 # @package _global_
 
 interpolator_family_comparison:
-  output_file: "interpolator_family_comparison.pdf"
   figure:
     width: 12
     height: 8

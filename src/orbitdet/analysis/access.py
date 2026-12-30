@@ -874,6 +874,108 @@ class ObservationAccess:
             return self.frame.iloc[0:0]
         return self.frame.loc[self.frame[REJECTED_COLUMN]]
 
+    def mark_rejected_against(self, filtered: ObservationAccess) -> ObservationAccess:
+        """Flag the rows a filtered collection no longer holds as rejected.
+
+        :meth:`refresh` can only mark a row rejected when the collection it reads
+        still *contains* the set the row belongs to.  A collection saved after
+        outlier rejection has already dropped the rejected observations, so
+        refreshing against it leaves every row accepted and gives the rejected
+        ones no residual at all.
+
+        This method takes the complementary pair instead: ``self`` built from the
+        collection *with* its pre-fit residuals (so every row has one), and
+        ``filtered`` built from the post-rejection collection.  A row is rejected
+        when the filtered collection no longer holds its epoch in its set.
+
+        Parameters
+        ----------
+        filtered : ObservationAccess
+            The access layer built from the post-rejection collection.
+
+        Returns
+        -------
+        ObservationAccess
+            This instance, with :data:`REJECTED_COLUMN` updated in place.
+        """
+        frame = self.frame
+        if REJECTED_COLUMN not in frame.columns:
+            return self
+        if OBSERVATION_SET_INDEX_COLUMN not in frame.columns:
+            return self
+
+        frame[REJECTED_COLUMN] = False
+
+        frame_epochs = pd.to_numeric(frame["epoch_tdb"], errors="coerce").to_numpy("float64")
+        set_index_values = pd.to_numeric(
+            frame[OBSERVATION_SET_INDEX_COLUMN], errors="coerce"
+        ).to_numpy("float64")
+
+        # The two collections need not hold their sets in the same order: the
+        # filtered one is a slice of a *different* collection, which may carry
+        # sources this one does not (the combined collection holds Gaia and
+        # Voyager 2 alongside the ground-based sets).  Matching by index would
+        # then compare a set against a stranger and mark nothing.
+        #
+        # The identifier alone is not enough either: several sets share one
+        # station code (Flagstaff published six datasets), so a set is matched on
+        # its identifier *and* its epochs.  A set whose epochs the filtered
+        # collection no longer holds anywhere was dropped entirely.
+        filtered_epochs: list[float] = []
+        for observation_set in filtered.collection.get_single_observation_sets():
+            filtered_epochs.extend(float(t) for t in observation_set.observation_times)
+        filtered_epochs_array = np.asarray(filtered_epochs, dtype=float)
+
+        for set_index, observation_set in enumerate(self.collection.get_single_observation_sets()):
+            positions = np.flatnonzero(set_index_values == float(set_index))
+            if positions.size == 0:
+                continue
+
+            set_epochs = [float(t) for t in observation_set.observation_times]
+            if not set_epochs:
+                frame.loc[frame.index[positions], REJECTED_COLUMN] = True
+                continue
+
+            # A set is "still held" when the filtered collection holds at least
+            # one of its epochs.  A set that lost every observation was dropped
+            # entirely, and every row it built is rejected.
+            if filtered_epochs_array.size:
+                held = np.isclose(
+                    filtered_epochs_array[:, None],
+                    np.asarray(set_epochs)[None, :],
+                    rtol=1e-12,
+                    atol=1e-6,
+                ).any()
+            else:
+                held = False
+            if not held:
+                frame.loc[frame.index[positions], REJECTED_COLUMN] = True
+                continue
+
+            kept_epochs = [
+                epoch
+                for epoch in set_epochs
+                if np.isclose(filtered_epochs_array, epoch, rtol=1e-12, atol=1e-6).any()
+            ]
+
+            kept_rows = _match_rows_by_epoch(frame_epochs, positions, kept_epochs)
+            if kept_rows is None:
+                # The filtered set cannot be matched back onto the frame, so the
+                # diff is unreliable; leave the rows accepted rather than
+                # rejecting all of them.
+                logger.warning(
+                    "Filtered observation set %d could not be matched back onto the "
+                    "frame; its rows are left accepted.",
+                    set_index,
+                )
+                continue
+
+            rejected_labels = frame.index[positions].difference(frame.index[kept_rows])
+            if rejected_labels.size:
+                frame.loc[rejected_labels, REJECTED_COLUMN] = True
+
+        return self
+
 
 def _with_empty_join_columns(frame: pd.DataFrame) -> pd.DataFrame:
     """Add the derived columns to a frame that has no set index, all null."""

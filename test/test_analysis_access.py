@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import numpy as np
-import pandas as pd
 import pytest
 import tudatpy.estimation.observable_models_setup as settings
 import tudatpy.estimation.observations as obs
@@ -11,8 +10,6 @@ from tudatpy.estimation.observable_models_setup import links
 
 from orbitdet.analysis import (
     ObservationAccess,
-    ResidualSummary,
-    SourceResidualSummary,
     aggregate,
     chi2,
     normalized_residuals,
@@ -248,6 +245,78 @@ class TestRejection:
         assert not access.frame["rejected"].any()
 
 
+class TestMarkRejectedAgainst:
+    """The rejected rows of a *filtered* collection are recovered by diffing.
+
+    A collection saved after outlier rejection no longer holds the rejected
+    observations, so ``refresh`` cannot mark them and cannot give them a
+    residual.  The figure therefore reads the pre-rejection collection (which
+    has every residual) and diffs it against the filtered one.
+    """
+
+    def test_marks_rows_missing_from_the_filtered_collection(self):
+        residuals = np.array([[1e-6, 0.0], [3e-6, 0.0]])
+        full_set = make_set([1.0, 2.0], residuals=residuals)
+        full = make_access([full_set], [[1.0, 2.0]])
+        assert not full.frame["rejected"].any()
+
+        # The filtered collection holds only the first epoch.
+        filtered_set = make_set([1.0], residuals=residuals[:1])
+        filtered = make_access([filtered_set], [[1.0, 2.0]])
+
+        full.mark_rejected_against(filtered)
+
+        assert full.frame["rejected"].tolist() == [False, True]
+        # The rejected row keeps its residual, which is the whole point.
+        assert full.frame["residual_first_rad"].notna().all()
+
+    def test_marks_every_row_of_a_dropped_set(self):
+        residuals = np.array([[1e-6, 0.0]])
+        full_set = make_set([1.0], residuals=residuals)
+        full = make_access([full_set], [[1.0]])
+
+        # The filtered collection has no set at all.
+        filtered = make_access([], [])
+
+        full.mark_rejected_against(filtered)
+        assert full.frame["rejected"].all()
+
+    def test_nothing_rejected_when_the_sets_match(self):
+        residuals = np.array([[1e-6, 0.0], [3e-6, 0.0]])
+        full_set = make_set([1.0, 2.0], residuals=residuals)
+        full = make_access([full_set], [[1.0, 2.0]])
+        filtered = make_access([make_set([1.0, 2.0])], [[1.0, 2.0]])
+
+        full.mark_rejected_against(filtered)
+        assert not full.frame["rejected"].any()
+
+    def test_matches_sets_by_epoch_not_by_index(self):
+        """The filtered collection need not hold its sets in the same order.
+
+        It is a slice of a *different* collection, which may carry sources this
+        one does not - the combined collection holds Gaia and Voyager 2 alongside
+        the ground-based sets, so every later set sits at a different index.
+        Matching by index would compare a set against a stranger and mark
+        nothing, leaving the discarded observations on the axes.
+        """
+        residuals = np.array([[1e-6, 0.0], [3e-6, 0.0]])
+        first = make_set([1.0, 2.0], residuals=residuals)
+        second = make_set([3.0, 4.0], residuals=residuals)
+        full = make_access([first, second], [[1.0, 2.0], [3.0, 4.0]])
+
+        # The filtered collection holds the sets in the opposite order, and the
+        # second set lost its last epoch.
+        filtered = make_access(
+            [make_set([3.0], residuals=residuals[:1]), make_set([1.0, 2.0])],
+            [[1.0, 2.0], [3.0, 4.0]],
+        )
+
+        full.mark_rejected_against(filtered)
+
+        # Only the epoch the filtered collection dropped is rejected.
+        assert full.frame["rejected"].tolist() == [False, False, False, True]
+
+
 class TestChi2:
     def test_residuals_returns_raw_vector(self):
         residuals = np.array([[1e-6, -2e-6], [3e-6, -4e-6]])
@@ -347,8 +416,10 @@ class TestStatistics:
         assert chi2(access.frame) == pytest.approx(4.0 + 9.0)
 
     def test_reduced_chi2(self):
-        assert reduced_chi2(10, 2, 8.0) == pytest.approx(1.0)
-        assert reduced_chi2(2, 2, 8.0) != reduced_chi2(2, 2, 8.0)  # NaN
+        # dof = 2N - p: 10 observations give 20 components, so 18 dof.
+        assert reduced_chi2(10, 2, 18.0) == pytest.approx(1.0)
+        assert reduced_chi2(10, 2, 8.0) == pytest.approx(8.0 / 18.0)
+        assert reduced_chi2(1, 2, 8.0) != reduced_chi2(1, 2, 8.0)  # NaN
 
     def test_chi2_from_matrix_reduces_to_componentwise(self):
         from orbitdet.analysis import chi2_from_matrix
@@ -431,35 +502,3 @@ class TestStatistics:
         frame = build_frame([make_record("673", 1.0)])
         with pytest.raises(ValueError, match="Unknown unit"):
             aggregate(frame, by=None, to_unit="furlong")
-
-
-# ---------------------------------------------------------------------------
-# Tables
-# ---------------------------------------------------------------------------
-
-
-class TestTables:
-    def test_source_summary_builds_frame(self):
-        single_set = make_set([1.0, 2.0], residuals=np.ones((2, 2)) * 1e-6)
-        access = make_access([single_set], [[1.0, 2.0]])
-
-        table = SourceResidualSummary(access)._build()
-        assert isinstance(table, pd.DataFrame)
-        assert table["n_obs"].iloc[0] == 2
-
-    def test_residual_summary_produces_multiple_groupings(self):
-        single_set = make_set([1.0, 2.0], residuals=np.ones((2, 2)) * 1e-6)
-        access = make_access([single_set], [[1.0, 2.0]])
-
-        tables = ResidualSummary(access)._build()
-        assert isinstance(tables, dict)
-        # Every clustering key is prefixed with the table name.
-        assert all(name.startswith("residual_summary_") for name in tables)
-
-    def test_markdown_fallback_renders(self):
-        from orbitdet.analysis.tables.base import _to_markdown_fallback
-
-        frame = pd.DataFrame({"a": [1, 2], "b": ["x", "y"]})
-        text = _to_markdown_fallback(frame)
-        assert "| a | b |" in text
-        assert "| 1 | x |" in text

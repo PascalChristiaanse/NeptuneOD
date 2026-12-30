@@ -1,0 +1,63 @@
+# Table: goodness of fit per ground-based weighting scheme.
+#
+# The source derives one row per strategy:
+#
+#   strategy, n_observations, n_parameters, rms, chi2, reduced_chi2,
+#   mean_residual_first, mean_residual_second, ljung_box, ljung_box_p
+#
+# ``select`` scopes the scored rows to the ground-based observations.  The Gaia
+# and Voyager 2 sets keep the fixed weighting the final ephemeris uses, so they
+# are identical across the three fits and would only dilute the comparison.
+#
+# ``lags`` is the Ljung-Box lag count.  Twenty lags spans a few weeks of a
+# nightly-cadence series, which is the scale a per-night weighting scheme
+# operates on.
+
+source: "weighting_sensitivity"
+output_file: "weighting_sensitivity_ground_based"
+
+# The source is already one row per strategy, so each frame row is one table row.
+group_by: null
+
+select: "data_source == 'nsdb'"
+lags: 20
+
+# Display names for the strategy keys.  The keys are the
+# ``weighting_sensitivity_ground_based/scheme`` config group entries, which Hydra's
+# override grammar forbids spaces in, so the labels live here.
+labels:
+  id: "Per file"
+  timeframe: "Per timeframe"
+  hybrid_geometric_v2: "Scaled hybrid geometric"
+
+columns:
+  - name: "strategy"
+  - name: "n_observations"
+  - name: "rms"
+  - name: "reduced_chi2"
+  - name: "mean_residual_first"
+  - name: "mean_residual_second"
+  - name: "ljung_box"
+
+writer:
+  styles:
+    - "booktabs"
+    - "aa"
+  caption: "Goodness of fit per ground-based weighting scheme."
+  label: "tab:weighting_sensitivity_ground_based"
+  headers:
+    strategy: "Scheme"
+    n_observations: "$N$"
+    rms: "RMS [\\si{\\arcsecond}]"
+    reduced_chi2: "$\\chi^2_{\\nu}$"
+    mean_residual_first: "$\\bar{z}_{\\alpha}$"
+    mean_residual_second: "$\\bar{z}_{\\delta}$"
+    ljung_box: "$Q_{20}$"
+  formats:
+    rms: ".4f"
+    reduced_chi2: ".3f"
+    mean_residual_first: ".3f"
+    mean_residual_second: ".3f"
+    ljung_box: ".1f"
+  alignments:
+    strategy: "l"

@@ -48,13 +48,12 @@ class FigEditorProvider {
 
     webviewPanel.webview.html = loadingHtml();
 
-    if (server.url) {
-      webviewPanel.webview.html = viewerHtml(server.url);
-    }
-
     try {
       const url = server.url || (await server.ready);
-      webviewPanel.webview.html = viewerHtml(url);
+      const externalUri = await vscode.env.asExternalUri(
+        vscode.Uri.parse(url)
+      );
+      webviewPanel.webview.html = viewerHtml(externalUri.toString());
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.log.appendLine(`[fig-viewer] error: ${message}`);
@@ -96,17 +95,18 @@ function viewerHtml(url) {
     "position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff;";
   return wrap(
     `<iframe src="${escapeHtml(url)}" style="${style}"
-        sandbox="allow-scripts allow-same-origin allow-downloads"></iframe>`
+        sandbox="allow-scripts allow-same-origin allow-downloads"></iframe>`,
+    new URL(url).origin
   );
 }
 
-function wrap(body) {
+function wrap(body, frameSource = "none") {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta http-equiv="Content-Security-Policy"
-      content="default-src none; frame-src http://127.0.0.1:* http://localhost:*; style-src 'unsafe-inline';" />
+      content="default-src none; frame-src ${escapeHtml(frameSource)}; style-src 'unsafe-inline';" />
 <style>
   html, body { margin: 0; padding: 0; height: 100%; overflow: hidden;
     background: var(--vscode-editor-background);

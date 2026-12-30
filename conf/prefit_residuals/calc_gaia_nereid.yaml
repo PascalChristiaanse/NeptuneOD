@@ -1,0 +1,43 @@
+# @package _global_
+
+# Residual stage: the Gaia astrometry of Nereid with respect to NEP105.
+#
+# The dynamical model carries Gaia's tabulated ephemeris, which the observation
+# model needs to resolve the receiver link end.  Nereid's own ephemeris comes
+# from the kernel set, so the residuals are taken with respect to NEP105 - the
+# kernel that carries Nereid.  ``nep097.bsp`` has no Nereid at all, so NEP097
+# cannot be the reference here the way it is for Triton.
+#
+# The kernel set is ``nep097_gaia_nereid``: NEP097 plus the Gaia SPK and frame
+# plus ``nep105.bsp`` for Nereid.  ``nep105.bsp`` is loaded last and carries no
+# Triton, so Triton stays on NEP097 and the rest of the chapter is unaffected.
+
+defaults:
+  - /dynamics: jacobson2009_gaia_nereid
+  - /kernels: nep097_gaia_nereid
+  - /logging: default
+  - _self_
+
+seed: 42
+
+observations: "results/prefit_residuals/gaia_nereid/observations.tudat"
+standard_frame: "results/prefit_residuals/gaia_nereid/standard_frame.parquet"
+
+propagation:
+  set_integrated_result: false
+
+observation_source:
+  type: null
+  propagation_result: null
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+
+# Time settings — Gaia's first light to the end of the nominal mission.
+start_date: 2014-1-1T12:00:00
+end_date: 2026-1-1T12:00:00
+initial_epoch: 2014-1-1T12:00:00

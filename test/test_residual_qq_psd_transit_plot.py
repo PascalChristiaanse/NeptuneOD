@@ -105,7 +105,9 @@ class TestResidualQQ:
         plot = ResidualQQ(_cfg("residual_qq"), access)
         fig, axs = plot._make_figure()
         labels = [t.get_text() for t in axs[0].get_legend().get_texts()]
-        assert "673" in labels and "689" in labels
+        # An observatory cluster is labelled "Name (code)" from the MPC catalogue.
+        assert any("(673)" in label for label in labels)
+        assert any("(689)" in label for label in labels)
         plt.close(fig)
 
     def test_group_by_argument_overrides_default(self):
@@ -151,7 +153,9 @@ class TestResidualsPSD:
         plot = ResidualsPSD(cfg, access)
         fig, axs = plot._make_figure()
         labels = [t.get_text() for t in axs[0].get_legend().get_texts()]
-        assert "673" in labels and "689" in labels
+        # An observatory cluster is labelled "Name (code)" from the MPC catalogue.
+        assert any("(673)" in label for label in labels)
+        assert any("(689)" in label for label in labels)
         plt.close(fig)
 
     def test_unknown_grouping_column_raises(self):

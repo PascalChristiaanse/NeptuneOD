@@ -55,10 +55,10 @@ def get_dynamical_model(
                     accelerations.setdefault(affected_body, {})[perturbing_body] = [
                         prop_setup.acceleration.point_mass_gravity()
                     ]
-                case "Jacobson2009":
+                case "Jacobson2009" | "spherical_harmonic_augmented":
                     if perturbing_body != "Neptune":
                         raise RuntimeError(
-                            f"""Gravity model 'Jacobson2009' is only defined for Neptune, 
+                            f"""Gravity model '{gravity_type}' is only defined for Neptune, 
                             but {affected_body} is set to use it"""
                         )
                     accelerations.setdefault(affected_body, {})[perturbing_body] = [

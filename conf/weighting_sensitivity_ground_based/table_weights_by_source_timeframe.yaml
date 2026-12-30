@@ -1,0 +1,18 @@
+# Table: the sigmas the per-timeframe weighting scheme assigned, one row per source.
+#
+# The scheme assigns one sigma per night, descaled by ``sqrt(n_t)``, so a source's
+# row shows the range over its nights and ``N_w`` is the number of nights.  This
+# is the table that shows how much within-source structure the scheme resolves:
+# a source observed on a few nights gets a few sigmas, one observed nightly gets
+# one per night.
+
+defaults:
+  - _weights_by_source
+  - ../tables/_source_labels
+  - _self_
+
+output_file: "weights_by_source_timeframe"
+
+writer:
+  caption: "Sigmas assigned by the per-timeframe weighting scheme, per ground-based source."
+  label: "tab:weights_by_source_timeframe"

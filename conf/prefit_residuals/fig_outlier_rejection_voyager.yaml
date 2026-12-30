@@ -1,0 +1,69 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name prefit_residuals/fig_outlier_rejection_voyager``.  The base
+# supplies logging, the seed and the artifact defaults; the keys below describe
+# this figure.
+#
+# The figure shows the Voyager 2 pre-fit residuals the fit discarded, with the
+# thresholds the outlier-rejection component applied.  It reads the Voyager
+# pre-fit collection (every row present, so the rejected ones still carry a
+# residual) and the post-rejection collection the component writes (diffing the
+# two marks the removed rows).
+#
+# The threshold lines come from the same config the outlier-rejection component
+# composes, so the band drawn is the band applied and the two cannot drift.
+
+defaults:
+  - /figures/_residuals
+  - /outlier_rejection: per_set_thresholds
+  - _self_
+
+plotter: "ResidualOutlierRejection"
+observations: "results/prefit_residuals/voyager/prefit/observations.tudat"
+filtered_observations: "results/prefit_residuals/voyager/outlier_rejection/filtered_observations.tudat"
+standard_frame: "results/prefit_residuals/voyager/prefit/standard_frame.parquet"
+# Standard-frame column(s) the accepted observations are grouped by.
+group_by: "observatory_code"
+# The rejected rows are the point of the figure, so they must not be filtered.
+include_rejected: true
+figure:
+  paper_size: half_height
+titles:
+  first: "Right Ascension"
+  second: "Declination"
+  # suptitle: "Voyager 2 Pre-Fit Residuals for {target_name} with respect to NEP097 (accepted {n_accepted}, rejected {n_rejected} of {n_total})"
+axes:
+  x_label: "Epoch [Date TDB]"
+  y_label: "Residual [arcsec]"
+  unit: "arcsec"   # Display unit for residuals: "arcsec" or "mas"
+  hover_x_label: "Epoch [Date TDB]"
+  hover_y_label: "Residual [arcsec]"
+styling:
+  palette: "tol_muted"
+  # Marker area in points squared for the accepted observations.
+  marker_size: 30
+  rejected_color: "red"
+  rejected_marker: "x"
+  # Marker area in points squared for the rejected overlay.  Larger than the
+  # accepted markers so the crosses stand out from the cloud behind them.
+  rejected_size: 80
+  rejected_alpha: 0.9
+  rejected_zorder: 5
+  threshold_color: "red"
+  threshold_style: "--"
+  threshold_alpha: 0.4
+legend:
+  position: "bottom"
+  ncols: 1
+# Vertical line at Voyager 2's Triton flyby, so the rejected points can be read
+# against the encounter.  The epoch is the same instant the weighting plan
+# splits ``pre_encounter`` from ``post_encounter`` on.
+epoch_markers:
+  - epoch: "1989-08-25T09:10:56.182745856"
+    label: "Triton encounter"
+    color: "black"
+    linestyle: "--"
+    linewidth: 1.0

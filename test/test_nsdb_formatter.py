@@ -36,6 +36,7 @@ from orbitdet.data.nsdb_formatter import (
     set_relative_position_columns,
 )
 from orbitdet.data.nsdb_parser import NSDBRecord
+from orbitdet.preprocessing.schema import FrameCenter
 
 
 class TestDeclaredSentinel:
@@ -784,3 +785,30 @@ def test_group_rows_by_observatory_normalises_codes():
     clusters = group_rows_by_observatory(dataframe, codes)
 
     assert [code for code, _ in clusters] == ["083", "188"]
+
+
+class TestFrameCenterVocabulary:
+    """NSDB's frame-centre labels, including its own typos.
+
+    ``geoocentre`` is a typo for ``geocentre`` in nm0077.  It does not match a
+    ``geocent`` pattern, so it fell through to UNKNOWN - which takes the
+    ground-station path, adding a station offset to data that is already
+    geocentric.
+    """
+
+    @pytest.mark.parametrize(
+        "label, expected",
+        [
+            ("topocentre", FrameCenter.TOPOCENTRIC),
+            ("topocentric", FrameCenter.TOPOCENTRIC),
+            ("geocentre", FrameCenter.GEOCENTRIC),
+            ("geoocentre", FrameCenter.GEOCENTRIC),
+            ("geocentric", FrameCenter.GEOCENTRIC),
+            ("barycentre", FrameCenter.BARYCENTRIC),
+            ("heliocentre", FrameCenter.HELIOCENTRIC),
+        ],
+    )
+    def test_the_label_resolves(self, label, expected):
+        from orbitdet.data.nsdb_formatter import normalize_frame_center
+
+        assert normalize_frame_center(label) is expected

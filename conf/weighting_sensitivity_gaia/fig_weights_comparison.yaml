@@ -1,0 +1,70 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name weighting_sensitivity_gaia/fig_weights_comparison``.
+#
+# The 1σ each Gaia weighting scheme assigned, one series per scheme.  The
+# per-scheme weight tables report the same numbers as statistics; this figure
+# shows them observation by observation, which is what the fits inherit.
+#
+# The left column plots the assigned sigma against epoch.  It is the scheme's
+# *resolution*: ``per_set`` assigns one sigma for the whole Gaia set, so its
+# points form a single horizontal band, while ``reported`` varies from
+# observation to observation and ``fixed_alac_components`` assigns one sigma per
+# transit.  The right column is the distribution of the same values, one outline
+# per scheme, drawn horizontally so it shares the row's y axis with the scatter
+# panel.
+#
+# The sigma is the marginal ``sqrt(diag(W^-1))`` the access layer derives, in
+# arcseconds - the same number the weight tables report, and the one the fit
+# used.  It is the marginal value rather than ``1 / sqrt(w)`` because
+# ``fixed_alac_components`` and the ``scaled_reported`` schemes apply a full
+# per-transit weight matrix: the two agree for diagonal weights and disagree by
+# orders of magnitude for a correlated block.  The axis is logarithmic because
+# the schemes' sigmas span several orders of magnitude, and the histogram bins
+# are log-spaced and shared by every scheme in a row so the outlines are
+# comparable.  The histogram height is the fraction of observations rather than a
+# density: on log-spaced bins a density is per arcsecond, and the narrow
+# low-sigma bins would tower over the rest.  The fraction axis is logarithmic as
+# well, so a scheme's sparse tail bins stay readable beside its peak.
+#
+# ``collections`` is a label -> path mapping; the labels become the legend
+# entries.  The rule overrides it.  No ``estimation_outputs``: the weights are
+# read from the collections, not from the estimator's residuals.
+
+defaults:
+  - /figures/_residuals
+  - _self_
+
+plotter: "AssignedSigmaComparison"
+figure:
+  width: 16.54
+  height: 8.27
+# Score only the Gaia observations: the ground-based and Voyager 2 sets keep the
+# weighting the final ephemeris uses, so they are identical across the six fits
+# and would only dilute the comparison.
+select: "data_source == 'gaia_archive'"
+collections: {}
+labels: []
+titles:
+  ra: "Right Ascension"
+  dec: "Declination"
+  suptitle: "Assigned Observation Weights per Weighting Scheme for {target_name}"
+axes:
+  unit: "arcsec"
+  x_label: "Epoch [Date TDB]"
+  y_label: "Assigned 1$\\sigma$ [arcsec]"
+  density_label: "Fraction of observations"
+  hover_x_label: "Epoch [Date TDB]"
+  hover_y_label: "Assigned 1$\\sigma$ [arcsec]"
+styling:
+  palette: "okabe_ito"
+  alpha: 1
+  marker_size: 12
+  n_bins: 60
+  hist_linewidth: 1.2
+legend:
+  position: "bottom"
+  ncols: 3

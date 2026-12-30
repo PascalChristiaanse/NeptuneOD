@@ -116,7 +116,8 @@ class TestWeightMatrix:
                 (np.hypot(2.0, 4.0) * MAS_TO_RAD) ** 2,
             ]
         )
-        expected = np.linalg.inv(t.T @ c_scan @ t)
+        t_inv = np.linalg.inv(t)
+        expected = np.linalg.inv(t_inv @ c_scan @ t_inv.T)
         np.testing.assert_allclose(w, expected, rtol=1e-10)
 
     def test_systematic_is_rank_1_kronecker_within_transit(self):
@@ -191,6 +192,32 @@ class TestWeightMatrix:
         )
         w = s._full_weight_matrix(obs_set, 3, view=view)
         np.testing.assert_allclose(w, w.T, rtol=1e-12)
+
+    def test_covariance_back_transform_uses_inverse_scan_matrices(self):
+        epochs = [0.0, 10.0]
+        scan_angles = np.array([0.3, 1.1])
+        dec = 0.6
+        obs_set = _make_obs_set(np.zeros((2, 2)), epochs, dec=dec)
+        s = FixedScanComponentsWeight(
+            random_along_scan_mas=2.0,
+            random_across_scan_mas=5.0,
+            systematic_along_scan_mas=7.0,
+            systematic_across_scan_mas=11.0,
+        )
+
+        actual = np.linalg.inv(s._full_weight_matrix(obs_set, 2, view=_view(scan_angles)))
+        transforms = [_rotation(psi, dec) for psi in scan_angles]
+        random_scan = np.diag([(2.0 * MAS_TO_RAD) ** 2, (5.0 * MAS_TO_RAD) ** 2])
+        systematic_scan = np.diag([(7.0 * MAS_TO_RAD) ** 2, (11.0 * MAS_TO_RAD) ** 2])
+        random_cov = np.zeros((4, 4))
+        systematic_blocks = []
+        for i, transform in enumerate(transforms):
+            inverse = np.linalg.inv(transform)
+            rows = slice(2 * i, 2 * i + 2)
+            random_cov[rows, rows] = inverse @ random_scan @ inverse.T
+            systematic_blocks.append(inverse @ systematic_scan @ inverse.T)
+        expected = random_cov + np.kron(np.ones((2, 2)), np.mean(systematic_blocks, axis=0))
+        np.testing.assert_allclose(actual, expected, rtol=1e-10)
 
     def test_none_without_scan_angles(self):
         epochs = [777000.0, 777010.0]

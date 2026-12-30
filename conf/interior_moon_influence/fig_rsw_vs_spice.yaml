@@ -1,0 +1,65 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_simulation_figure.py``.
+#
+# This file is a Hydra root config: the rules select it with
+# ``--config-name interior_moon_influence/fig_rsw_vs_spice``.
+#
+# The plotter resolves body radii from the kernel pool, so it needs the kernels.
+
+defaults:
+  - /figures/_simulation
+  - _self_
+plotter: "RSWDistanceComparison"
+central_body: "Neptune"
+# The relative-position dependent variable, in the order declared by
+# conf/interior_moon_influence/prop_base.yaml:
+#   2 relative_position(Triton Spice, Triton)
+dependent_variable_index: 2
+labels:
+  - "Jacobson (2009)"
+  - "Point-mass moons"
+  - "Point-mass moons, DE440 Triton GM"
+  - "Wang et al. (2023)"
+  - "GM: planet only (B)"
+  - "GM: planet + inner moons (E)"
+
+#   GM field      Jacobson (2009), GM: planet only, GM: planet + inner moons
+#   point masses  Point-mass moons, Point-mass moons DE440 Triton GM
+#   other         Wang et al. (2023)
+series_order: [0, 4, 5, 1, 2, 3]
+figure:
+  paper_size: half_height
+styling:
+  palette: "okabe_ito"
+  # Order matches ``series_order`` above:
+  #   Jacobson (2009)                        dash-dot  \
+  #   GM: planet only (B)                    dash-dot   > GM field family
+  #   GM: planet + inner moons (E)           dash-dot  /
+  #   Point-mass moons                       dashed    \
+  #   Point-mass moons, DE440 Triton GM      dashed     > point-mass family
+  #   Wang et al. (2023)                     solid
+  linestyles:
+    - ":"
+    - ":"
+    - ":"
+    - "--"
+    - "--"
+    - "-"
+  linewidths: [3, 2, 1, 1, 2, 1]
+  envelope_days: 30.0
+  envelope_mode: "minmax"
+  envelope_alpha: 0.1
+legend:
+  position: "bottom"
+titles:
+  r: "Radial (R)"
+  s: "Transverse (S)"
+  w: "Cross-track (W)"
+  norm: "L2 Norm of RSW"
+axes:
+  x_label: "Epoch"
+  unit: "km"
+  y_label: "Distance [km]"
+  hover_x_label: "Epoch"
+  hover_y_label: "Distance [km]"

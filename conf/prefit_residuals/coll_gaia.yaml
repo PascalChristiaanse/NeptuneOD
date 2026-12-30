@@ -1,0 +1,36 @@
+# @package _global_
+
+# Collection: the Gaia astrometry of Triton.
+#
+# Gaia is a spacecraft, so its observations are collected on their own: the
+# ground-based figure must not show them, and the two Gaia figures must show
+# nothing else.  Collecting Gaia separately is also what gives the scan-frame
+# figure a frame in which every row carries a scan angle.
+#
+# ``jacobson2009_gaia`` is the chapter-5 dynamical model plus Gaia's tabulated
+# ephemeris, which is what the observation model needs to resolve the receiver
+# link end.
+
+defaults:
+  - /collection: gaia_collection
+  - /dynamics: jacobson2009_gaia
+  - /kernels: nep097_gaia
+  - /logging: default
+  - _self_
+
+seed: 42
+
+propagation:
+  set_integrated_result: false
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+
+# Time settings — Gaia's first light to the end of the nominal mission.
+start_date: 2014-1-1T12:00:00
+end_date: 2026-1-1T12:00:00
+initial_epoch: 2014-1-1T12:00:00

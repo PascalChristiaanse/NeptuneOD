@@ -569,6 +569,37 @@ class TestGetDynamicalModel:
         accelerations = mock_create_accel.call_args.args[1]
         assert set(accelerations["Triton"]) == {"Neptune", "Sun"}
 
+    @patch("orbitdet.simulation.dynamics.prop_setup.create_acceleration_models")
+    def test_spherical_harmonic_augmented_builds_acceleration(
+        self, mock_create_accel, mock_runtime_context
+    ):
+        """``spherical_harmonic_augmented`` must produce Neptune's acceleration.
+
+        Regression test: the type was handled in ``environment.py`` but missing
+        from this dispatch, so Neptune silently contributed no acceleration and
+        Triton propagated as if the planet were absent.
+        """
+        config = OmegaConf.create(
+            {
+                "bodies_to_create": {
+                    "Neptune": {"gravity": {"type": "spherical_harmonic_augmented"}},
+                    "Triton": {"gravity": {"type": "central"}},
+                },
+                "bodies_to_propagate": {
+                    "Triton": {
+                        "central_body": "Neptune",
+                    },
+                },
+            }
+        )
+        mock_bodies = MagicMock(spec=env.SystemOfBodies)
+        mock_create_accel.return_value = {"Triton": {"Neptune": []}}
+
+        get_dynamical_model(config, mock_runtime_context, mock_bodies)
+
+        accelerations = mock_create_accel.call_args.args[1]
+        assert "Neptune" in accelerations["Triton"]
+
     def test_propagate_body_not_in_creation_list_raises_error(self, mock_runtime_context):
         """Test that propagating undefined body raises RuntimeError."""
         config = OmegaConf.create(
@@ -824,6 +855,36 @@ class TestGetEnvironment:
         mock_create_bodies.assert_called_once_with(mock_body_settings)
 
 
+class TestResolveGravitationalParameter:
+    """Tests for the config-first GM resolution used by the ring model."""
+
+    def test_config_value_is_used_as_is(self):
+        """Config GMs are in SI and are returned unchanged.
+
+        Regression test: the value was once used unconverted while the config
+        was in km^3/s^2, making every perturbing moon 1e-9 too light so the
+        J2/J4 augmentation was a no-op.  The config is now SI, so no scaling
+        may be applied here.
+        """
+        from orbitdet.simulation.environment import _resolve_gravitational_parameter
+
+        parameters = OmegaConf.create({"gravitational_parameter": 2.5886e9})
+        assert _resolve_gravitational_parameter("Proteus", parameters) == pytest.approx(2.5886e9)
+
+    @patch("orbitdet.simulation.environment.spice")
+    def test_missing_config_value_falls_back_to_spice(self, mock_spice):
+        """Without a configured GM the SPICE value is used unchanged."""
+        from orbitdet.simulation.environment import _resolve_gravitational_parameter
+
+        mock_spice.get_body_gravitational_parameter.return_value = 2.583422379120727e9
+        parameters = OmegaConf.create({"semimajor_axis": 117647000})
+
+        assert _resolve_gravitational_parameter("Proteus", parameters) == pytest.approx(
+            2.583422379120727e9
+        )
+        mock_spice.get_body_gravitational_parameter.assert_called_once_with("Proteus")
+
+
 class TestGetPropagatorSettings:
     """Tests for get_propagator_settings function."""
 
@@ -1005,6 +1066,131 @@ class TestGetPropagatorSettings:
 
         args = mock_translational.call_args[0]
         assert list(args[3]) == state
+
+    @patch("orbitdet.simulation.propagation.spice.get_body_cartesian_state_at_epoch")
+    @patch("orbitdet.simulation.propagation.prop_setup.propagator.translational")
+    def test_configured_initial_state_is_used_instead_of_spice(
+        self,
+        mock_translational,
+        mock_get_state,
+        basic_config,
+        mock_runtime_context,
+    ):
+        """A body's ``initial_state`` config entry replaces the SPICE lookup."""
+        state = [136840855.0, -65847864.0, -320611661.0, -3620.576, -2231.892, -1086.935]
+        basic_config.bodies_to_propagate.Triton.initial_state = state
+
+        get_propagator_settings(
+            basic_config,
+            mock_runtime_context,
+            MagicMock(),
+            MagicMock(),
+            [],
+        )
+
+        mock_get_state.assert_not_called()
+        assert list(mock_translational.call_args[0][3]) == state
+
+    @patch("orbitdet.simulation.propagation.spice.get_body_cartesian_state_at_epoch")
+    @patch("orbitdet.simulation.propagation.prop_setup.propagator.translational")
+    def test_configured_initial_state_is_coerced_to_float(
+        self,
+        mock_translational,
+        mock_get_state,
+        basic_config,
+        mock_runtime_context,
+    ):
+        """OmegaConf may hand back ints; tudatpy needs a float state vector."""
+        basic_config.bodies_to_propagate.Triton.initial_state = [1, 2, 3, 4, 5, 6]
+
+        get_propagator_settings(
+            basic_config,
+            mock_runtime_context,
+            MagicMock(),
+            MagicMock(),
+            [],
+        )
+
+        state = list(mock_translational.call_args[0][3])
+        assert state == [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+        assert all(isinstance(value, float) for value in state)
+
+    @patch("orbitdet.simulation.propagation.spice.get_body_cartesian_state_at_epoch")
+    @patch("orbitdet.simulation.propagation.prop_setup.propagator.translational")
+    def test_configured_initial_state_mixes_with_spice_per_body(
+        self,
+        mock_translational,
+        mock_get_state,
+        mock_runtime_context,
+    ):
+        """Bodies without a configured state still fall back to SPICE."""
+        config = OmegaConf.create(
+            {
+                "global_frame_orientation": "J2000",
+                "bodies_to_propagate": {
+                    "Triton": {
+                        "central_body": "Neptune",
+                        "initial_state": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+                    },
+                    "Proteus": {
+                        "central_body": "Neptune",
+                    },
+                },
+                "propagation": {"set_integrated_result": True},
+            }
+        )
+        mock_get_state.return_value = [7.0, 8.0, 9.0, 10.0, 11.0, 12.0]
+
+        get_propagator_settings(
+            config,
+            mock_runtime_context,
+            MagicMock(),
+            MagicMock(),
+            [],
+        )
+
+        # Only Proteus needs SPICE.
+        assert mock_get_state.call_count == 1
+        assert mock_get_state.call_args[1]["target_body_name"] == "Proteus"
+        assert list(mock_translational.call_args[0][3]) == [
+            1.0,
+            2.0,
+            3.0,
+            4.0,
+            5.0,
+            6.0,
+            7.0,
+            8.0,
+            9.0,
+            10.0,
+            11.0,
+            12.0,
+        ]
+
+    @patch("orbitdet.simulation.propagation.spice.get_body_cartesian_state_at_epoch")
+    @patch("orbitdet.simulation.propagation.prop_setup.propagator.translational")
+    def test_explicit_initial_state_overrides_configured_state(
+        self,
+        mock_translational,
+        mock_get_state,
+        basic_config,
+        mock_runtime_context,
+    ):
+        """The explicit argument wins over the config, for the combination validator."""
+        basic_config.bodies_to_propagate.Triton.initial_state = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+        explicit = [9.0, 9.0, 9.0, 9.0, 9.0, 9.0]
+
+        get_propagator_settings(
+            basic_config,
+            mock_runtime_context,
+            MagicMock(),
+            MagicMock(),
+            [],
+            initial_state=explicit,
+        )
+
+        mock_get_state.assert_not_called()
+        assert list(mock_translational.call_args[0][3]) == explicit
 
 
 class TestModuleExports:

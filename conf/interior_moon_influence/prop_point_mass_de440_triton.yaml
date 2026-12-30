@@ -1,0 +1,14 @@
+# @package _global_
+
+# Point-mass inner moons with the DE440 Triton GM in the parent field.
+#
+# Same kernels, epochs and dependent variables as ``prop_point_mass``; the only
+# difference is Neptune's field GM, which is BODY8 - BODY801 instead of
+# BODY8 - Triton_Jacobson.  See
+# conf/dynamics/jacobson2009_point_mass_moons_de440_triton.yaml for the
+# bookkeeping.
+
+defaults:
+  - /interior_moon_influence/prop_base
+  - override /dynamics: jacobson2009_point_mass_moons_de440_triton
+  - _self_

@@ -21,14 +21,22 @@ logger = logging.getLogger(__name__)
 
 __all__ = ["ResidualScatter"]
 
+#: Matplotlib date number (days since 1970-01-01) of J2000 TDB, the origin of
+#: the ``epoch_tdb`` column the colour axis carries.
+_J2000_DAYS_SINCE_1970 = 10957.5
+
 
 def _format_colorbar_tick(value, _position: int | None = None) -> str:
     """Format colorbar ticks as ``YYYY-MM`` dates.
 
-    Module-level (not a nested closure) so the figure remains picklable.
+    The colour axis carries ``epoch_tdb``, i.e. seconds since J2000 TDB, so the
+    value is converted to a matplotlib date number (days since 1970) before it
+    is formatted.  Module-level (not a nested closure) so the figure remains
+    picklable.
     """
     try:
-        dt = mdates.num2date(mdates.epoch2num(float(value)))
+        days_since_1970 = float(value) / 86400.0 + _J2000_DAYS_SINCE_1970
+        dt = mdates.num2date(days_since_1970)
         return dt.strftime("%Y-%m")
     except Exception:
         return f"{value:.0f}"
@@ -111,13 +119,18 @@ class ResidualScatter(ResidualPlot):
                 edgecolors="none",
             )
 
-        title = self._suptitle(frame, "title", "RA vs DEC Residuals for {target_name}")
+        title = self._suptitle(frame, "title", "")
 
         x_label = _cfg_get(plot_cfg, "axes", "x_label", default=f"RA Residual [{unit}]")
         y_label = _cfg_get(plot_cfg, "axes", "y_label", default=f"DEC Residual [{unit}]")
         ax.set_xlabel(x_label)
         ax.set_ylabel(y_label)
         ax.set_title(title)
+
+        # The layout engine must be chosen before the colourbar is created:
+        # matplotlib refuses to swap engines once a colourbar exists, because
+        # the colourbar's gridspec belongs to the engine that made it.
+        fig.set_layout_engine("constrained")
 
         # Colourbar mapping colour back to an observation date.
         sm = plt.cm.ScalarMappable(
@@ -135,7 +148,18 @@ class ResidualScatter(ResidualPlot):
         )
         ax.format_coord = _make_hover_formatter(hover_x_label, hover_y_label, datetime_x=False)
 
-        self._legend(ax)
-        fig.set_tight_layout(True)
+        # A figure-level legend, not an axes-fraction one: the ground-based
+        # figure carries nine observatories, and a three-column legend anchored
+        # below the axes is wider than the page.  Constrained layout then has to
+        # shrink the axes to make room for it, which collapses the plot to a
+        # strip.  ``_figure_legend`` measures the legend and reduces the column
+        # count until it fits.
+        #
+        # The legend entries are drawn in the palette's colours rather than in the
+        # colours of the points they name.  Colour here encodes the *epoch*, so a
+        # proxy tinted from its own cluster would show one arbitrary date and read
+        # as if the series were that colour.  The shape is what identifies a
+        # series, so the proxy carries the shape and a neutral palette colour.
+        self._figure_legend(fig, ax, frame=frame, color_by_palette=True)
 
         return fig, ax

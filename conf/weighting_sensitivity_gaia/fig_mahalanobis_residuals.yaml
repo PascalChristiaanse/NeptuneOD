@@ -1,0 +1,54 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name weighting_sensitivity_gaia/fig_mahalanobis_residuals``.
+#
+# The figure draws the *post-fit* Mahalanobis distance of one weighting-scheme
+# fit, grouped by observatory.  It reads the estimation output as well as the
+# collection, because the estimator's residuals are only in that artifact; the
+# script writes them back onto the collection before building the access layer.
+#
+# The Mahalanobis distance is the right normalization for this study because the
+# Gaia schemes' weights are correlated: ``fixed_scan`` rotates a diagonal
+# scan-frame covariance into RA/Dec, and ``fixed_scan_components`` and
+# ``gaia_components`` build a full per-transit matrix.  Dividing each residual by
+# its own marginal sigma would leave that correlation in and inflate the variance,
+# so the componentwise ``z = r / sigma`` figure would misreport every scheme.
+# ``||z_i|| = sqrt(r_i^T W_i r_i)`` is invariant to the whitening factor, so it is
+# the honest per-observation calibration diagnostic.
+#
+# For a 2-component block the squared distance is chi-squared with 2 degrees of
+# freedom, so ``E[||z_i||^2] = 2`` and the reference line sits at ``sqrt(2)``.
+
+defaults:
+  - /figures/_residuals
+  - _self_
+
+plotter: "MahalanobisResiduals"
+# The estimation output the post-fit residuals are read from.  The rule overrides
+# it with the path of its input.
+estimation_output: null
+figure:
+  width: 16.54
+  height: 8.27
+# Score only the Gaia observations: the ground-based and Voyager 2 sets keep the
+# weighting the final ephemeris uses, so they are identical across the six fits
+# and would only dilute the comparison.
+select: "data_source == 'gaia_archive'"
+titles:
+  suptitle: "Mahalanobis Residuals for {target_name}"
+axes:
+  x_label: "Epoch [Date TDB]"
+  y_label: "Mahalanobis distance [$\\sigma$]"
+  hover_x_label: "Epoch [Date TDB]"
+  hover_y_label: "Mahalanobis distance"
+styling:
+  cmap: "tab10"
+  marker_size: 30
+legend:
+  ncols: 2
+  bbox_to_anchor:
+    x: 0.5
+    y: -0.15

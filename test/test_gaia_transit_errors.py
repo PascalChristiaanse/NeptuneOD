@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from orbitdet.visualization.gaia_transit_errors import (
+from orbitdet.analysis.transit import (
     _transit_labels,
     compute_transit_error_components,
 )

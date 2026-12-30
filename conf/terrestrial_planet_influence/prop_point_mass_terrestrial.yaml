@@ -1,0 +1,6 @@
+# @package _global_
+
+defaults:
+  - /terrestrial_planet_influence/prop_base
+  - override /dynamics: jacobson2009_point_mass_terrestrial
+  - _self_

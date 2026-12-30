@@ -1,0 +1,150 @@
+# @package _global_
+
+# Neptune's opposition, one entry per year the ground-based astrometry covers.
+#
+# A vertical line at each opposition lets a residual series be read against the
+# point in the year where the body is best placed: the Earth-Neptune distance is
+# smallest, the phase angle is zero, and the solar elongation is 180 deg, so the
+# geometry that dominates a pre-fit residual changes fastest around it.
+#
+# The epochs are the instants of maximum solar elongation, computed from DE440
+# with SPICE (``spkezr`` for Earth, Sun and the Neptune barycentre, then a
+# ternary search on the elongation over each calendar year).  They are written
+# out rather than computed at plot time because the figure stage loads no
+# kernels: it reads the artifacts a previous stage wrote and nothing else.
+#
+# The style is a light, thin, solid line: sixty-two dashed red lines would read
+# as a second data series.  No ``label`` is set, so the lines stay out of the
+# legend.
+
+_opposition: &opposition
+  color: "0.8"
+  linestyle: "-"
+  linewidth: 0.3
+  alpha: 0.5
+
+epoch_markers:
+  - <<: *opposition
+    epoch: "1963-05-05T12:14:14"
+  - <<: *opposition
+    epoch: "1964-05-07T00:02:44"
+  - <<: *opposition
+    epoch: "1965-05-09T11:45:40"
+  - <<: *opposition
+    epoch: "1966-05-11T23:34:11"
+  - <<: *opposition
+    epoch: "1967-05-14T11:19:13"
+  - <<: *opposition
+    epoch: "1968-05-15T23:17:59"
+  - <<: *opposition
+    epoch: "1969-05-18T11:21:19"
+  - <<: *opposition
+    epoch: "1970-05-20T23:30:25"
+  - <<: *opposition
+    epoch: "1971-05-23T11:34:41"
+  - <<: *opposition
+    epoch: "1972-05-24T23:51:30"
+  - <<: *opposition
+    epoch: "1973-05-27T12:16:26"
+  - <<: *opposition
+    epoch: "1974-05-30T00:24:58"
+  - <<: *opposition
+    epoch: "1975-06-01T12:48:41"
+  - <<: *opposition
+    epoch: "1976-06-03T01:05:34"
+  - <<: *opposition
+    epoch: "1977-06-05T13:35:14"
+  - <<: *opposition
+    epoch: "1978-06-08T01:56:45"
+  - <<: *opposition
+    epoch: "1979-06-10T14:18:45"
+  - <<: *opposition
+    epoch: "1980-06-12T02:56:00"
+  - <<: *opposition
+    epoch: "1981-06-14T15:36:31"
+  - <<: *opposition
+    epoch: "1982-06-17T04:16:26"
+  - <<: *opposition
+    epoch: "1983-06-19T17:00:15"
+  - <<: *opposition
+    epoch: "1984-06-21T06:00:26"
+  - <<: *opposition
+    epoch: "1985-06-23T18:50:09"
+  - <<: *opposition
+    epoch: "1986-06-26T07:48:26"
+  - <<: *opposition
+    epoch: "1987-06-28T20:32:13"
+  - <<: *opposition
+    epoch: "1988-06-30T09:31:07"
+  - <<: *opposition
+    epoch: "1989-07-02T22:28:30"
+  - <<: *opposition
+    epoch: "1990-07-05T11:12:04"
+  - <<: *opposition
+    epoch: "1991-07-08T00:12:35"
+  - <<: *opposition
+    epoch: "1992-07-09T13:10:34"
+  - <<: *opposition
+    epoch: "1993-07-12T02:16:40"
+  - <<: *opposition
+    epoch: "1994-07-14T15:16:27"
+  - <<: *opposition
+    epoch: "1995-07-17T04:27:30"
+  - <<: *opposition
+    epoch: "1996-07-18T17:40:39"
+  - <<: *opposition
+    epoch: "1997-07-21T07:00:12"
+  - <<: *opposition
+    epoch: "1998-07-23T20:04:33"
+  - <<: *opposition
+    epoch: "1999-07-26T09:17:23"
+  - <<: *opposition
+    epoch: "2000-07-27T22:33:41"
+  - <<: *opposition
+    epoch: "2001-07-30T11:33:12"
+  - <<: *opposition
+    epoch: "2002-08-02T00:41:46"
+  - <<: *opposition
+    epoch: "2003-08-04T13:39:30"
+  - <<: *opposition
+    epoch: "2004-08-06T02:52:36"
+  - <<: *opposition
+    epoch: "2005-08-08T15:55:53"
+  - <<: *opposition
+    epoch: "2006-08-11T04:58:55"
+  - <<: *opposition
+    epoch: "2007-08-13T18:10:29"
+  - <<: *opposition
+    epoch: "2008-08-15T07:27:46"
+  - <<: *opposition
+    epoch: "2009-08-17T20:39:45"
+  - <<: *opposition
+    epoch: "2010-08-20T09:51:39"
+  - <<: *opposition
+    epoch: "2011-08-22T23:10:58"
+  - <<: *opposition
+    epoch: "2012-08-24T12:16:41"
+  - <<: *opposition
+    epoch: "2013-08-27T01:27:48"
+  - <<: *opposition
+    epoch: "2014-08-29T14:17:43"
+  - <<: *opposition
+    epoch: "2015-09-01T03:22:56"
+  - <<: *opposition
+    epoch: "2016-09-02T16:22:41"
+  - <<: *opposition
+    epoch: "2017-09-05T05:12:32"
+  - <<: *opposition
+    epoch: "2018-09-07T18:11:45"
+  - <<: *opposition
+    epoch: "2019-09-10T07:08:44"
+  - <<: *opposition
+    epoch: "2020-09-11T20:10:48"
+  - <<: *opposition
+    epoch: "2021-09-14T09:05:56"
+  - <<: *opposition
+    epoch: "2022-09-16T22:05:58"
+  - <<: *opposition
+    epoch: "2023-09-19T11:02:28"
+  - <<: *opposition
+    epoch: "2024-09-21T00:01:53"

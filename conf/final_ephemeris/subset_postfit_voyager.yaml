@@ -1,0 +1,31 @@
+# @package _global_
+
+# Subset: the Voyager 2 astrometry of Triton, for the post-fit residuals.
+#
+# Voyager 2 is a spacecraft, not a ground station, so its observations are
+# sliced out on their own: the ground-based figure must not show them, and the
+# Voyager figure must show nothing else.
+#
+# The slice is taken from the estimation stage's post-rejection collection, not
+# rebuilt from the dataset configs: a rebuilt collection never saw the outlier
+# rejection, so the figure would draw the observations the fit discarded.
+
+defaults:
+  - /logging: default
+  - _self_
+
+seed: 42
+
+# The collection to slice, and the frame it was built from.  The rule overrides
+# both with the paths of its inputs.
+observations: "results/final_ephemeris/estimation/filtered_observations.tudat"
+standard_frame: "results/final_ephemeris/observation_collection/standard_frame.parquet"
+
+select: "data_source == 'voyager'"
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false

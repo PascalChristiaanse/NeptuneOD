@@ -1,0 +1,87 @@
+# @package _global_
+
+# Config for ``scripts/write_estimation_table.py``.
+#
+# The script writes exactly one table per run from a serialized
+# ``EstimationOutput``.  Which table, and which artifact to read, are passed as
+# overrides by the Snakemake rules:
+#
+#     python scripts/write_estimation_table.py \
+#         table_config=conf/initial_state_estimation/table_parameter_change.yaml \
+#         estimation_output=results/.../estimation_output.tudat
+#
+# The table's name is the stem of ``table_config``, so there is no separate
+# ``table`` key to keep in sync.
+
+defaults:
+  - /logging: default
+  - _self_
+
+seed: 42
+
+# The table's own config file.  Its stem is the table's name, and it carries the
+# row source, the row system, the columns, the writer and the output file name.
+table_config: "conf/initial_state_estimation/table_parameter_change.yaml"
+
+# Override the output file stem.  Left null, the table config's ``output_file``
+# names the output.  A rule that writes the same table once per model sets this
+# so the files do not overwrite each other.
+output_name: null
+
+# Override whether the table gets a total row.  Left null, the table config
+# decides, because whether a total means anything is a property of the row
+# system.  A rule sets this to drop the row from a table that normally has one,
+# or to add it to one that normally has none, without editing the table config.
+total: null
+
+# Artifact to read for a single-fit table.  Written by the estimation stage.
+estimation_output: "results/initial_state_estimation/IAU2015/jacobson2009/estimation_output.tudat"
+
+# Artifacts to read for a comparison table: a label -> path mapping, in the row
+# order the table should show.  A rule overrides this with the fits it compares.
+estimation_outputs: {}
+
+# One filtered collection per fit, for a comparison table whose residuals only
+# align with the collection that fit was run against.  A label -> path mapping,
+# keyed the same way as ``estimation_outputs``.
+collections: {}
+
+# The observation collection the compared fits were run against.  Only a
+# comparison table reads it; it supplies the epochs the residuals live on.
+observations: "results/initial_state_estimation/prefit_observations.tudat"
+
+# The collection config a collection table (the ``bibliography`` source) describes.
+# The script composes it and reads its ``datasets`` mapping, so the table lists
+# the papers the collection's datasets cite rather than the whole catalogue.
+collection_config: "conf/collection/classical_plus_voyager_plus_gaia.yaml"
+
+# The post-rejection collection, and the standard frame both collections were
+# built from.  A rule always passes both, because they belong to the collection
+# the rule reads rather than to the script.
+#
+# ``filtered_observations`` is null by default and must stay that way.  A source
+# that reads it marks ``observations`` against it, so a default pointing at
+# another stage's collection would mark every row of this stage's collection as
+# rejected and the table would come out empty.  A rule that wants the rejection
+# diff names the collection; a rule that does not gets no diff.
+filtered_observations: null
+standard_frame: "results/final_ephemeris/observation_collection/standard_frame.parquet"
+
+# The correction ledger written by ``scripts/write_correction_ledger.py``.  Only
+# a correction-impact table reads it: the corrections applied in place leave no
+# trace in the standard frame, so their vectors have to be recorded separately.
+# Left null, those corrections are reported as not applied rather than as zero.
+correction_ledger: null
+
+# One entry per source for a multi-source table (the ``prefit_residuals`` source):
+# a label, the collection, and the standard frame it was built from.  A rule
+# overrides this with the sources it summarises.  Left empty, the combined
+# ``observations`` + ``filtered_observations`` pair is read as one source.
+source_observations: {}
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false

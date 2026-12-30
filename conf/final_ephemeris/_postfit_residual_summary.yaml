@@ -1,0 +1,142 @@
+# @package _global_
+
+# Shared block for the post-fit residual summary tables.
+#
+# The tables differ only in what a row is: one row per academic source, or one
+# row per observing station.  Everything else - the source, the clustering, the
+# column list, the formats, the A&A typesize - is shared here so the two cannot
+# drift apart.
+#
+# A table config composes this file through its ``defaults`` list and then sets
+# ``output_file``, ``group_by`` and the caption and label.  ``_load_with_defaults``
+# merges the fragments first and the file's own keys last, so the per-variant
+# keys win.
+#
+# ``reduced_chi2`` counts the independent measurements as *clusters*, not
+# observations.  The ground-based weighting assigns one sigma per timeframe (a
+# night), so every observation in a night shares a single scale error and the
+# night is the independent unit.  Counting observations inflates the degrees of
+# freedom by roughly the mean number of observations per night and drives
+# chi2/nu to ~0.02-0.12, which reads as a fit that is "too good" when it is
+# really a fit whose residuals are correlated within a night.  ``n_independent``
+# is the count used, so ``chi2 / nu = chi2 / (2 n_independent)`` is verifiable
+# from the table; the nominal ``2 N`` value is shown beside it so the effect is
+# visible.
+#
+# A set whose weight matrix is full (or block-diagonal) already models the
+# correlation between its observations, so it contributes ``2 N`` regardless of
+# the gap.  That is Gaia: its weights are block-diagonal within a transit, so its
+# two chi-squared columns agree.
+#
+# ``ljung_box`` is the Ljung-Box Q on the whitened residuals ``L^T r`` in epoch
+# order.  It tests whether the residuals are white: a scheme that inflates sigmas
+# to absorb correlated error passes the chi-squared test and fails this one.
+# Whitening is the general normalization and dividing by the marginal sigma is
+# its diagonal special case, so the statistic stays valid for a scheme whose
+# weight matrix is correlated within a pass.
+
+source: "postfit_residuals"
+
+total: true
+
+sort_by: "source"
+
+columns:
+  - name: "source"
+    type: "SourceLabel"
+  - name: "observatory_code"
+    type: "DistinctJoin"
+    column: "observatory_code"
+  - name: "n_observations"
+    type: "Count"
+  # The epoch gap (hours) above which a new independent cluster starts, keyed by
+  # ``source_set_id``.  The default reproduces the clustering the weighting
+  # actually applied: 8 h for the ground-based astrometry (the weighting config's
+  # ``gap_threshold_hours``, which yields exactly the timeframe count in
+  # ``observation_weights.csv``).  ``null`` disables clustering for a source,
+  # which is right for Voyager 2: its ``layered`` strategy assigns fixed
+  # a-priori sigmas rather than a scale estimated from the data, so there is no
+  # data-driven correlation for a cluster count to correct.
+  #
+  # The gap is looked up per set from its ``source_set_id``, so a group that
+  # spans several sources - which is what grouping by observatory does - keeps
+  # each set's own gap.
+  - name: "n_independent"
+    type: "IndependentCount"
+    cluster_gaps:
+      default: 8.0
+      gaia_triton: 0.5
+      voyager_triton: null
+  - name: "rms"
+    type: "ResidualRMS"
+    unit: "arcsec"
+  # The exact chi-squared is not shown: it is the numerator of the two reduced
+  # values, and the reader can recover it from either.
+  - name: "chi2"
+    type: "Chi2"
+    hidden: true
+  - name: "reduced_chi2"
+    type: "ReducedChi2"
+    dof: "independent"
+    total_subtract_parameters: true
+  - name: "reduced_chi2_nominal"
+    type: "ReducedChi2"
+    dof: "nominal"
+    total_subtract_parameters: true
+  # The ratio of the clustered to the nominal reduced chi-squared.  It is the
+  # factor by which counting every observation instead of every independent
+  # measurement inflates the degrees of freedom, so it reads directly as the
+  # mean number of observations per independent measurement - the clustering
+  # scale the weighting actually resolved.  A value near 1 means the scheme
+  # assigned one sigma per observation; a large value means it assigned one per
+  # night.
+  - name: "clustering_factor"
+    type: "Ratio"
+    numerator: "reduced_chi2"
+    denominator: "reduced_chi2_nominal"
+  - name: "mean_residual_first"
+    type: "Mean"
+    column: "z_first"
+  - name: "mean_residual_second"
+    type: "Mean"
+    column: "z_second"
+  - name: "ljung_box"
+    type: "LjungBox"
+    mode: "whitened"
+    # Twenty lags spans a few weeks of a nightly-cadence series, which is the
+    # scale a per-night weighting scheme operates on.
+    lags: 20
+
+writer:
+  styles:
+    - "aa"
+  headers:
+    source: "Source"
+    observatory_code: "Obs."
+    n_observations: "$N$"
+    n_independent: "$N_{\\mathrm{ind}}$"
+    rms: "RMS [\\si{\\arcsecond}]"
+    reduced_chi2: "$\\chi^2_{\\nu}$"
+    reduced_chi2_nominal: "$\\chi^2_{\\nu,\\,2N}$"
+    clustering_factor: "$N / N_{\\mathrm{ind}}$"
+    mean_residual_first: "$\\bar{z}_{\\alpha}$"
+    mean_residual_second: "$\\bar{z}_{\\delta}$"
+    ljung_box: "$Q_{20}$"
+  formats:
+    n_observations: "int"
+    n_independent: "int"
+    rms: ".3f"
+    reduced_chi2: ".3f"
+    reduced_chi2_nominal: ".3f"
+    clustering_factor: ".1f"
+    mean_residual_first: ".3f"
+    mean_residual_second: ".3f"
+    ljung_box: ".1f"
+  alignments:
+    source: "l"
+    observatory_code: "l"
+  notes:
+    - "$\\chi^2_{\\nu}$ divides by $N_{\\mathrm{ind}}$, the number of independent measurements (time clusters, or every observation when the weight matrix already models the correlation); $\\chi^2_{\\nu,\\,2N}$ is the nominal $2N$ value.  The fitted parameters are subtracted from the $\\mathrm{Total}$ row only."
+  style_options:
+    aa:
+      typesize: "\\scriptsize"

@@ -1,0 +1,248 @@
+% The weights the Voyager 2 schemes assign.
+%
+% Body text for a chapter.  The figure is
+% results/weighting_sensitivity_voyager/figures/weights_comparison/
+% weighting_sensitivity_voyager_weights_comparison.pdf.  The table is the
+% stage's own goodness-of-fit table, included rather than re-typeset.
+%
+% The seven schemes other than ``reported`` were measured at commit 20657ca,
+% before the eighth existed; the reported scheme's fit was run after it.  The
+% sigmas each scheme assigns are read from the collections and are current for
+% all eight.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{weighting_sensitivity_voyager_weights_comparison.pdf}
+  \caption{The $1\sigma$ each of the eight Voyager 2 weighting schemes assigned
+    to each observation, in arcseconds, against epoch.  The left column is the
+    assigned $\sigma$ for right ascension (top) and declination (bottom); the
+    right column is the distribution of the same values, one outline per scheme,
+    with the fraction of observations on a logarithmic axis.  The $\sigma$ is the
+    marginal $\sqrt{\operatorname{diag}(W^{-1})}$ of the weight matrix the fit
+    used.  The sample is the 411 scored Voyager 2 observations, 1988-05-09 to
+    1989-09-24.}
+  \label{fig:voyager_weight_assignment}
+\end{figure}
+
+\section{The weights the Voyager 2 schemes assign}
+
+\subsection{The question}
+
+Eight weighting schemes are fitted to the same Voyager 2 observations, and the
+study asks how much the Triton ephemeris depends on which one is used.  Before
+any fit is compared there is a simpler question: what does each scheme do to the
+data?  Figure~\ref{fig:voyager_weight_assignment} answers it.  It plots the
+$1\sigma$ each scheme assigned to each observation, so the eight schemes can be
+compared as weighting rules rather than through the solutions they produce.
+
+\subsection{What is plotted}
+
+One mark per observation per scheme: the $1\sigma$, in arcseconds, that the
+scheme assigned to that observation's right ascension (top row) or declination
+(bottom row), against the epoch of the observation.  Eight schemes, eight
+colours, 411 observations each.
+
+The sample is the Voyager 2 subset of the final ephemeris' observation
+collection: 411 observations between 1988-05-09 and 1989-09-24, a 503-day arc
+that crosses the 1989-08-25 encounter.  Two further Voyager 2 rows were rejected
+by the fit and carry no weight, so they do not appear.
+
+The $\sigma$ is the marginal value $\sqrt{\operatorname{diag}(W^{-1})}$ that the
+access layer derives from the weight matrix the fit used, not $1/\sqrt{w}$.  The
+two agree when the matrix is diagonal and differ when it is not: for the
+fixed-components scheme, whose weights are correlated within a tracking pass, the
+marginal $\sigma$ is \SI{0.653}{\arcsecond} against a diagonal
+\SI{0.197}{\arcsecond}, a factor 3.3.  The marginal value is the one the fit used,
+so it is the one plotted.
+
+Nothing is averaged or binned in the left column.  The right column is the
+distribution of the same 411 values per scheme, in 60 log-spaced bins spanning
+the row's smallest $\sigma$ --- \SI{0.0055}{\arcsecond} in RA,
+\SI{0.0050}{\arcsecond} in Dec --- to the row's largest, which the reported scheme
+sets: \SI{13.3}{\arcsecond} in RA, against \SI{6.0}{\arcsecond} in Dec where the
+fixed $1.5\sigma$ scheme still holds the top.  The bins are shared by all eight
+schemes in a row, so the factor per bin is 1.14 in RA and 1.12 in Dec.  The
+height is the fraction of observations in the bin, not a density.
+
+\subsection{How to read it}
+
+The left column puts epoch on a linear axis and $\sigma$ on a logarithmic one.  A
+horizontal run of dots means the scheme assigned the same $\sigma$ to a stretch
+of observations; a vertical scatter means it assigned a different $\sigma$ to
+each.  The right column shares the row's $\sigma$ axis, so a scheme's outline can
+be read across to the scatter it came from.  Its horizontal axis is the fraction
+of observations, also logarithmic, running from $0.8/411$ to $1.05$: the left
+edge sits just below one observation in 411, so a bin holding a single
+observation is the leftmost thing that can be drawn.
+
+The colours are the Okabe--Ito palette in its fixed order, and the legend below
+the axes gives the mapping.  Eight schemes is exactly the palette's length, so
+the eighth takes its last entry, black, and no colour repeats.  The month labels
+on the epoch axis are German abbreviations (``okt'', ``apr''), a locale artifact
+of the machine that drew the figure; the years are unaffected.
+
+\subsection{What it shows}
+
+The schemes split into three families, and the split is in resolution before it
+is in scale.  Five schemes assign a $\sigma$ that is constant or nearly so.  The
+per-file scheme (dark blue) assigns one $\sigma$ per observation file, and
+Voyager~2 arrives as a single file, so its 411 points form one horizontal line
+across the whole arc: \SI{0.459}{\arcsecond} in RA and \SI{0.248}{\arcsecond} in
+Dec.  The fixed-components scheme (yellow) has the same shape for a different
+reason: its $\sigma$ is a fixed quadrature total, \SI{0.653}{\arcsecond} in RA and
+\SI{0.306}{\arcsecond} in Dec, identical for every observation.  The three fixed
+schemes (pink, orange, sky blue) have two levels each,
+\SI{0.5}{\arcsecond}/\SI{1.0}{\arcsecond}/\SI{1.5}{\arcsecond} before the
+encounter and
+\SI{2.0}{\arcsecond}/\SI{4.0}{\arcsecond}/\SI{6.0}{\arcsecond} after it, so their
+points form two bands with a step at 1989-08-25.  The per-timeframe (vermillion)
+and hybrid (green) schemes assign a different $\sigma$ to nearly every tracking
+pass: 101 distinct values each in RA, spread over
+\SIrange{0.005}{6.00}{\arcsecond} and \SIrange{0.071}{2.36}{\arcsecond}.
+
+The reported scheme (black) is the third family: it assigns a different $\sigma$
+to nearly every \emph{observation}, not every pass.  It inverts the uncertainty
+the Jacobson (1991) table publishes, so its $\sigma$ is the paper's own error
+estimate rather than anything derived from the residuals.  Over the 411 scored
+rows it takes 402 distinct values in RA and 33 in Dec, 403 distinct pairs.  The
+table quotes both columns to two significant figures --- 37 distinct values in
+\texttt{sigma\_alpha cos(delta)} and 35 in \texttt{sigma\_delta} --- so the Dec
+column stays coarse, while the RA one is de-projected by $\cos\delta$ and
+therefore varies continuously with declination.  Its RA range is
+\SIrange{1.14}{13.3}{\arcsecond} and its Dec range
+\SIrange{1.04}{5.36}{\arcsecond}.
+
+That range is wider than any other scheme's, and the width is not noise.  Nine of
+the 411 rows sit at declination $+65^\circ$ to $+69^\circ$, far from Triton's
+$-18^\circ$, and the table reports \SIrange{3.9}{5.4}{\arcsecond} in Dec for them
+against \SIrange{1.0}{3.2}{\arcsecond} for the rest; de-projecting the RA sigma
+by $\cos\delta \approx 0.37$ turns their $0.0011$--$0.0014^\circ$ into
+\SIrange{9.6}{13.3}{\arcsecond}.  The scheme is the only one that responds to the
+table's own statement that those measurements are worse.
+
+The distributions make the same point in one dimension.  The per-file and
+fixed-components outlines are single spikes: one bin holds all 411 observations,
+so the fraction is 1.000.  The fixed schemes put 0.978 in the pre-encounter bin
+and 0.022 in the post-encounter one, which is 402 and 9 observations.  The
+per-timeframe outline is the widest of the residual-derived schemes, peaking at
+0.109 in RA and 0.148 in Dec and filling 43 and 39 bins; the hybrid peaks higher,
+at 0.156 and 0.212, and fills 26 and 23.  The reported outline is wider still in
+RA: its 402 distinct values are spread over a factor 12, so it fills most of the
+row's bins without any single one dominating.  A scheme that assigns one $\sigma$
+per pass spreads its observations over many bins; a scheme that assigns one
+$\sigma$ to everything puts them in one.
+
+The per-timeframe scheme reaches the floor.  Its smallest RA $\sigma$ is
+\SI{0.0055}{\arcsecond} and its smallest Dec $\sigma$ is
+\SI{0.0050}{\arcsecond}, the \SI{0.005}{\arcsecond} floor every scheme shares, and
+29 of the 411 observations get an RA $\sigma$ below \SI{0.1}{\arcsecond}.  These
+are mostly passes with a single observation, where the RMS of the pass is the
+absolute value of that one residual: 52 of the 101 scored passes hold one
+observation, and for those the assigned $\sigma$ equals the absolute value of the
+pre-fit residual to machine precision in RA.  The scheme is not estimating a
+scale there; it is adopting the residual as its own uncertainty.  The reported
+scheme never approaches the floor: its smallest $\sigma$ is
+\SI{1.04}{\arcsecond}, two hundred times the floor, because the table's smallest
+quoted uncertainty is $0.00029^\circ$.
+
+The hybrid is the geometric mean of the per-file and per-timeframe sigmas, and
+the figure shows the consequence.  Its $\sigma$ is
+$\sqrt{\sigma_{\text{idv2}}\,\sigma_{\text{tf}}}$ exactly, with
+$\sigma_{\text{idv2}} = \SI{0.927}{\arcsecond}$ in RA for every observation, so it
+inherits the per-timeframe structure but is pulled toward a common level: its RA
+range is \SIrange{0.071}{2.36}{\arcsecond} against the per-timeframe
+\SIrange{0.005}{6.00}{\arcsecond}, and its peak bin holds 0.156 of the
+observations against 0.109.
+
+\subsection{What it means}
+
+The eight schemes are not eight settings of one dial.  Five of them --- per file,
+fixed components, and the three fixed multipliers --- assign a $\sigma$ that is
+constant or nearly so, and differ only in the level.  Two of them --- per
+timeframe and hybrid --- assign a $\sigma$ per tracking pass, and differ in how
+far that $\sigma$ is allowed to travel.  The eighth --- reported --- assigns a
+$\sigma$ per observation, and is the only one whose $\sigma$ comes from outside
+the pipeline.  The choice between the families changes the shape of the
+weighting; the choice within the fixed family changes only its scale, by a factor
+3 from \SI{0.5}{\arcsecond} to \SI{1.5}{\arcsecond}.
+
+That distinction is what the fit inherits.  A scheme that assigns one $\sigma$ to
+everything cannot down-weight a bad pass.  A scheme that assigns one $\sigma$ per
+pass can, and the per-timeframe scheme does so aggressively, giving a
+single-observation pass a $\sigma$ equal to its own residual.  The reported scheme
+can down-weight a bad \emph{observation}, which is finer still, but only where the
+table says the observation is bad --- it cannot respond to a residual.  The figure
+therefore predicts which schemes should fit well and which should not: the
+per-timeframe scheme can drive the residual scatter down pass by pass, the
+reported scheme can only do so where Jacobson (1991) already flagged the
+measurement, and the fixed schemes cannot respond to the data at all.
+
+The figure also rules out a reading of the fixed schemes as data-driven.  Their
+bands are flat between the encounter and step by exactly $4\times$ at it, which
+is the pre/post-encounter structure written into the config, not a property of
+the residuals.  Whatever the fixed schemes achieve, they achieve by choosing a
+level in advance.  The reported scheme is the opposite case: its bands are not
+flat, and every step in them is a step the paper took.
+
+\subsection{What it does not show}
+
+It does not show whether the sigmas are honest.  A $\sigma$ can be plotted and
+still be wrong by a factor of five; the test is whether the residuals it
+normalizes have unit variance, and that is in the tables, not here.
+Table~\ref{tab:weighting_sensitivity_voyager} gives the reduced chi-squared per
+scheme, from 0.024 for fixed $1.5\sigma$ to 0.849 for fixed components, and the
+calibration table gives the factor by which each scheme's sigmas must be
+multiplied to reach 1: 0.156 for fixed $1.5\sigma$, 0.211 for fixed
+$1.0\sigma$, 0.357 for scaled hybrid geometric, 0.494 for per timeframe, 0.759
+for per file, 0.921 for fixed components.  Every one of those seven assigns
+sigmas larger than its post-fit residuals support, and the fixed schemes do so by
+the largest factor.
+
+The reported scheme is the eighth row of both tables.  It is the second most
+over-weighted of the eight: reduced chi-squared 0.032, a sigma correction of
+0.178, so the table's own uncertainties are about 5.6 times larger than the
+post-fit residuals support --- only fixed $1.5\sigma$, at 0.156, is more so.  Its
+Ljung-Box statistic is 642, the highest of the eight, which says the residuals it
+normalizes are strongly correlated in epoch order --- the table's per-observation
+sigmas do not capture the pass-to-pass structure the fixed-components scheme
+models explicitly.  The paper's errors are honest about the \emph{relative}
+quality of the measurements (the high-declination rows get the largest sigmas)
+but not about their absolute scale.
+
+\input{weighting_sensitivity_voyager/weighting_sensitivity_voyager_booktabs.tex}
+
+It does not show the correlation structure.  The plotted $\sigma$ is marginal, so
+the fixed-components band at \SI{0.653}{\arcsecond} in RA is not the weight the
+fit applied to a single observation: the within-pass systematic correlates the
+observations of a pass, and the diagonal of the inverse is
+\SI{0.197}{\arcsecond}.  A reader who takes the yellow band as ``the uncertainty
+on one Voyager~2 RA measurement'' overstates it by a factor 3.3.
+
+It does not show the other observatories.  The figure selects Voyager~2 only.
+The ground-based and Gaia observations keep the weighting the final ephemeris
+uses in all eight fits, so they are identical across the schemes and cannot
+contribute to any difference the study measures.
+
+It does not show the two rejected observations, and it cannot show what a scheme
+would have assigned to them.  For the reported scheme that is a real gap: the two
+rows the fit discarded are among the worst the table rates --- first and fifth of
+413 in RA --- so the scheme's most aggressive down-weighting is exactly what the
+figure cannot display.
+
+\subsection{Summary}
+
+The figure shows the quantity the eight fits inherit.  Five schemes assign a
+constant $\sigma$ --- one value for the whole Voyager~2 file, one quadrature total
+for the component scheme, and three pre/post-encounter levels for the fixed
+multipliers --- and differ only in scale, from \SI{0.248}{\arcsecond} to
+\SI{1.5}{\arcsecond} in Dec.  Two schemes assign a $\sigma$ per tracking pass and
+differ in how far it travels: the per-timeframe scheme reaches the
+\SI{0.005}{\arcsecond} floor on single-observation passes, and the hybrid stays
+within \SIrange{0.071}{2.36}{\arcsecond} because it is the geometric mean of the
+per-timeframe and per-file sigmas.  The eighth assigns a $\sigma$ per observation,
+from the table's own quoted uncertainty, and is the only scheme that can tell one
+Voyager~2 measurement from another without looking at a residual.  The figure says
+what each scheme does to the data.  Whether the result is calibrated is a separate
+question, answered by the tables, and the answer there is that all eight assign
+sigmas larger than their post-fit residuals support --- the reported scheme by the
+second largest factor.

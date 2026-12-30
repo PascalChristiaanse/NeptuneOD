@@ -1,0 +1,15 @@
+# @package _global_
+
+# Base for the residual figures drawn by ``scripts/plot_residuals_figure.py``.
+#
+# Every residual figure reads the same two artifacts: the collection carrying
+# the residuals and the standard frame carrying the provenance columns.  The
+# defaults point at the toy pre-fit stage, so a figure runs with no arguments;
+# the rules override both with the paths of their inputs.
+
+defaults:
+  - /figures/_base
+  - _self_
+
+observations: "results/prefit_residuals_toy/prefit_residuals/observations.tudat"
+standard_frame: "results/prefit_residuals_toy/prefit_residuals/standard_frame.parquet"

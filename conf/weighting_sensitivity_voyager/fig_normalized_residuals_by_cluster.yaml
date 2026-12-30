@@ -1,0 +1,65 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name weighting_sensitivity_voyager/fig_normalized_residuals_by_cluster``.
+#
+# The same post-fit normalized residuals as ``fig_normalized_residuals``, but the
+# series are the clusters the weighting strategy partitioned the data into rather
+# than the observatories.  That is what makes the figure answer the question the
+# study asks: a per-timeframe scheme assigns one sigma per night, so the residuals
+# of one night should share a scale, and a figure grouped by observatory cannot
+# show whether they do.
+#
+# A per-timeframe scheme produces over a thousand clusters, which no legend can
+# carry.  The plotter therefore draws one series per cluster but colours it by the
+# cluster's parent - the observatory - so the legend stays at one entry per
+# observatory while the clustering shows as separated point groups.
+# ``cluster_spans`` draws a light vertical band per cluster, which makes the
+# partition visible even where the points are dense.
+#
+# ``weights_report`` is the estimation stage's ``observation_weights.csv``.  The
+# script joins its cluster columns onto the standard frame on
+# ``(dataset_id, epoch_tdb)``; a strategy that reports no cluster identifier
+# (``id`` weights one sigma per file) falls back to the dataset, which is the unit
+# it actually partitions on.
+
+defaults:
+  - /figures/_residuals
+  - _self_
+
+plotter: "NormalizedResidualsByCluster"
+# The estimation output the post-fit residuals are read from, and the weights
+# report the cluster columns come from.  The rule overrides both.
+estimation_output: null
+weights_report: null
+figure:
+  width: 16.54
+  height: 8.27
+normalization: "weights"
+# Score only the Voyager 2 observations: the ground-based and Gaia sets keep the
+# weighting the final ephemeris uses, so they are identical across the fits and
+# would only dilute the comparison.
+select: "observatory_code == 'Voyager 2'"
+cluster_key: "weight_cluster"
+parent_key: "observatory_code"
+# The point groups already show the partition: a per-night scheme draws one
+# vertical run of points per night, and a per-file scheme one block per file.
+# Vertical spans were tried and only muddied the figure - a per-night scheme
+# produces hundreds of them and they overlap into a wash.
+cluster_spans: false
+titles:
+  ra: "Right Ascension"
+  dec: "Declination"
+  suptitle: "Normalized Residuals by Weighting Cluster for {target_name}"
+axes:
+  x_label: "Epoch [Date TDB]"
+  y_label: "Normalized residual [$\\sigma$]"
+  hover_x_label: "Epoch [Date TDB]"
+  hover_y_label: "Normalized residual [$\\sigma$]"
+styling:
+  cmap: "tab10"
+  marker_size: 30
+legend:
+  ncols: 2

@@ -1,0 +1,27 @@
+# @package _global_
+
+# Weighting sensitivity: per-file (``id``) scheme under test.
+#
+# Composed *after* ``/weighting: voyager_fixed_gaia_fixed_scan``, so the Gaia
+# and Voyager 2 overrides are inherited unchanged and only the ground-based
+# default is replaced.  That is what makes the study a sensitivity analysis of
+# the ground-based scheme: the two spacecraft keep the fixed weighting the final
+# ephemeris uses, so they cannot contribute to the differences between runs.
+#
+# ``min_sigma_arcsec`` and the clustering are held at the final-ephemeris values
+# for all three schemes.  The shipped per-scheme configs disagree on both (4 h vs
+# 8 h gaps, 0.01" vs 0.005" floors), and inheriting that disagreement would
+# confound the comparison: a difference between two runs could then be the
+# clustering rather than the weighting.  Holding them fixed leaves the weighting
+# formula as the only variable.
+
+weighting:
+  min_sigma_arcsec: 0.005
+  default:
+    strategy:
+      type: id
+  clustering:
+    levels:
+      - type: timeframe
+        gap_threshold_hours: 8.0
+        min_obs_per_frame: 1

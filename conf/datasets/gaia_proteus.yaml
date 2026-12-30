@@ -1,0 +1,19 @@
+identifier: gaia_proteus
+
+type: gaia
+target: Proteus
+# Gaia source_id for Proteus (from the Gaia DR4 archive).  Gaia assigns MPC
+# number 0 to every natural satellite, so Proteus is keyed and queried by its
+# source_id exactly as Triton and Nereid are.
+source_ids: [-4293959288]
+
+# Keep all rows returned by the archive (no astrometric_outcome filtering).
+# Proteus is the faintest of the three (G ~ 20.1 against Triton's ~ 14), and the
+# archive holds only 14 rows for it, so filtering would leave nothing to reduce.
+filter_outcomes: false
+
+light_deflection: ["Sun"]
+correct_photocenter: True
+# Proteus mean radius 210 km (pck00010.tpc: 218 x 208 x 201), so ~ 420 km across.
+# Used for the photo-center to center-of-mass correction.
+diameter: 420000.0

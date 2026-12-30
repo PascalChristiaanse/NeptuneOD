@@ -9,6 +9,7 @@ from matplotlib.ticker import FuncFormatter, LogLocator
 from tudatpy.astro.time_representation import iso_string_to_epoch_time_object
 
 from orbitdet.analysis.distribution import find_psd_peaks, lombscargle_psd, welch_psd
+from orbitdet.visualization.base import _set_suptitle, add_axes_legend, finalize_layout
 from orbitdet.visualization.residual_base import ResidualPlot, _cfg_get
 
 display = os.environ.get("DISPLAY")
@@ -404,17 +405,15 @@ class ResidualsPSD(ResidualPlot):
 
         axs[0].set_title(titles_cfg.get("ra", "Right Ascension PSD"))
         axs[1].set_title(titles_cfg.get("dec", "Declination PSD"))
-        axs[0].legend(
-            ncols=legend_ncols, loc="upper center", bbox_to_anchor=(legend_bbox_x, legend_bbox_y)
-        )
-        axs[1].legend(
-            ncols=legend_ncols, loc="upper center", bbox_to_anchor=(legend_bbox_x, legend_bbox_y)
-        )
-        fig.suptitle(
-            titles_cfg.get("suptitle", f"Residual PSD for {target_name}").format(
-                target_name=target_name
+        for ax in axs:
+            add_axes_legend(
+                ax,
+                plot_cfg,
+                ncols=legend_ncols,
+                loc="upper center",
+                bbox_to_anchor=(legend_bbox_x, legend_bbox_y),
             )
-        )
-        fig.set_tight_layout(True)
+        _set_suptitle(fig, titles_cfg.get("suptitle", "").format(target_name=target_name))
+        finalize_layout(fig)
 
         return fig, axs

@@ -1,0 +1,90 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_simulation_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name weighting_sensitivity_ground_based/fig_equinoctial_difference``.
+#
+# The figure differences the two modified equinoctial states the estimation
+# stage saved into the final-iteration result: the fitted Triton state minus the
+# kernel (SPICE) one.  ``jacobson2009`` defines ``Triton Spice`` as
+# ``direct_spice`` with ``use_body_name: Triton``, so the two variables are the
+# same body read from the kernel and from the fit, and their difference is the
+# fit's departure from the kernel ephemeris expressed in equinoctial elements.
+#
+# This is the equinoctial counterpart of ``fig_rsw_difference``: the RSW figure
+# decomposes the same departure into the radial/transverse/cross-track frame,
+# which is a local, orbit-relative view; the equinoctial elements are the
+# orbit-averaged view, so a slow secular drift shows up as a trend in ``p``,
+# ``h`` and ``k`` instead of as an oscillation.
+#
+# ``dependent_variable_index: 5`` selects the minuend and
+# ``comparison_dependent_variable_index: 4`` the subtrahend, from the six
+# variables ``conf/weighting_sensitivity_ground_based/estimation.yaml`` declares, in that
+# order:
+#   0 keplerian_state(Triton Spice)   1 keplerian_state(Triton)
+#   2 relative_position               3 relative_velocity
+#   4 modified_equinoctial_state(Triton Spice)   <- reference (SPICE)
+#   5 modified_equinoctial_state(Triton)         <- comparison (fitted)
+#
+# The figure composes the estimation config, so the kernels are the ones the fit
+# used and the environment is the one the trajectory was propagated in.
+
+defaults:
+  - /weighting_sensitivity_ground_based: estimation
+  - _self_
+
+plotter: "DifferencedDependentVariables"
+dependent_variable_index: 5
+comparison_dependent_variable_index: 4
+# The final-iteration trajectory the estimation stage saved.  The rule overrides
+# it with the path of its input.
+simulation_result: null
+# All six panels share one A4 page.  ``paper_size`` is the size of the whole
+# figure, not of each panel.
+figure:
+  paper_size: full
+styling:
+  colors: ["black"]
+  # Reduce each series to its moving-window maximum before drawing it.  The
+  # semi-latus rectum and the two eccentricity-vector components oscillate at
+  # Triton's orbital period (5.877 d) or twice it, so over this 100-year arc the
+  # raw line aliases into a solid band.  Taking the maximum of each window keeps
+  # the peak of every cycle - how far the fit departs from the kernel - and
+  # collapses the band to one line.  This is the setting
+  # ``fig_rsw_difference.yaml`` uses for the same reason.
+  envelope_days: 30.0
+  envelope_mode: "max"
+  envelope_alpha: 0.25
+# One series, so a legend would only repeat the suptitle.  The plotter names
+# its single comparison "Comparison 0", which says nothing.
+legend:
+  enabled: false
+titles:
+  suptitle: "Propagated minus SPICE Modified Equinoctial State of {associated_body} w.r.t. {secondary_body}"
+  component_0: '$\Delta$ Semi-latus Rectum'
+  component_1: '$\Delta$ f (eccentricity vector, cos)'
+  component_2: '$\Delta$ g (eccentricity vector, sin)'
+  component_3: '$\Delta$ h (inclination vector, cos)'
+  component_4: '$\Delta$ k (inclination vector, sin)'
+  component_5: '$\Delta$ L (true longitude)'
+axes:
+  x_label: "Epoch"
+  # Only L is an angle; p, f, g, h and k are not, so only panel 5 is wrapped.
+  wrap_components: [5]
+  # One unit per element, in TudatPy's saved order: p, f, g, h, k, L.
+  y_label:
+    - "[m]"
+    - "[-]"
+    - "[-]"
+    - "[-]"
+    - "[-]"
+    - "[rad]"
+  hover_x_label: "Epoch"
+  hover_y_label:
+    - '$\Delta$ Semi-latus Rectum [m]'
+    - '$\Delta$ f (eccentricity vector, cos)'
+    - '$\Delta$ g (eccentricity vector, sin)'
+    - '$\Delta$ h (inclination vector, cos)'
+    - '$\Delta$ k (inclination vector, sin)'
+    - '$\Delta$ L (true longitude) [rad]'

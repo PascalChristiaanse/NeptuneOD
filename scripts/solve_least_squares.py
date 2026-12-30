@@ -15,7 +15,7 @@ from tudatpy.estimation import observations as obs
 from tudatpy.estimation.observations_setup import observations_simulation_settings as obs_sim_setup
 from tudatpy.util import redirect_std
 
-from orbitdet.analysis import ObservationAccess
+from orbitdet.analysis.access import ObservationAccess
 from orbitdet.data import KernelManager
 from orbitdet.estimation import get_apriori_covariance_matrix, get_estimatable_parameters
 from orbitdet.observations import OutlierEngine, WeightEngine, create_observation_collection
@@ -33,6 +33,7 @@ from orbitdet.simulation import (
 )
 from orbitdet.utility import save_tudat_object
 from orbitdet.visualization import (
+    CovarianceCorrelationPairGrid,
     CovarianceEllipses,
     GaiaTransitErrorComponents,
     MahalanobisResiduals,
@@ -275,33 +276,9 @@ def main(cfg: DictConfig):
     else:
         logger.info("Weighting disabled.")
 
-    # Plot weight clusters if weighting was applied
-    if weighting_cfg is not None and weighting_cfg.get("enabled", False):
-        from orbitdet.analysis.tables import WeightSummary
-
-        summary_cfg = OmegaConf.select(cfg, "weighting.summary", default=None)
-        extra_columns = list(summary_cfg.get("columns", [])) if summary_cfg else []
-        to_unit = summary_cfg.get("unit", "arcsec") if summary_cfg else "arcsec"
-
-        for suffix, by in (
-            ("source", ("source_set_id",)),
-            ("cluster", ("source_set_id", "cluster_id")),
-        ):
-            summary = WeightSummary(
-                access,
-                weights=weights_df,
-                by=by,
-                columns=extra_columns,
-                to_unit=to_unit,
-                name=f"weight_summary_{suffix}",
-            )
-            table = summary.build()
-            if table.empty:
-                logger.info("Weight summary (%s) is empty; skipping.", suffix)
-                continue
-            logger.info("Weight summary (%s):\n%s", suffix, summary.to_string(table))
-            (output_dir / f"weight_summary_{suffix}.tex").write_text(summary.to_latex(table))
-        logger.info("Weight summary tables saved to %s", output_dir)
+    # The weight summary tables are written by the weighting-sensitivity chapter,
+    # which reads the same weights from the collection rather than from this
+    # script's in-memory report.
 
     access.collection = observations
     access.refresh()
@@ -574,6 +551,12 @@ def main(cfg: DictConfig):
         CovarianceEllipses(cfg.figures.covariance_ellipses, estimation_output, bodies, ctx).plot()
     except Exception as e:
         logger.warning("Failed to plot covariance ellipses: %s", e)
+    try:
+        CovarianceCorrelationPairGrid(
+            cfg.figures.covariance_correlation_pairgrid, estimation_output, bodies, ctx
+        ).plot()
+    except Exception as e:
+        logger.warning("Failed to plot covariance/correlation pair grid: %s", e)
     RSWDistance(
         cfg.figures.postfit_rsw,
         final_result.propagation_results,

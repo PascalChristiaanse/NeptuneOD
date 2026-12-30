@@ -175,3 +175,53 @@ class TestLayeredWeightCompute:
         weights, df = strategy.compute_weights(obs_set, clusters, "689", 0.001)
         assert weights.shape == (0,)
         assert df.empty
+
+
+class TestLayeredWeightSigmaScale:
+    """``sigma_scale`` multiplies every resolved sigma before inversion."""
+
+    def _weights(self, sigma_scale):
+        strategy = LayeredWeight(
+            layers=[
+                {
+                    "level": "section",
+                    "mode": "fixed",
+                    "sigmas": {"pre_encounter": 1.0, "post_encounter": 4.0},
+                },
+            ],
+            combine="geometric",
+            sigma_scale=sigma_scale,
+        )
+        residuals = np.full((4, 2), 1e-6)
+        obs_set = _make_obs_set([0.0, 1.0, 2.0, 100.0], residuals)
+        weights, _df = strategy.compute_weights(
+            obs_set, _two_layer_groups("Voyager 2"), "Voyager 2", 0.001
+        )
+        return weights
+
+    def test_scale_one_is_the_nominal_weight(self):
+        arcsec_to_rad = np.pi / (180.0 * 3600.0)
+        weights = self._weights(1.0)
+        assert weights[0] == pytest.approx(1.0 / (1.0 * arcsec_to_rad) ** 2)
+        assert weights[6] == pytest.approx(1.0 / (4.0 * arcsec_to_rad) ** 2)
+
+    def test_scale_deflates_the_weight_by_its_square(self):
+        nominal = self._weights(1.0)
+        for scale in (0.5, 1.5):
+            scaled = self._weights(scale)
+            # A sigma multiplied by s gives a weight divided by s**2.
+            assert scaled[0] == pytest.approx(nominal[0] / scale**2)
+            assert scaled[6] == pytest.approx(nominal[6] / scale**2)
+
+    def test_scale_is_relative_so_the_section_ratio_survives(self):
+        """Scaling every sigma leaves the pre/post weight ratio unchanged."""
+        for scale in (0.5, 1.0, 1.5):
+            weights = self._weights(scale)
+            assert weights[0] / weights[6] == pytest.approx(16.0)
+
+    def test_non_positive_scale_is_rejected(self):
+        with pytest.raises(ValueError, match="sigma_scale"):
+            LayeredWeight(
+                layers=[{"level": "section", "mode": "fixed", "sigmas": {"pre_encounter": 1.0}}],
+                sigma_scale=0.0,
+            )

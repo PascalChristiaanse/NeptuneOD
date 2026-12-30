@@ -1,7 +1,6 @@
 # @package _global_
 
 integrator_convergence:
-  output_file: "integrator_convergence.pdf"
   figure:
     width: 14
     height: 10

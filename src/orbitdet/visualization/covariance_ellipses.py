@@ -6,6 +6,7 @@ from tudatpy.dynamics import environment as env
 from tudatpy.estimation import estimation_analysis as est_an
 
 from orbitdet.reproducibility import RuntimeContext
+from orbitdet.visualization.base import _set_suptitle
 from orbitdet.visualization.estimation_base import EstimationPlot, _cfg_get
 
 
@@ -100,6 +101,7 @@ class CovarianceEllipses(EstimationPlot):
     """
 
     requires_environment = True
+    uses_parameter_names = True
 
     def __init__(
         self,
@@ -245,9 +247,9 @@ class CovarianceEllipses(EstimationPlot):
         condition_index = np.where(np.isfinite(condition_index), condition_index, np.inf)
 
         # Build tables at the bottom of the figure
-        fig.suptitle(
-            f"Pairwise Uncertainty Ellipses ({n_sigma}σ)"
-            + (" [RSW frame]" if rotate_to_rsw else " [Inertial frame]"),
+        _set_suptitle(
+            fig,
+            _cfg_get(plot_cfg, "titles", "suptitle", default=""),
             fontsize=14,
             y=0.98,
         )

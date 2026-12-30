@@ -1,0 +1,24 @@
+# @package _global_
+
+defaults:
+  - /chapter_5/modern_ground_based_observations
+  - /dynamics: jacobson2009
+  - /kernels: jacobson2009
+  - /logging: default
+  - _self_
+
+seed: 42
+propagation:
+  set_integrated_result: true
+
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+
+start_date: 1960-1-1T12:00:00
+end_date: 2026-1-1T12:00:00
+initial_epoch: 1989-08-25T12:00:00

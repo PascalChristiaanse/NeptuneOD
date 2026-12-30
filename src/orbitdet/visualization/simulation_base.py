@@ -37,7 +37,7 @@ def _cfg_get(cfg, *keys, default=None):
 
 
 def _output_name(cfg) -> str | None:
-    """Derive the output stem from the config's ``output_file``, if present."""
+    """Derive the output stem from ``output_file``, if the rule supplied one."""
     output_file = _cfg_get(cfg, "output_file", default=None)
     if not output_file:
         return None
@@ -58,7 +58,8 @@ class SimulationPlot(Plot):
     ----------
     cfg : DictConfig
         The figure's own configuration block (the contents of
-        ``conf/figures/<name>.yaml``).  ``output_file`` names the output.
+        ``conf/figures/<name>.yaml``).  ``output_file``, when the rule passes
+        it, names the output.
     result : prop.SimulationResults
         The propagation result to plot.  An object exposing a
         ``propagation_results`` attribute (e.g. an ``EstimationOutput``) is also

@@ -1,0 +1,5 @@
+# @package _global_
+defaults:
+  - /datasets/gaia_proteus@datasets.gaia_proteus
+
+name: "Gaia Proteus Data"

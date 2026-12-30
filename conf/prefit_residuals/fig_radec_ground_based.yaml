@@ -1,0 +1,65 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name prefit_residuals/fig_radec_ground_based``.  The base supplies
+# logging, the seed and the artifact defaults; the keys below describe this
+# figure.
+#
+# The collection holds the NSDB ground-based astrometry only, so every point in
+# this figure is a ground station.  Voyager 2 and Gaia have their own figures.
+#
+# The legend carries one entry per observatory, and the chapter-5 collection has
+# nine of them, so it runs in three columns.  The figure uses constrained layout,
+# which measures the legend and shrinks the panels to make room for it.
+
+defaults:
+  - /figures/_residuals
+  - _oppositions
+  - _self_
+
+plotter: "Residuals"
+# Standard-frame column(s) the series are grouped by (colour/marker/legend).
+group_by: "observatory_code"
+# The residuals are the per-source ones: this collection is reduced against
+# NEP097 with the chapter-5 dynamics (``jacobson2009``), which is what a pre-fit
+# residual means in this chapter.  The rule overrides both paths with its inputs.
+observations: "results/prefit_residuals/ground_based/prefit/observations.tudat"
+standard_frame: "results/prefit_residuals/ground_based/prefit/standard_frame.parquet"
+# The post-rejection collection.  ``plot_outliers: false`` can only drop the
+# rejected rows if the access layer knows which they are, and it learns that by
+# diffing this collection against the one the residuals were computed from: a
+# collection that never saw the rejection marks every row accepted, so the flag
+# would filter nothing and the discarded observations would still be drawn.
+#
+# The rejection runs on the combined collection, with the estimation stage's
+# dynamics, so the rows it removed are the rows the *fit* discarded.  That is the
+# set this figure must hide, even though the residuals drawn here are the
+# NEP097 ones: a point can be far from NEP097 and still fit the trajectory well,
+# and such a point is not an outlier by the fit's own criterion.
+filtered_observations: "results/prefit_residuals/combined/outlier_rejection/filtered_observations.tudat"
+# The discarded observations are not drawn here.  They are the subject of
+# ``fig_outlier_rejection``, which overlays them as crosses; this figure is the
+# residual cloud the fit actually worked with, so a handful of far-out points
+# must not stretch its axes.
+plot_outliers: false
+figure:
+  paper_size: half_height
+titles:
+  ra: "Right Ascension"
+  dec: "Declination"
+  # suptitle: "Ground-Based Pre-Fit Residuals for {target_name} with respect to NEP097"
+axes:
+  x_label: "Epoch [Date TDB]"
+  y_label: "Residual [arcsec]"
+  unit: "arcsec"   # Display unit for residuals: "arcsec" or "mas"
+  hover_x_label: "Epoch [Date TDB]"
+  hover_y_label: "Residual [arcsec]"
+styling:
+  palette: "tol_muted"
+  marker_size: 30
+legend:
+  ncols: 2
+  position: "bottom"
+

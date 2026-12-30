@@ -1,0 +1,79 @@
+# @package _global_
+
+# Base for the parameter-sweep estimation configs.
+#
+# The sweep fits the same experiment the initial state estimation stage fits -
+# the same dynamics, kernels, epochs and dependent variables - but it is a
+# separate stage, so it owns its own base rather than composing
+# ``/initial_state_estimation: estimation_pole_models``.  Composing that group
+# made every sweep fit a declared consumer of another chapter's config file, so
+# editing it invalidated all the fits even when the edit could not change them.
+#
+# The values below are the ones the initial state estimation config sets.  They
+# are duplicated deliberately: the two stages are separate experiments that
+# happen to start from the same setup, and a change to one should not silently
+# re-run the other.  If a change *should* apply to both, edit both files - the
+# duplication is the price of the stages being independent.
+#
+# It deliberately composes NO figure configs: the estimation stage saves the
+# EstimationOutput and nothing else, and the figures are separate rules.
+
+defaults:
+  - /dynamics: jacobson2009
+  - /kernels: jacobson2009
+  - /parameters: initial_state
+  - /logging: default
+  - _self_
+
+seed: 42
+
+# Hydra settings.  The run directory is pinned by the rule, so the default here
+# only matters for a standalone run.
+hydra:
+  run:
+    dir: results/parameter_sweeps/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+
+# The observation collection the fits consume, written by
+# ``generate_parameter_sweep_observations``.  Snakemake overrides both with the
+# paths of the rule's inputs.
+observations: "results/parameter_sweeps/observation_collection/observations.tudat"
+standard_frame: "results/parameter_sweeps/observation_collection/standard_frame.parquet"
+
+# The estimator's propagator does not need a stored integrated result.
+propagation:
+  set_integrated_result: false
+
+# Time settings.  The arc must cover the observation period plus at least a year
+# on each side: the propagated ephemeris is a high-order Lagrange interpolation,
+# which diverges near the edge of its tabulation.  The observations span
+# 1901-01-01 .. 2026-12-31, so the arc runs 1900 .. 2028 (1900 is the earliest
+# start that still clears de421's Jupiter coverage, which begins 1899-07-28).
+# ``solve_estimation`` enforces this margin and fails loudly if it is violated.
+start_date: 1900-1-1T12:00:00
+end_date: 2028-1-1T12:00:00
+initial_epoch: 1989-08-25T00:00:00
+
+# Estimation settings.  The parameter set itself comes from
+# ``/parameters: initial_state`` and is overridden per run by the rule.
+estimation:
+  max_iterations: 8
+  max_iterations_without_improvement: 3
+  minimum_residual_change: 1.0
+
+# Saved into the final-iteration result, so the RSW figures can select one by
+# index.  Index 2 is ``relative_position(Triton Spice, Triton)``.
+dependent_variables:
+  - type: keplerian_state
+    body: "Triton Spice"
+    central_body: "Neptune"
+  - type: keplerian_state
+    body: "Triton"
+    central_body: "Neptune"
+  - type: relative_position
+    body: "Triton Spice"
+    secondary_body: "Triton"
+  - type: relative_velocity
+    body: "Triton Spice"
+    secondary_body: "Triton"

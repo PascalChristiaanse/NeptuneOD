@@ -1,0 +1,57 @@
+# Table: random and systematic error components of the ground-based residuals.
+#
+# The ground-based sets are the largest and most heterogeneous sample: nine
+# observatories spanning two centuries, with a median cadence of about a minute
+# inside a night and months between nights.  The 8 h gap is the one the weighting
+# uses for its timeframes, so a cluster here is the same unit the fit partitions
+# on.
+#
+# ``by: source_set_id`` reports one block of rows per dataset rather than one
+# pooled block.  Pooling would be wrong here: the 22 datasets have different
+# cadences and different error budgets, so a pooled systematic term would describe
+# the spread *between* datasets rather than within one.  The displayed names come
+# from the shared ``_source_labels`` mapping, so this table and the pre-fit
+# residual summary name a source identically.
+#
+# ``basis: radec`` because the ground-based astrometry is reduced RA/Dec and
+# records no scan angle.  The components are therefore the canonical
+# ``(alpha, delta)`` pair, not a scan-frame pair - which is why this table is not
+# directly comparable with the Gaia one.
+
+defaults:
+  - _transit_error_components
+  - ../tables/_source_labels
+  - _self_
+
+output_file: "transit_error_components_ground_based"
+
+basis: "radec"
+transit_gap_seconds: 28800.0
+
+# One block of rows per dataset, named through ``source_labels``.
+by: "source_set_id"
+
+# The pre-fit collections never had outlier rejection applied, so they carry no
+# ``rejected`` flag and every row contributes.  The flag is kept for the case
+# where a rule passes a filtered collection alongside.
+include_rejected: false
+
+to_unit: "arcsec"
+
+# The shared base selects the pooled columns; the source already names each
+# block, so the label is carried through rather than derived from a group key.
+columns:
+  - name: "source"
+  - name: "component"
+  - name: "n_observations"
+  - name: "n_transits"
+  - name: "random"
+  - name: "systematic"
+
+writer:
+  caption: "Random and systematic error components of the ground-based pre-fit residuals, per dataset."
+  label: "tab:transit_error_components_ground_based"
+  headers:
+    source: "Source"
+  alignments:
+    source: "l"

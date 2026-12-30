@@ -1,0 +1,18 @@
+# @package _global_
+
+# Weighting sensitivity: per-timeframe (``timeframe``) scheme under test.
+#
+# See ``id.yaml`` for why the Gaia/Voyager overrides are inherited and why
+# ``min_sigma_arcsec`` and the clustering are held fixed across the three
+# schemes.
+
+weighting:
+  min_sigma_arcsec: 0.005
+  default:
+    strategy:
+      type: timeframe
+  clustering:
+    levels:
+      - type: timeframe
+        gap_threshold_hours: 8.0
+        min_obs_per_frame: 1

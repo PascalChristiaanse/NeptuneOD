@@ -1,0 +1,21 @@
+# @package _global_
+
+# GM sweep variant B: DE440 Neptune planet only.
+#
+#   field GM = BODY899 = 6835103.145462294 km^3/s^2
+#   includes = the planet, nothing else
+#   excludes = Triton, the inner moons, Nereid, the irregular satellites
+#   effective GM (+ BODY801) = 6836531.640925 km^3/s^2  (+4.540 vs BODY8)
+#
+# The physically clean baseline: every satellite is a separate body, so nothing
+# is counted twice.  This is what the field should be if the moons are modelled
+# explicitly (or omitted entirely and accepted as a known deficiency).
+
+defaults:
+  - /dynamics/jacobson2009_gm_sweep
+  - _self_
+
+bodies_to_create:
+  Neptune:
+    gravity:
+      gravitational_parameter: 6835103.145462294e9

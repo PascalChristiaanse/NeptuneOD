@@ -1,0 +1,26 @@
+# @package _global_
+
+# GM sweep variant E: DE440 planet plus the inner moons.
+#
+#   field GM = BODY899 + Sum(inner) = 6835106.330562294 km^3/s^2
+#   includes = planet + the seven inner moons
+#   excludes = Triton, Nereid, the irregular satellites
+#   effective GM (+ BODY801) = 6836534.826025 km^3/s^2  (+7.725 vs BODY8)
+#
+# The "absorb the inner moons" model: their combined mass is folded into the
+# central field instead of being modelled.  This is the variant that most
+# directly tests the question "can we fix the base case by adding the inner
+# moons to Neptune's GM?".
+#
+# It is not self-consistent: Nereid and the five irregular satellites are still
+# missing from the field, so the effective GM overshoots BODY8 by 7.7 km^3/s^2.
+# Variant C is the self-consistent version.
+
+defaults:
+  - /dynamics/jacobson2009_gm_sweep
+  - _self_
+
+bodies_to_create:
+  Neptune:
+    gravity:
+      gravitational_parameter: 6835106.330562294e9

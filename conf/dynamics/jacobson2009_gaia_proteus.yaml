@@ -1,0 +1,34 @@
+# @package _global_
+
+# The chapter-5 dynamical model plus the Proteus and Gaia bodies.
+#
+# This is the Proteus counterpart of ``jacobson2009_gaia``: the same Neptune
+# system, with the observed body and the observer added as the two link ends the
+# Gaia observation model resolves.
+#
+# Proteus's ephemeris is ``direct_spice`` rather than the ``interpolated_spice``
+# Triton uses.  Triton is interpolated because it is the *propagated* body and
+# the fit needs a tabulated history it can interrogate cheaply; Proteus is not
+# propagated here, and the residuals are meant to be taken against the kernel
+# ephemeris itself.  Interpolating would fold a Lagrange approximation into the
+# reference the residuals are measured from, which is exactly what the stage is
+# trying to report.
+#
+# Proteus carries no gravity model: ``gm_de440.tpc`` has no GM for it, so it
+# cannot be a perturber or a propagated body.  It is a link end only.
+
+defaults:
+  - /dynamics/jacobson2009
+  - _self_
+
+bodies_to_create:
+  Proteus:
+    ephemeris:
+      type: "direct_spice"
+  Gaia:
+    ephemeris:
+      type: "tabulated_from_gaia"
+      # Gaia source_id for Proteus (from the Gaia DR4 archive).
+      source_ids: [-4293959288]
+      geocentric: True
+      filter_outcomes: false

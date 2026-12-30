@@ -1,0 +1,30 @@
+# @package _global_
+
+# Config for ``scripts/apply_outlier_rejection.py``.
+#
+# The stage applies the configured outlier-rejection strategies directly to a
+# collection that already carries its pre-fit residuals.  It needs no
+# environment, no SPICE kernels and no estimation run: the current strategies
+# read the stored residuals and the standard-frame columns only.
+#
+# The rule selects this config with ``--config-name apply_outlier_rejection``
+# and overrides ``observations`` and ``standard_frame`` with its inputs.
+
+defaults:
+  - /outlier_rejection: per_set_thresholds
+  - /logging: default
+  - _self_
+
+seed: 42
+
+# The collection carrying the pre-fit residuals, and the standard frame it was
+# built from.  The rule overrides both with the paths of its inputs.
+observations: "results/prefit_residuals/voyager/prefit/observations.tudat"
+standard_frame: "results/prefit_residuals/voyager/prefit/standard_frame.parquet"
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false

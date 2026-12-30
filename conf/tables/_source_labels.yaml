@@ -1,0 +1,44 @@
+# @package _global_
+
+# Displayed source names, keyed by ``source_set_id``.
+#
+# This is an *override* map, not the authority.  A table or figure that names a
+# source reads the parsed ``reference_key`` first - the APA in-text citation the
+# descriptor states, e.g. ``Veiga & Vieira Martins (1996)`` - and only falls back
+# to this file.  So an entry belongs here only when the descriptor states no
+# author for the parser to cite, which is the case for eleven sources:
+#
+#   nm0016  "Communication from the observers" - no author, no year
+#   nm0056  the descriptor opens with the year; a USNO volume
+#   nm0058  the descriptor opens with the year; Greenwich Royal Observatory
+#   nm0059  the descriptor opens with the year; Greenwich Royal Observatory
+#   nm0064  the descriptor opens with the year; Greenwich Royal Observatory
+#   nm0079  a URL to the Planetary Ephemeris Data page - no author
+#   nm0084  the descriptor states no year, so the parser cannot date it
+#   nm0091  no bibliography entry at all
+#   nm0089  "The data were taken from Gaia Archive" - no author
+#   nm0090  the same in-preparation paper as nm0091, which states no author
+#   gaia_triton  the Gaia archive serves no bibliography
+#   voyager_triton  the Voyager tables are hand-transcribed
+#
+# Everything else is derived, so a dataset added to a collection names itself
+# without this file being edited.  The years below come from the dataset config's
+# ``dates`` block or the article id where the descriptor states none.
+#
+# The values are plain text.  The LaTeX writer escapes the ampersand itself, so
+# a table and a figure legend read the same string and neither needs to unescape
+# it.
+
+source_labels:
+  gaia_triton: "Gaia Collaboration (2018)"
+  nm0016: "Observers (1990)"
+  nm0056: "USNO (1875)"
+  nm0058: "Greenwich Obs. (1899)"
+  nm0059: "Greenwich Obs. (1900)"
+  nm0064: "Greenwich Obs. (1913)"
+  nm0079: "Table Mountain Obs. (2012)"
+  nm0084: "Yan et al. (2021)"
+  nm0089: "Gaia Archive (2019)"
+  nm0090: "Yan et al. (2024)"
+  nm0091: "Yan et al. (2024)"
+  voyager_triton: "Voyager 2 (1989)"

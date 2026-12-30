@@ -1,0 +1,65 @@
+# @package _global_
+
+# Jacobson (2009) Neptune model with the inner moons interior to Triton
+# added as explicit point masses.
+#
+# Values from Orbits and resonances of the regular moons of Neptune
+# Brozovic et al. (2020) Table 5. Fitted GM, converted to SI.
+
+defaults:
+  - /dynamics/jacobson2009
+  - _self_
+
+# This model is stiff: the inner moons are resolved as explicit point masses,
+# and the fastest (Naiad, T = 25 454 s) is under-sampled by any step the smooth
+# models tolerate.  RKF108 at 7200 s was measured against an RKF1210 @ 7200 s
+# benchmark over the full 36-year arc at 172 m RMS, comfortably inside the
+# 14 km tolerance.  BulirschStoer is not used here: its extrapolation does not
+# pay off on a stiff model.
+integrator:
+  type: "RKF108"
+  fixed_step_size: 7200
+
+bodies_to_create:
+  Naiad:
+    ephemeris:
+      type: "direct_spice"
+    gravity:
+      type: central_explicit
+      gravitational_parameter: 8e+06
+  Thalassa:
+    ephemeris:
+      type: "direct_spice"
+    gravity:
+      type: central_explicit
+      gravitational_parameter: 2.36e+07
+  Despina:
+    ephemeris:
+      type: "direct_spice"
+    gravity:
+      type: central_explicit
+      gravitational_parameter: 1.179e+08
+  Galatea:
+    ephemeris:
+      type: "direct_spice"
+    gravity:
+      type: central_explicit
+      gravitational_parameter: 1.905e+08
+  Larissa:
+    ephemeris:
+      type: "direct_spice"
+    gravity:
+      type: central_explicit
+      gravitational_parameter: 2.551e+08
+  Hippocamp:
+    ephemeris:
+      type: "direct_spice"
+    gravity:
+      type: central_explicit
+      gravitational_parameter: 1.4e+06
+  Proteus:
+    ephemeris:
+      type: "direct_spice"
+    gravity:
+      type: central_explicit
+      gravitational_parameter: 2.5886e+09

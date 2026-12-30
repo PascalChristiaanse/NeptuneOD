@@ -16,6 +16,8 @@ class ParameterCorrelationHeatmap(EstimationPlot):
         The estimation output whose correlation matrix is plotted.
     """
 
+    uses_parameter_names = True
+
     def _make_figure(self):
         plot_cfg = self.cfg
         estimation_output = self.estimation_output
@@ -58,9 +60,13 @@ class ParameterCorrelationHeatmap(EstimationPlot):
                         fontsize=9,
                     )
 
-        ax.set_title("Parameter Correlation Heatmap")
+        ax.set_title(_cfg_get(plot_cfg, "titles", "suptitle", default=""))
         ax.set_xlabel("Parameter")
         ax.set_ylabel("Parameter")
 
-        plt.tight_layout()
+        # Keep the constrained layout engine the journal style installs.  The
+        # colorbar is created through that engine's gridspec, so switching to
+        # tight layout here would raise (matplotlib refuses to swap engines once
+        # a colorbar exists).
+        fig.set_layout_engine("constrained")
         return fig, ax

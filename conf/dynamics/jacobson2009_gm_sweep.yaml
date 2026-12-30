@@ -1,0 +1,48 @@
+# @package _global_
+
+# Jacobson (2009) Neptune gravity field with the GM as the single free variable.
+#
+# This is the shared base for the interior-moon GM sweep.  Every config in the
+# family is identical except for
+# ``bodies_to_create.Neptune.gravity.gravitational_parameter``: same J2/J4, same
+# reference radius, same rotation model, same kernels.  The inner moons are NOT
+# modelled here -- no point masses and no quadrupole augmentation -- so the GM is
+# the only handle the model has on their combined mass.  That is the point of the
+# sweep: it isolates how much of Triton's phase error a GM choice can absorb.
+#
+# The default below is the DE440 planet-only value (variant B).  Each sibling
+# config overrides it; see the header of each for the bookkeeping.
+#
+# Reference values, km^3/s^2 (all from the gm_de440.tpc kernel unless noted):
+#
+#   BODY8   = 6836527.100580397   Neptune system: planet + every satellite
+#   BODY899 = 6835103.145462294   Neptune planet only
+#   BODY801 = 1428.495463         Triton
+#   Sum(inner) = 3.1851           Naiad + Thalassa + Despina + Galatea +
+#                                 Larissa + Hippocamp + Proteus (config values)
+#
+# TudatPy applies the central body's GM and the propagated body's GM separately,
+# so Triton's GM must be subtracted from any system GM to avoid counting it
+# twice.  The "effective" two-body GM governing Triton's orbit is therefore
+# ``field GM + BODY801``.
+
+defaults:
+  - /dynamics/jacobson2009
+  - _self_
+
+bodies_to_create:
+  Neptune:
+    ephemeris:
+      type: "direct_spice"
+    gravity:
+      type: "spherical_harmonic_augmented"
+      # Variant B: DE440 planet only.  Overridden by every sibling config.
+      gravitational_parameter: 6835103.145462294e9
+      terms:
+        # Jacobson (2009)
+        J2: 3408.428530717952e-6
+        J4: -33.398917590066e-6
+      reference_radius: 25225000 # m, Jacobson (2009)
+      # Empty: this family isolates the GM, so J2/J4 stay at Jacobson's values
+      # and the inner moons are not folded into the quadrupole.
+      perturbing_bodies: {}

@@ -57,11 +57,22 @@ from .distribution import (
     welch_psd,
 )
 from .frames import analysis_frame
+from .periods import (
+    ANNUAL_PERIOD_DAYS,
+    GAIA_PRECESSION_PERIOD_DAYS,
+    GAIA_SPIN_PERIOD_DAYS,
+    ROTATION_PERIOD_DAYS,
+    SYNODIC_MONTH_DAYS,
+    named_periods,
+    rotation_period_days,
+)
 from .set_view import SetView
 from .statistics import (
+    DEFAULT_LJUNG_BOX_LAGS,
     aggregate,
     chi2,
     chi2_from_matrix,
+    ljung_box,
     mahalanobis,
     maximum,
     mean,
@@ -75,13 +86,35 @@ from .statistics import (
     sample_std,
     weighted_rms,
 )
+from .systematics import (
+    VARIOGRAM_MODELS,
+    AutocorrelationResult,
+    SemivariogramResult,
+    SineScanResult,
+    VariogramModel,
+    discrete_autocorrelation,
+    fit_variogram_model,
+    lag_bins,
+    lomb_scargle_false_alarm,
+    semivariogram,
+    sine_scan,
+)
 from .tables import (
-    ObservatoryResidualSummary,
-    ResidualSummary,
-    SourceResidualSummary,
+    WRITER_STYLES,
+    AATableWriter,
+    LatexTableWriter,
     Table,
-    WeightSummary,
-    coordinate_axis_labels,
+    attach_table_config,
+    build_columns,
+    build_writers,
+    escape_latex,
+    publish,
+    resolve_total,
+)
+from .transit import (
+    DEFAULT_TRANSIT_GAP_SECONDS,
+    TransitErrorComponents,
+    compute_transit_error_components,
 )
 from .views import (
     ARCSEC_PER_RADIAN,
@@ -113,6 +146,10 @@ __all__ = [
     # Clustering
     "cluster_by_gap",
     "split_by_gap",
+    # Transit decomposition
+    "TransitErrorComponents",
+    "compute_transit_error_components",
+    "DEFAULT_TRANSIT_GAP_SECONDS",
     # Covariance
     "marginal_sigmas",
     "block_sigmas",
@@ -126,6 +163,26 @@ __all__ = [
     "welch_psd",
     "lombscargle_psd",
     "find_psd_peaks",
+    # Systematics
+    "AutocorrelationResult",
+    "SemivariogramResult",
+    "SineScanResult",
+    "VariogramModel",
+    "VARIOGRAM_MODELS",
+    "discrete_autocorrelation",
+    "fit_variogram_model",
+    "semivariogram",
+    "sine_scan",
+    "lomb_scargle_false_alarm",
+    "lag_bins",
+    # Named periods
+    "ANNUAL_PERIOD_DAYS",
+    "GAIA_PRECESSION_PERIOD_DAYS",
+    "GAIA_SPIN_PERIOD_DAYS",
+    "SYNODIC_MONTH_DAYS",
+    "ROTATION_PERIOD_DAYS",
+    "named_periods",
+    "rotation_period_days",
     # Views
     "to_arcsec",
     "to_mas",
@@ -147,14 +204,21 @@ __all__ = [
     "chi2_from_matrix",
     "mahalanobis",
     "reduced_chi2",
+    "ljung_box",
+    "DEFAULT_LJUNG_BOX_LAGS",
     "aggregate",
     # Whitening
     "Whitening",
     # Tables
     "Table",
-    "ResidualSummary",
-    "SourceResidualSummary",
-    "ObservatoryResidualSummary",
-    "WeightSummary",
-    "coordinate_axis_labels",
+    "LatexTableWriter",
+    "AATableWriter",
+    "escape_latex",
+    "WRITER_STYLES",
+    "DEFAULT_STYLE",
+    "attach_table_config",
+    "build_columns",
+    "build_writers",
+    "publish",
+    "resolve_total",
 ]

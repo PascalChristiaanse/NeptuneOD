@@ -1,0 +1,142 @@
+# @package _global_
+
+# Shared block for the per-scheme weight-assignment tables.
+#
+# One table per weighting scheme, one row per source.  The three tables differ
+# only in which scheme they describe, so the caption and the label are the only
+# keys a per-scheme config sets; everything else - the column selection, the
+# formats, the alignments, the A&A typesize - is shared here so the three cannot
+# drift apart.
+#
+# A table config composes this file through its ``defaults`` list and then
+# overrides ``writer.caption`` and ``writer.label``.  ``_load_with_defaults``
+# merges the fragments first and the file's own keys last, so the per-scheme keys
+# win.
+#
+# The source derives, per source:
+#
+#   source, n_observations, n_weights, sigma_first_{min,median,max},
+#   sigma_second_{min,median,max}, reduced_chi2, ljung_box
+#
+# ``n_weights`` is the number of distinct ``(weight_first, weight_second)`` pairs
+# in the source: how many sigmas the scheme actually assigned there.  It is what
+# makes the schemes legible.  A per-file scheme assigns one sigma per file, so a
+# source's row shows one; a per-timeframe scheme assigns one per night, so the
+# same row shows the number of nights.  Two schemes can agree on the median sigma
+# and disagree by two orders of magnitude on this count.
+#
+# The sigma columns are the *marginal* sigmas the access layer derives from the
+# applied weight matrix, ``sqrt(diag(W^-1))``.  For a diagonal matrix that is
+# ``1 / sqrt(w)``; for a block-diagonal one - the Gaia transit covariance - it is
+# not, and the marginal value is the one the fit actually used.
+#
+# ``reduced_chi2`` and ``ljung_box`` score the fit's residuals against those
+# sigmas.  A scheme that assigns honest sigmas gives ``chi2 / nu ~ 1``; a scheme
+# that inflates them to absorb correlated error passes that test and fails the
+# Ljung-Box one, which is why the two are reported together.  ``chi2`` is the
+# exact ``r^T W r`` per set, so a block-diagonal weight matrix contributes its
+# correlations.  The degrees of freedom are ``2 N`` of the source: a fitted
+# parameter is constrained by every observation, so it cannot be attributed to
+# one source.
+#
+# ``select`` scopes the tabulated rows to the ground-based observations.  The Gaia
+# and Voyager 2 sets keep the fixed weighting the final ephemeris uses, so they
+# are identical across the three fits and would only dilute the comparison.
+
+source: "weight_assignment"
+
+# Reporting unit for the sigma columns.
+to_unit: "arcsec"
+
+select: "data_source == 'nsdb'"
+
+group_by: "source_set_id"
+
+columns:
+  - name: "source"
+    type: "SourceLabel"
+  - name: "n_observations"
+    type: "Count"
+  - name: "n_weights"
+    type: "DistinctCount"
+    columns:
+      - "weight_first"
+      - "weight_second"
+  - name: "sigma_first_min"
+    type: "SigmaStat"
+    column: "sigma_first_rad"
+    stat: "min"
+    unit: "arcsec"
+  - name: "sigma_first_median"
+    type: "SigmaStat"
+    column: "sigma_first_rad"
+    stat: "median"
+    unit: "arcsec"
+  - name: "sigma_first_max"
+    type: "SigmaStat"
+    column: "sigma_first_rad"
+    stat: "max"
+    unit: "arcsec"
+  - name: "sigma_second_min"
+    type: "SigmaStat"
+    column: "sigma_second_rad"
+    stat: "min"
+    unit: "arcsec"
+  - name: "sigma_second_median"
+    type: "SigmaStat"
+    column: "sigma_second_rad"
+    stat: "median"
+    unit: "arcsec"
+  - name: "sigma_second_max"
+    type: "SigmaStat"
+    column: "sigma_second_rad"
+    stat: "max"
+    unit: "arcsec"
+  # The exact chi-squared is not shown: it is the numerator of the reduced value.
+  - name: "chi2"
+    type: "Chi2"
+    hidden: true
+  - name: "reduced_chi2"
+    type: "ReducedChi2"
+    dof: "nominal"
+  - name: "ljung_box"
+    type: "LjungBox"
+    mode: "whitened"
+    # Twenty lags spans a few weeks of a nightly-cadence series, which is the
+    # scale a per-night weighting scheme operates on.
+    lags: 20
+
+writer:
+  styles:
+    - "booktabs"
+    - "aa"
+  headers:
+    source: "Source"
+    n_observations: "$N$"
+    n_weights: "$N_{w}$"
+    sigma_first_min: "$\\sigma_{\\alpha,\\min}$"
+    sigma_first_median: "$\\sigma_{\\alpha}$"
+    sigma_first_max: "$\\sigma_{\\alpha,\\max}$"
+    sigma_second_min: "$\\sigma_{\\delta,\\min}$"
+    sigma_second_median: "$\\sigma_{\\delta}$"
+    sigma_second_max: "$\\sigma_{\\delta,\\max}$"
+    reduced_chi2: "$\\chi^2_{\\nu}$"
+    ljung_box: "$Q_{20}$"
+  formats:
+    n_observations: "int"
+    n_weights: "int"
+    sigma_first_min: ".4f"
+    sigma_first_median: ".4f"
+    sigma_first_max: ".4f"
+    sigma_second_min: ".4f"
+    sigma_second_median: ".4f"
+    sigma_second_max: ".4f"
+    reduced_chi2: ".3f"
+    ljung_box: ".1f"
+  alignments:
+    source: "l"
+  notes:
+    - "Sigmas are the marginal $\\sqrt{\\mathrm{diag}(W^{-1})}$ of the applied weight matrix, in arcseconds.  $N_{w}$ is the number of distinct sigmas the scheme assigned in the source.  $\\chi^2_{\\nu}$ divides by the source's $2N$; $Q_{20}$ is the Ljung-Box statistic of the whitened residuals $L^{\\top} r$ in epoch order."
+  style_options:
+    aa:
+      typesize: "\\scriptsize"

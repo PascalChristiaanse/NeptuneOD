@@ -1,0 +1,42 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name final_ephemeris/fig_postfit_radec_ground_based``.
+#
+# The collection holds the NSDB ground-based astrometry only, so every point in
+# this figure is a ground station.  Voyager 2 and Gaia have their own figures.
+#
+# The legend carries one entry per observatory, so it runs in three columns.
+
+defaults:
+  - /figures/_residuals
+  - _self_
+
+plotter: "Residuals"
+# Standard-frame column(s) the series are grouped by (colour/marker/legend).
+group_by: "observatory_code"
+# The post-fit residuals describe the fit's *output*, so an observation the fit
+# discarded must not appear: it was not part of the solution these residuals are
+# measured against.  ``plot_outliers: false`` enforces that here rather than
+# relying on the collection having been sliced after rejection.
+plot_outliers: false
+figure:
+  paper_size: full
+titles:
+  ra: "Right Ascension"
+  dec: "Declination"
+  # suptitle: "Ground-Based Post-Fit Residuals for {target_name} with respect to NEP097"
+axes:
+  x_label: "Epoch [Date TDB]"
+  y_label: "Residual [arcsec]"
+  unit: "arcsec"   # Display unit for residuals: "arcsec" or "mas"
+  hover_x_label: "Epoch [Date TDB]"
+  hover_y_label: "Residual [arcsec]"
+styling:
+  palette: "tol_muted"
+  marker_size: 30
+legend:
+  ncols: 2
+  position: "bottom"

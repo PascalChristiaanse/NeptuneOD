@@ -1,0 +1,77 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name final_ephemeris/fig_postfit_radec_ground_based_by_source``.
+#
+# The same residuals as ``fig_postfit_radec_ground_based``, but encoding two
+# provenance columns at once: the colour says which station recorded the
+# observation and the marker shape says which academic source published it.  The
+# two questions are asked together because they are not independent - a station
+# that published several datasets (Flagstaff, Pico dos Dias, Sheshan) is one
+# series in the per-observatory figure and several here, and the reader needs
+# both at once to tell a station's own systematics from a dataset's.
+#
+# ``group_by`` selects the colour channel and ``marker_by`` the marker channel.
+# They are resolved independently: two series that share a station share a
+# colour and two that share a source share a marker, so the figure carries one
+# legend per channel rather than one per combination.
+#
+# ``source_set_id`` is the identifier the pipeline gives an academic source, so
+# grouping by it is what makes the split.  The legend would then print ``nm0008``
+# rather than a citation, so ``group_labels`` maps each identifier to the name
+# the tables use.  That mapping is composed from ``conf/tables/_source_labels``
+# rather than repeated, so the figure and the post-fit summary table cannot
+# disagree about what a source is called.
+#
+# The colour channel carries one entry per station, eight of them, which the
+# qualitative ``tol_muted`` palette covers.  The marker channel carries one entry
+# per source, twenty-two of them, which is more shapes than the marker cycle
+# holds; the shapes repeat, so a marker identifies a source only together with
+# its colour.  That is enough here because the sources are read off the legend
+# in order, and it keeps the shapes distinguishable rather than inventing
+# twenty-two near-identical ones.
+
+defaults:
+  - /figures/_residuals
+  - /tables/_source_labels
+  - _self_
+
+plotter: "Residuals"
+# Standard-frame column the colours are grouped by.
+group_by: "observatory_code"
+# Standard-frame column the marker shapes are grouped by.
+marker_by: "source_set_id"
+# Displayed name per grouping value.  The shared file is written for the tables,
+# which emit it verbatim, so its LaTeX escapes are undone for the legend.
+group_labels: ${source_labels}
+# The post-fit residuals describe the fit's *output*, so an observation the fit
+# discarded must not appear: it was not part of the solution these residuals are
+# measured against.  ``plot_outliers: false`` enforces that here rather than
+# relying on the collection having been sliced after rejection.
+plot_outliers: false
+figure:
+  paper_size: full
+titles:
+  ra: "Right Ascension"
+  dec: "Declination"
+  # suptitle: "Ground-Based Post-Fit Residuals for {target_name} with respect to NEP097"
+axes:
+  x_label: "Epoch [Date TDB]"
+  y_label: "Residual [arcsec]"
+  unit: "arcsec"   # Display unit for residuals: "arcsec" or "mas"
+  hover_x_label: "Epoch [Date TDB]"
+  hover_y_label: "Residual [arcsec]"
+styling:
+  palette: "tol_muted"
+  marker_size: 30
+legend:
+  # One legend per encoding channel, stacked below the axes.  The titles name the
+  # columns in the reader's terms rather than in the frame's.
+  titles:
+    group_by: "Observatory"
+    marker_by: "Source"
+  # Upper bound on the number of columns per legend; reduced until it fits.
+  ncols: 3
+  position: "bottom"

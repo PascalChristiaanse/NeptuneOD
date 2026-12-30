@@ -1,0 +1,17 @@
+# Table: the sigmas the scaled hybrid geometric scheme assigned, one row per source.
+#
+# The scheme combines the per-file and per-timeframe sigmas geometrically, so a
+# source's row shows the range over its nights and ``N_w`` is the number of
+# nights.  It is the scheme the final ephemeris uses, so it is the baseline the
+# other two are read against.
+
+defaults:
+  - _weights_by_source
+  - ../tables/_source_labels
+  - _self_
+
+output_file: "weights_by_source_hybrid_geometric_v2"
+
+writer:
+  caption: "Sigmas assigned by the scaled hybrid geometric weighting scheme, per ground-based source."
+  label: "tab:weights_by_source_hybrid_geometric_v2"

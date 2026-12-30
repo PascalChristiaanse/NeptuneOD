@@ -6,10 +6,12 @@ from omegaconf import DictConfig
 from tudatpy.dynamics import environment as env
 from tudatpy.dynamics import environment_setup as env_setup
 from tudatpy.interface import spice
+from tudatpy.math import interpolators
 
 from orbitdet.data.gaia import get_gaia_ephemeris
 from orbitdet.data.voyager_data import build_voyager_tabulated_state_history
 from orbitdet.reproducibility.runtime import RuntimeContext
+from orbitdet.simulation.propagation import resolve_interpolator_order
 from tudatpy import constants
 
 logger = logging.getLogger(__name__)
@@ -149,6 +151,12 @@ def _configure_ephemeris_model(
                 f"Using interpolated SPICE for {body_name} with cadence "
                 f"{settings.ephemeris.interpolator_cadance}s."
             )
+            # The tabulated data only spans the propagation window plus the
+            # coverage buffer.  Interrogating it outside that range silently
+            # extrapolates, and a high-order Lagrange polynomial diverges
+            # catastrophically there (Runge's phenomenon), producing garbage
+            # states rather than an error.  Throwing at the boundary turns that
+            # into a loud failure instead of a fit that never converges.
             body_settings.get(
                 body_name
             ).ephemeris_settings = env_setup.ephemeris.interpolated_spice(
@@ -157,6 +165,10 @@ def _configure_ephemeris_model(
                 settings.ephemeris.interpolator_cadance,
                 cfg.global_frame_origin,
                 cfg.global_frame_orientation,
+                interpolator_settings=interpolators.lagrange_interpolation(
+                    resolve_interpolator_order(cfg),
+                    boundary_interpolation=interpolators.throw_exception_at_boundary,
+                ),
             )
         case "tabulated_from_ancillary_file":
             dataset_name = str(getattr(settings.ephemeris, "source_dataset", "voyager"))
@@ -243,6 +255,22 @@ def _configure_ephemeris_model(
             raise ValueError(f"Unsupported ephemeris type for {body_name}: {ephemeris_type}")
 
 
+def _resolve_gravitational_parameter(body_name: str, parameters: DictConfig) -> float:
+    """Return a body's GM in m^3/s^2, preferring the config value over SPICE.
+
+    Some bodies have no GM in the loaded kernels and no NAIF name mapping (e.g.
+    Hippocamp), so ``spice.get_body_gravitational_parameter`` fails for them.
+    When the config supplies ``gravitational_parameter`` it is used directly;
+    otherwise the value is looked up in SPICE as before.
+
+    Both sources are in SI, so no conversion is applied here.
+    """
+    configured = getattr(parameters, "gravitational_parameter", None)
+    if configured is not None:
+        return float(configured)
+    return spice.get_body_gravitational_parameter(body_name)
+
+
 def _configure_gravity_model(
     cfg: DictConfig, body_name: str, settings: DictConfig, body_settings: env_setup.BodyListSettings
 ) -> None:
@@ -306,26 +334,30 @@ def _configure_gravity_model(
             # Emel’yanov, N.V., Kanter, A.A. Orbits of new outer planetary satellites based on
             # observations. Sol Syst Res 39, 112–123 (2005). https://doi.org/10.1007/s11208-005-0027-0
 
-            # Compute m_primary
-            m_primary = (
-                spice.get_body_gravitational_parameter(body_name) / constants.GRAVITATIONAL_CONSTANT
-            )
-            for perturbing_body in settings.gravity.perturbing_bodies:
-                m_primary += (
-                    spice.get_body_gravitational_parameter(perturbing_body)
-                    / constants.GRAVITATIONAL_CONSTANT
-                )
+            # Compute m_primary.  Each perturbing body's GM is taken from the
+            # config when given, because some moons (e.g. Hippocamp) have no
+            # GM in the loaded kernels and cannot be looked up by name.  The
+            # primary's own GM may also be overridden, for models that quote a
+            # system GM rather than the SPICE value.
+            mu_primary = _resolve_gravitational_parameter(body_name, settings.gravity)
+            m_primary = mu_primary / constants.GRAVITATIONAL_CONSTANT
+            for perturbing_body, parameters in settings.gravity.perturbing_bodies.items():
+                mu_i = _resolve_gravitational_parameter(perturbing_body, parameters)
+                m_primary += mu_i / constants.GRAVITATIONAL_CONSTANT
             logger.info(f"Computed m_primary for {body_name}: {m_primary} kg")
 
-            # Compute J2 and J4
-            ref_radius = settings.gravity.reference_radius
+            # Compute J2 and J4.  ``reference_radius`` and ``semimajor_axis``
+            # are in metres, matching the SI units TudatPy expects.
+            ref_radius = float(settings.gravity.reference_radius)
             J2 = settings.gravity.terms.J2
             J4 = settings.gravity.terms.J4
             J2_orig = J2
             J4_orig = J4
             for perturbing_body, parameters in settings.gravity.perturbing_bodies.items():
-                m_i = parameters.gravitational_parameter / constants.GRAVITATIONAL_CONSTANT
-                a_i = parameters.semimajor_axis
+                m_i = _resolve_gravitational_parameter(perturbing_body, parameters) / (
+                    constants.GRAVITATIONAL_CONSTANT
+                )
+                a_i = float(parameters.semimajor_axis)
                 J2 += (1 / 2) * (m_i / m_primary) * ((a_i / ref_radius) ** 2)
                 J4 += (-3 / 8) * (m_i / m_primary) * ((a_i / ref_radius) ** 4)
             logger.info(
@@ -339,11 +371,10 @@ def _configure_gravity_model(
             Cbar, Sbar = compute_normalized_coefficients(J2, J4)
 
             # set the gravity field settings
-            mu_N = spice.get_body_gravitational_parameter(body_name)
             body_settings.get(
                 body_name
             ).gravity_field_settings = env_setup.gravity_field.spherical_harmonic(
-                gravitational_parameter=mu_N,
+                gravitational_parameter=mu_primary,
                 reference_radius=ref_radius,
                 normalized_cosine_coefficients=Cbar,
                 normalized_sine_coefficients=Sbar,
@@ -713,8 +744,9 @@ def _setup_gravity_neptune_jacobson2009(
     Cbar[4, 0] = C40
 
     # Get GM and radius from SPICE
-    mu_N = spice.get_body_gravitational_parameter("Neptune")
-    radii_km = spice.get_body_properties("Neptune", "RADII", 3)
+    mu_N = 6836527.100580397 - 1427.598140725034 # km^3/s^2 (Neptune GM minus Triton GM)
+    mu_N = mu_N * 1e9 # Scale to SI units (m^3/s^2)
+    radii_km =  [25_225.0, 25_225.0, 25_225.0] # km (Neptune equatorial radius from Jacobson 2009)
     R_eq = radii_km[0] * 1e3  # meters (use equatorial as reference radius)
 
     body_settings.get(

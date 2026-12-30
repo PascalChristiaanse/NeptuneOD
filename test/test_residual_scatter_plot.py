@@ -89,8 +89,12 @@ class TestResidualScatter:
         fig, ax = plot._make_figure()
         # Two observatories -> two scatter series.
         assert len(ax.collections) == 2
-        labels = [t.get_text() for t in ax.get_legend().get_texts()]
-        assert "673" in labels and "689" in labels
+        # The legend is figure-level, below the axes.
+        assert len(fig.legends) == 1
+        labels = [t.get_text() for t in fig.legends[0].get_texts()]
+        # An observatory cluster is labelled "Name (code)" from the MPC catalogue.
+        assert any("(673)" in label for label in labels)
+        assert any("(689)" in label for label in labels)
         plt.close(fig)
 
     def test_group_by_argument_overrides_default(self):
@@ -148,3 +152,77 @@ class TestResidualScatter:
         plot = ResidualScatter(_cfg(group_by="not_a_column"), access)
         with pytest.raises(ValueError, match="not in the standard frame"):
             plot._make_figure()
+
+    def test_builds_under_journal_style(self):
+        """The journal style installs a constrained layout engine.
+
+        That engine builds the colourbar through its gridspec, so a plotter that
+        then forces tight layout raises ``RuntimeError``.  Building the figure
+        with the style applied guards against that regression.
+        """
+        from orbitdet.visualization.style import apply_style
+
+        saved = dict(matplotlib.rcParams)
+        try:
+            apply_style("A&A")
+            access = _access()
+            plot = ResidualScatter(_cfg(), access)
+            fig, ax = plot._make_figure()
+            assert len(fig.axes) == 2  # main axes + colourbar
+            assert type(fig.get_layout_engine()).__name__ == "ConstrainedLayoutEngine"
+            plt.close(fig)
+        finally:
+            matplotlib.rcParams.update(saved)
+
+    def test_colourbar_ticks_are_dates(self):
+        """The colour axis carries seconds since J2000, not a matplotlib date.
+
+        Formatting it as a date therefore needs the J2000 offset applied; without
+        it every tick renders as a year far outside the mission.
+        """
+        from orbitdet.visualization.residual_scatter import _format_colorbar_tick
+
+        # 2020-01-01T12:00:00 TDB is 7305.0 days after J2000.
+        seconds_since_j2000 = 7305.0 * 86400.0
+        assert _format_colorbar_tick(seconds_since_j2000) == "2020-01"
+
+
+class TestLegendColours:
+    """Colour encodes the epoch here, so a legend entry must not be tinted by it.
+
+    A proxy built from the axes' handles carries the colour of the first point of
+    its cluster, i.e. one arbitrary date.  That reads as if the series were that
+    colour, which is the opposite of what the colourbar says.
+    """
+
+    def test_legend_entries_use_the_palette(self):
+        from orbitdet.visualization.palettes import OKABE_ITO
+
+        plot = ResidualScatter(_cfg(styling={"palette": "okabe_ito"}), _access())
+        fig, ax = plot._make_figure()
+        colours = [
+            matplotlib.colors.to_rgb(handle.get_markerfacecolor())
+            for handle in fig.legends[0].legend_handles
+        ]
+        # Two series -> the first two palette entries, in order.
+        assert colours[0] == matplotlib.colors.to_rgb(OKABE_ITO[0])
+        assert colours[1] == matplotlib.colors.to_rgb(OKABE_ITO[1])
+        plt.close(fig)
+
+    def test_legend_entries_are_not_epoch_tinted(self):
+        """No entry may carry a colour from the epoch ramp."""
+        plot = ResidualScatter(_cfg(), _access())
+        fig, ax = plot._make_figure()
+        cmap = plt.get_cmap("rainbow")
+        ramp = {matplotlib.colors.to_rgb(cmap(t)) for t in np.linspace(0.0, 1.0, 256)}
+        for handle in fig.legends[0].legend_handles:
+            assert matplotlib.colors.to_rgb(handle.get_markerfacecolor()) not in ramp
+        plt.close(fig)
+
+    def test_legend_keeps_the_marker_shapes(self):
+        """The shape is what identifies a series, so it must survive the recolour."""
+        plot = ResidualScatter(_cfg(), _access())
+        fig, ax = plot._make_figure()
+        markers = [handle.get_marker() for handle in fig.legends[0].legend_handles]
+        assert len(set(markers)) == len(markers)
+        plt.close(fig)

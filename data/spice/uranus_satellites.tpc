@@ -1,0 +1,45 @@
+KPL/PCK
+
+Physical constants for the Uranian satellites that the generic planetary
+constants kernel does not carry.  pck00010.tpc has no radii for the small
+inner satellites Perdita, Mab and Cupid (725-727), nor for the outer
+irregulars (716-724) or the two provisional bodies (75051, 75052), and the
+environment builder needs them to construct the bodies at all.
+
+Radii are mean radii from the JPL satellite physical parameters table.
+The outer irregulars and the provisional bodies have no measured GM, so a
+zero is written rather than leaving the kernel silent: the example drops the
+gravity field for any body without one.
+
+\begindata
+
+   BODY725_RADII = ( 13.0  13.0  13.0 )
+   BODY726_RADII = ( 6.0   6.0   6.0  )
+   BODY727_RADII = ( 9.0   9.0   9.0  )
+
+   BODY716_RADII = ( 36.0  36.0  36.0 )
+   BODY717_RADII = ( 75.0  75.0  75.0 )
+   BODY718_RADII = ( 25.0  25.0  25.0 )
+   BODY719_RADII = ( 24.0  24.0  24.0 )
+   BODY720_RADII = ( 16.0  16.0  16.0 )
+   BODY721_RADII = ( 9.0   9.0   9.0  )
+   BODY722_RADII = ( 11.0  11.0  11.0 )
+   BODY723_RADII = ( 10.0  10.0  10.0 )
+   BODY724_RADII = ( 10.0  10.0  10.0 )
+
+   BODY75051_RADII = ( 7.0   7.0   7.0  )
+   BODY75052_RADII = ( 7.0   7.0   7.0  )
+
+   BODY716_GM = ( 0.0 )
+   BODY717_GM = ( 0.0 )
+   BODY718_GM = ( 0.0 )
+   BODY719_GM = ( 0.0 )
+   BODY720_GM = ( 0.0 )
+   BODY721_GM = ( 0.0 )
+   BODY722_GM = ( 0.0 )
+   BODY723_GM = ( 0.0 )
+   BODY724_GM = ( 0.0 )
+   BODY75051_GM = ( 0.0 )
+   BODY75052_GM = ( 0.0 )
+
+\begintext

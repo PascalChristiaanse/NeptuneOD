@@ -1,0 +1,51 @@
+# @package _global_
+
+# Weighting sensitivity (Gaia): per-set (``id``) scheme under test.
+#
+# Composed *after* ``/weighting: voyager_fixed_gaia_fixed_scan``, so the
+# ground-based default and the Voyager 2 override are inherited unchanged and
+# only the Gaia entry is replaced.  Those two sets therefore cannot contribute to
+# the differences between runs, which is what makes this a sensitivity analysis of
+# the *Gaia* weighting.
+#
+# ``id`` assigns one sigma per observation set, from that set's residual RMS.  The
+# Gaia set is a single set, so this is one sigma for all 420 observations - the
+# coarsest possible weighting, and the baseline the other schemes are read
+# against.
+#
+# ``min_sigma_arcsec`` and the clustering are held at the final-ephemeris values
+# for every scheme, so the weighting formula is the only variable.
+
+weighting:
+  min_sigma_arcsec: 0.005
+  default:
+    strategy:
+      type: hybrid_geometric_v2
+  overrides:
+    - select: "data_source == 'gaia_archive'"
+      strategy:
+        type: id
+    - select: "observatory_code == 'Voyager 2'"
+      strategy:
+        type: layered
+        combine: geometric
+        layers:
+          - level: section
+            mode: fixed
+            sigmas:
+              pre_encounter:  {ra: 1.0, dec: 1.0}
+              post_encounter: {ra: 4.0, dec: 4.0}
+      clustering:
+        levels:
+          - type: section
+            sections:
+              - {name: "pre_encounter",  start: -1e30,             end: -326688543.8172541}
+              - {name: "post_encounter", start: -326688543.8172541, end: 1e30}
+          - type: timeframe
+            gap_threshold_hours: 8.0
+            min_obs_per_frame: 1
+  clustering:
+    levels:
+      - type: timeframe
+        gap_threshold_hours: 8.0
+        min_obs_per_frame: 1

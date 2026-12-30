@@ -1,0 +1,46 @@
+# @package _global_
+
+# Weighting sensitivity (Voyager 2): the uncertainty Jacobson (1991) reports.
+#
+# The table carries ``sigma_alpha cos(delta)`` and ``sigma_delta`` per
+# observation, and ``VoyagerSource`` carries them into the standard frame's
+# ``first_uncertainty`` / ``second_uncertainty``.  This scheme inverts those
+# directly, so it is the only one that asks what the paper thinks its own errors
+# are rather than what the residuals say they are.
+#
+# ``covariance_mode: diagonal`` treats the two reported sigmas as independent
+# ``(RA, Dec)`` uncertainties, which is what the table's two columns describe.
+# The RA sigma is de-projected by ``cos(delta)`` on ingest, because the frame's
+# ``first_uncertainty`` is the sigma on raw right ascension.
+#
+# See ``id.yaml`` for why the Gaia override is inherited, why the ground-based
+# default is held fixed, and why ``min_sigma_arcsec`` and the clustering are the
+# same for every scheme.
+
+weighting:
+  min_sigma_arcsec: 0.005
+  default:
+    strategy:
+      type: hybrid_geometric_v2
+  overrides:
+    - select: "data_source == 'gaia_archive'"
+      strategy:
+        type: fixed_scan_components
+        random_along_scan_mas: 0.382
+        random_across_scan_mas: 114.0
+        systematic_along_scan_mas: 10.4
+        systematic_across_scan_mas: 103.0
+    - select: "observatory_code == 'Voyager 2'"
+      strategy:
+        type: reported
+        covariance_mode: diagonal
+      clustering:
+        levels:
+          - type: timeframe
+            gap_threshold_hours: 8.0
+            min_obs_per_frame: 1
+  clustering:
+    levels:
+      - type: timeframe
+        gap_threshold_hours: 8.0
+        min_obs_per_frame: 1

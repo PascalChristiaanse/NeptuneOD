@@ -1,0 +1,73 @@
+# @package _global_
+
+# Weighting sensitivity (Gaia): the archive's full random+systematic covariance,
+# inflated so that chi2/nu is calibrated - four parameters.
+#
+# The sibling of ``scaled_reported_2p``: same archive covariance, same global
+# calibration factor, but the covariance is kept whole rather than collapsed to
+# two marginal sigmas.  The archive decomposes its transit covariance into a
+# random (within-transit) and a systematic (transit-to-transit) part, each with
+# an along-scan and an across-scan variance; this scheme preserves all four and
+# the intra-transit correlations between the CCD crossings of one transit.
+#
+# "Four parameter" means the four components, not four free factors: chi2/nu
+# supplies one constraint, so one global factor is applied to all four.  What the
+# four parameters buy is the *structure* - the random and systematic parts keep
+# their distinct statistical behaviour (block diagonal versus fully correlated
+# within a transit) - not extra freedom in the calibration.  That structure is
+# the only difference from ``scaled_reported_2p``, which drops it.
+#
+# The factor is derived by the estimation stage: the first fit measures chi2/nu,
+# the factor sqrt(chi2/nu) is applied to every sigma, and the fit is repeated
+# once.  ``calibration`` below enables that.
+#
+# See ``per_set.yaml`` for why the ground-based and Voyager 2 overrides are
+# inherited, and why ``min_sigma_arcsec`` and the clustering are the same for
+# every scheme.
+
+weighting:
+  min_sigma_arcsec: 0.005
+  default:
+    strategy:
+      type: hybrid_geometric_v2
+  overrides:
+    - select: "data_source == 'gaia_archive'"
+      strategy:
+        type: gaia_components
+        random_scale_al: 1.0
+        random_scale_ac: 1.0
+        systematic_scale_al: 1.0
+        systematic_scale_ac: 1.0
+    - select: "observatory_code == 'Voyager 2'"
+      strategy:
+        type: layered
+        combine: geometric
+        layers:
+          - level: section
+            mode: fixed
+            sigmas:
+              pre_encounter:  {ra: 1.0, dec: 1.0}
+              post_encounter: {ra: 4.0, dec: 4.0}
+      clustering:
+        levels:
+          - type: section
+            sections:
+              - {name: "pre_encounter",  start: -1e30,             end: -326688543.8172541}
+              - {name: "post_encounter", start: -326688543.8172541, end: 1e30}
+          - type: timeframe
+            gap_threshold_hours: 8.0
+            min_obs_per_frame: 1
+  clustering:
+    levels:
+      - type: timeframe
+        gap_threshold_hours: 8.0
+        min_obs_per_frame: 1
+
+# The two-pass calibration: the first fit measures chi2/nu, the factor
+# sqrt(chi2/nu) is applied to every sigma of the scheme, and the fit is repeated
+# once.  ``select`` scopes the measurement to the Gaia rows, because the
+# ground-based and Voyager 2 sets keep the final ephemeris' weighting and would
+# otherwise dominate the chi-squared.
+calibration:
+  enabled: true
+  select: "data_source == 'gaia_archive'"

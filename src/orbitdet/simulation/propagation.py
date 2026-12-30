@@ -174,8 +174,10 @@ def get_propagator_settings(
         dependent_variables_to_save (list): Dependent variables to save during propagation
         initial_state (list[float] | None): Optional explicit initial state for the
             propagated bodies. When provided, it is used verbatim, in
-            ``bodies_to_propagate`` order. When ``None``, the state is taken from the
-            SPICE ephemeris at ``ctx.initial_epoch``.
+            ``bodies_to_propagate`` order, and takes precedence over both the
+            configuration and SPICE. When ``None``, each body's state is taken from
+            its ``initial_state`` config entry if it has one, and from the SPICE
+            ephemeris at ``ctx.initial_epoch`` otherwise.
         propagator_type (str): Translational propagator formulation, one of
             :data:`TRANSLATIONAL_PROPAGATORS` (default ``"cowell"``). The formulation
             only changes the elements in which the equations of motion are integrated;
@@ -188,6 +190,23 @@ def get_propagator_settings(
     if initial_state is None:
         initial_state = []
         for body, settings in cfg.bodies_to_propagate.items():
+            configured_state = settings.get("initial_state")
+            if configured_state is not None:
+                # A configured state is a fixed Cartesian state in the global
+                # frame, expressed relative to the body's central body. It is
+                # used verbatim: the config is responsible for it being valid at
+                # ctx.initial_epoch.
+                logger.info(
+                    "Initial state for %s taken from configuration (central body: %s, "
+                    "frame: %s, epoch: %s).",
+                    body,
+                    settings.central_body,
+                    cfg.global_frame_orientation,
+                    ctx.initial_epoch,
+                )
+                initial_state.extend(float(value) for value in configured_state)
+                continue
+
             logger.info(
                 "Initial state for %s taken from SPICE ephemeris (central body: %s, "
                 "frame: %s, epoch: %s).",

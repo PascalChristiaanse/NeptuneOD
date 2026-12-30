@@ -1,0 +1,15 @@
+# @package _global_
+
+# GM sweep variant B: DE440 Neptune planet only.
+#
+# Same kernels, epochs and dependent variables as ``prop_base``, so the only
+# difference from the shipped base case is Neptune's GM.
+
+defaults:
+  - /interior_moon_influence/prop_base
+  - override /dynamics: jacobson2009_gm_planet_only
+  - _self_
+
+start_date: 1900-1-1T12:00:00
+end_date: 2050-1-1T12:00:00
+initial_epoch: 1989-08-25T00:00:00

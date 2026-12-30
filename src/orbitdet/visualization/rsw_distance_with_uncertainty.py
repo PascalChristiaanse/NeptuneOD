@@ -3,7 +3,12 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from orbitdet.visualization.base import _make_hover_formatter
+from orbitdet.visualization.base import (
+    _make_hover_formatter,
+    _set_suptitle,
+    add_axes_legend,
+    finalize_layout,
+)
 from orbitdet.visualization.simulation_base import ArrayPlot, _cfg_get
 
 
@@ -79,7 +84,7 @@ class RSWDistanceWithUncertainty(ArrayPlot):
             plot_cfg,
             "titles",
             "suptitle",
-            default="RSW Distance with 1-σ and 3-σ Uncertainty Envelopes",
+            default="",
         )
 
         x_label = _cfg_get(plot_cfg, "axes", "x_label", default="Epoch")
@@ -133,15 +138,15 @@ class RSWDistanceWithUncertainty(ArrayPlot):
             ax.set_title(title)
             ax.set_ylabel(y_label)
             ax.grid(True, alpha=0.3)
-            ax.legend(loc="upper right", fontsize="small")
+            add_axes_legend(ax, plot_cfg, loc="upper right", fontsize="small")
             ax.format_coord = _make_hover_formatter(hover_x_label, hover_y_label)
 
         for ax in axes[2:]:
             _configure_datetime_axis(ax)
             ax.set_xlabel(x_label)
 
-        fig.suptitle(suptitle, fontsize=14)
+        _set_suptitle(fig, suptitle, fontsize=14)
         fig.align_ylabels(axes)
-        fig.set_tight_layout(True)
+        finalize_layout(fig)
 
         return fig, axes

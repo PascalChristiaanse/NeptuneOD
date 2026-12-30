@@ -46,6 +46,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 import bs4
 import pyparsing as pp
@@ -55,8 +56,11 @@ logger = logging.getLogger(__name__)
 __all__ = [
     "NSDBRecord",
     "NSDBParser",
+    "ReferenceEntry",
+    "ReferenceRange",
     "SECTION_ALIASES",
     "FORMAT_COLUMN_SEPARATOR",
+    "apa_citation",
 ]
 
 
@@ -110,6 +114,56 @@ _BARE_YEAR = re.compile(r"^(\d{4})$")
 _PLANET_ENTRY = re.compile(r"^(\d+)\s*-\s*(.*)$")
 _YEAR = re.compile(r"\d{4}")
 
+#: ``1.`` or ``10.`` — the numbering NSDB puts in front of a bibliography entry
+#: when a dataset cites several papers.
+_REFERENCE_NUMBER = re.compile(r"^\d{1,2}\s*\.\s*")
+
+#: ``(1996)`` — the publication year of a bibliography entry. Only a
+#: parenthesised year is trusted as an entry boundary; a bare one also occurs in
+#: volume and page numbers.
+_REFERENCE_YEAR = re.compile(r"\((1[6-9]\d{2}|20\d{2})\)")
+
+#: ``Icarus. 2020. Volume 343`` — a year standing alone between periods, which is
+#: how the entries that omit the parenthesised form state theirs.
+_REFERENCE_DOTTED_YEAR = re.compile(r"(?<!\d)\.\s*(1[6-9]\d{2}|20\d{2})\s*\.")
+
+#: An ADS bibcode: ``1988AJ_____95_1562W``. Nineteen characters — a four-digit
+#: year, a five-character journal, a five-character volume, a four-character
+#: page and the initial. NSDB writes the volume and page fields with underscores
+#: where ADS uses dots, and pads them to the same width, so the shape is
+#: preserved even though the separator is not.
+_BIBCODE = re.compile(r"^\d{4}[A-Za-z&._]{5}[A-Za-z0-9._]{5}[A-Za-z0-9._]{4}[A-Za-z._]$")
+
+#: ``10.3847/1538-3881/abf121``.
+_DOI = re.compile(r"\b(10\.\d{4,9}/[^\s\"<>]+)")
+
+#: ``arXiv:2206.05561``.
+_ARXIV = re.compile(r"arXiv:\s*(\d{4}\.\d{4,5})", re.IGNORECASE)
+
+#: ``V. 120.``, ``vol. 22``, ``Volume 343`` — the volume of a journal article.
+_REFERENCE_VOLUME = re.compile(r"\b(?:V|Vol|Volume)\.?\s*(\d+)", re.IGNORECASE)
+
+#: ``P. 107-109.``, ``p. 49-61``, ``pp.339-341`` — the page range.
+_REFERENCE_PAGES = re.compile(r"\bpp?\.?\s*([A-Z]?\d+\s*[-–]\s*[A-Z]?\d+)", re.IGNORECASE)
+
+#: ``Observation from 1 to 114 - reference 1`` - the row range a descriptor
+#: attributes to one of its papers.  Four spellings occur across the corpus::
+#:
+#:     Observation from   1 to  114 - reference 1
+#:     Observations  1 - 16 : Reference 1
+#:     Observations from  1 to  7 were taken from [1]
+#:
+#: The pattern is anchored on the ``Observation(s)`` word and the
+#: ``reference``/``[N]`` tail rather than on the digits alone.  That is
+#: load-bearing: ``nm0053``'s comment block runs on into prose - ``1836-1838
+#: Moved home to "Starfield"`` - and a bare ``\d+-\d+`` would read the year 1838
+#: as a row number.
+_REFERENCE_RANGE = re.compile(
+    r"observations?\s+(?:from\s+)?(\d+)\s*(?:to|-)\s*(\d+)"
+    r"(?:\s*(?:were\s+taken\s+from|:|-)?\s*(?:reference|ref\.?|\[)\s*(\d+))",
+    re.IGNORECASE,
+)
+
 #: ``key: value``. Keys are words, spaces and periods only. The exclusion of
 #: ``-`` and ``:`` is deliberate and load-bearing: it is what stops a
 #: continuation line such as ``188 - Z6: The 60-cm Zeiss Reflector`` from being
@@ -118,10 +172,39 @@ _KEY = pp.Regex(r"[\w .]+")("key")
 _VALUE = pp.Regex(r"[^\n]*")("value")
 _FIELD = _KEY + pp.Suppress(pp.Literal(":")) + _VALUE
 
+#: A ``key: value`` line, as a plain regex. Used where a malformed line must be
+#: rejected rather than raise, which the pyparsing grammar does.
+_KEY_LINE = re.compile(r"^[\w .]+\s*:")
+
 
 # ---------------------------------------------------------------------------
 # Small helpers
 # ---------------------------------------------------------------------------
+
+
+def decode_descriptor(raw: bytes) -> str:
+    """Decode a descriptor's bytes to text.
+
+    NSDB is not consistent about encoding.  Most descriptors are UTF-8, but two
+    (``nm0017``, ``nm0018``) are cp1252, and decoding those as UTF-8 with
+    ``errors="replace"`` turns the en dash in ``(1997-2007)`` into a question
+    mark.  Both of the non-UTF-8 descriptors decode cleanly as cp1252, so that
+    is tried before falling back to replacement.
+
+    A leading byte-order mark is dropped: five descriptors carry one, and left
+    in place it would make the first heading line unrecognisable.
+
+    Args:
+        raw: The descriptor file's bytes.
+
+    Returns:
+        The decoded text.
+    """
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        text = raw.decode("cp1252", errors="replace")
+    return text.lstrip("\ufeff")
 
 
 def _as_lines(value: str | list[str] | None) -> list[str]:
@@ -193,9 +276,275 @@ def _first_int(text: str) -> int | None:
     return int(match.group()) if match else None
 
 
+#: One initial: ``R.``, ``R.C.``, ``J.-E.``, ``H.Y.``, ``C.D``, or a bare ``W``.
+#: An acronym such as ``USNO`` is deliberately not matched: it has no period and
+#: more than one letter.
+_INITIAL = re.compile(r"^(?:[A-Z]\.(?:[A-Z]\.?)*(?:-[A-Z]\.?)*|[A-Z])$")
+
+#: Initials glued to the surname with no space: ``S.M.Chanturia``, ``H.Y.Zhang``.
+_GLUED_INITIALS = re.compile(r"^((?:[A-Z]\.)+)(.+)$")
+
+#: Name suffixes that follow the initials: ``Hall A. Jr``, ``Henry III``.
+_NAME_SUFFIXES = frozenset({"jr", "jr.", "sr", "sr.", "ii", "iii", "iv"})
+
+#: ``and 25 co-authors`` - the tail of a long author list NSDB abbreviates.
+_CO_AUTHORS = re.compile(r"\s+and\s+(\d+)\s+co-authors?\s*$", re.IGNORECASE)
+
+#: ``and`` as an author separator, with or without a preceding comma.
+_AND_SEPARATOR = re.compile(r",?\s+and\s+", re.IGNORECASE)
+
+
+def _is_initials(token: str) -> bool:
+    """Return whether a token is nothing but name initials.
+
+    ``H. E`` and ``R.C.`` are initials; ``Owen`` and ``USNO`` are not.
+    """
+    parts = token.split()
+    return bool(parts) and all(_INITIAL.match(part) for part in parts)
+
+
+def _starts_new_author(token: str) -> bool:
+    """Return whether a comma-separated token begins a new author.
+
+    NSDB writes an author either as ``Surname Initials`` or as ``Surname,
+    Given``, and separates authors with the same comma.  A token that carries
+    initials - ``Vieira Martins R``, ``R.C.Qiao``, ``P. Tanga`` - is therefore a
+    new author, while a bare given name - ``Asaph``, ``William Henry Maloney`` -
+    continues the one before it.
+    """
+    if _is_initials(token) or token.lower() in _NAME_SUFFIXES:
+        return False
+    if _GLUED_INITIALS.match(token):
+        return True
+    return any(_is_initials(part) for part in token.split())
+
+
+def _author_units(authors: str) -> tuple[list[str], int]:
+    """Split an author string into one unit per author.
+
+    ``;`` and ``and`` separate authors unambiguously, so each such group is one
+    author.  A comma is ambiguous: NSDB uses it both between authors and inside
+    a name, so ``Hall, A., Jr.; Burton, H. E.`` is two authors while ``Hall,
+    Asaph, Jr`` is one.  Within a group a comma therefore only separates when
+    what follows it starts a new name, which :func:`_starts_new_author` decides.
+
+    Args:
+        authors: The author string, as :attr:`ReferenceEntry.authors` holds it.
+
+    Returns:
+        The author units, and how many further authors a ``co-authors`` tail
+        stands for (``0`` when the string states none).
+    """
+    text = re.sub(r"\s+", " ", authors).strip()
+
+    extra = 0
+    match = _CO_AUTHORS.search(text)
+    if match:
+        extra = int(match.group(1))
+        text = text[: match.start()]
+
+    units: list[str] = []
+    for group in _AND_SEPARATOR.sub("; ", text).split(";"):
+        tokens = [token.strip() for token in group.split(",") if token.strip()]
+        if not tokens:
+            continue
+        unit = tokens[0]
+        for token in tokens[1:]:
+            if _starts_new_author(token):
+                units.append(unit)
+                unit = token
+            else:
+                unit = f"{unit}, {token}"
+        units.append(unit)
+    return units, extra
+
+
+def _surname(unit: str) -> str:
+    """Return the surname an author unit is cited by.
+
+    The surname is what remains once the initials and the suffix are removed,
+    wherever they sit: ``Barnard, E. E``, ``E. E. Barnard`` and ``Barnard E. E``
+    all give ``Barnard``.  A unit whose initials are glued to the surname
+    (``S.M.Chanturia``) is split first.
+
+    Args:
+        unit: One author, as :func:`_author_units` returns it.
+
+    Returns:
+        The surname, or ``""`` when the unit holds nothing but initials.
+    """
+    text = unit.strip()
+    glued = _GLUED_INITIALS.match(text)
+    if glued:
+        text = glued.group(2)
+
+    tokens = text.split()
+    suffix = ""
+    while tokens and tokens[-1].lower() in _NAME_SUFFIXES:
+        suffix = tokens.pop()
+
+    # ``Surname, Given``: the surname is everything before the first comma.
+    if "," in " ".join(tokens):
+        tokens = " ".join(tokens).split(",", 1)[0].split()
+    else:
+        while tokens and _is_initials(tokens[-1]):
+            tokens.pop()
+        while tokens and _is_initials(tokens[0]):
+            tokens.pop(0)
+
+    name = " ".join(tokens).strip().rstrip(",")
+    if not name:
+        return ""
+    return f"{name} {suffix}".strip() if suffix else name
+
+
+def apa_citation(authors: str | None, year: int | None) -> str | None:
+    """Render an author list and year as an APA-style in-text citation.
+
+    This is the label a reference list is cited by, and the one a table can group
+    on: ``Jacobson (1991)``, ``Stone & Harris (2000)``, ``Walker et al. (1978)``.
+    APA abbreviates a list of three or more authors to the first author and
+    ``et al.``, which is what makes the label short enough to be a column value
+    and stable enough to be a grouping key.
+
+    The surname is recovered from the author string rather than from a name
+    parser, because NSDB's separators are inconsistent (see
+    :attr:`ReferenceEntry.authors`).  A string that is not a name list - NSDB
+    writes ``Communicated to NSDC by W. M. Owen Jr`` and ``N/A`` where a paper
+    states no author - is passed through unchanged rather than mangled.
+
+    Args:
+        authors: The author string, or ``None``.
+        year: The publication year, or ``None`` when the entry states none.
+
+    Returns:
+        The citation, or ``None`` when there is no author to cite.
+    """
+    if not authors or not authors.strip():
+        return None
+
+    units, extra = _author_units(authors)
+    surnames = [name for name in (_surname(unit) for unit in units) if name]
+    if not surnames:
+        return None
+
+    count = len(surnames) + extra
+    if count == 1:
+        who = surnames[0]
+    elif count == 2:
+        who = f"{surnames[0]} & {surnames[1]}"
+    else:
+        who = f"{surnames[0]} et al."
+
+    return f"{who} ({year})" if year else who
+
+
 # ---------------------------------------------------------------------------
 # The record
 # ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ReferenceRange:
+    """A run of observations a descriptor attributes to one of its papers.
+
+    A dataset that cites several papers usually says which rows came from which,
+    in its ``Comments`` section::
+
+        Observation from   1 to  114 - reference 1
+        Observation from 115 to  163 - reference 2
+
+    The numbering is 1-based over the dataset's data file, in file order, and the
+    reference index is 1-based over the descriptor's bibliography in the order
+    :meth:`NSDBParser.parse_references` returns it.
+
+    Attributes:
+        first: First row the range covers, 1-based and inclusive.
+        last: Last row the range covers, 1-based and inclusive.
+        index: The cited paper's position in the bibliography, 1-based.
+    """
+
+    first: int
+    last: int
+    index: int
+
+    def covers(self, row: int) -> bool:
+        """Return whether a 1-based row number falls in this range."""
+        return self.first <= row <= self.last
+
+
+@dataclass(frozen=True)
+class ReferenceEntry:
+    """One publication cited by a descriptor's bibliography.
+
+    NSDB writes its bibliography as free text, and the formatting varies from
+    dataset to dataset: some entries are numbered, some are separated by a blank
+    line, some carry an ADS bibcode on a line of its own and some do not.  The
+    fields below are what can be recovered reliably from that text; anything the
+    source does not state is ``None`` rather than a guess.
+
+    Attributes:
+        text: The entry exactly as it appears in the descriptor, one line per
+            source line. This is the authority; the parsed fields are a
+            convenience over it.
+        authors: The author string, verbatim, with the numbering and the year
+            removed. Not split into individual names, because the separators
+            (``,``, ``;``, ``and``) are used inconsistently and a surname
+            containing a comma would be split wrongly.
+        year: Publication year, or ``None`` when the entry states none.
+        title: The article title, when the entry has one on a line of its own.
+        journal: The journal or series name, when stated.
+        volume: Volume number, when stated.
+        pages: Page range, when stated.
+        bibcode: The ADS bibcode, when the entry carries one.
+        doi: The DOI, when stated.
+        arxiv: The arXiv identifier, when stated.
+        citation: A short author-year label, e.g. ``"Veiga C.H. (1996)"``. This
+            is what a table shows when no ``source_labels`` override exists.
+        apa_citation: The same label in APA in-text form, e.g. ``"Veiga &
+            Vieira Martins (1996)"`` or ``"Walker et al. (1978)"``. This is the
+            grouping key: APA abbreviates a list of three or more authors to the
+            first and ``et al.``, so the label is short and does not vary with
+            how many authors the source happened to list.
+    """
+
+    text: str
+    authors: str | None = None
+    year: int | None = None
+    title: str | None = None
+    journal: str | None = None
+    volume: str | None = None
+    pages: str | None = None
+    bibcode: str | None = None
+    doi: str | None = None
+    arxiv: str | None = None
+    citation: str | None = None
+    apa_citation: str | None = None
+
+    def to_config(self) -> dict[str, Any]:
+        """Render the entry as a mapping, omitting the fields it does not have.
+
+        Returns:
+            A mapping ready for ``yaml.safe_dump``.
+        """
+        return {
+            key: value
+            for key, value in (
+                ("authors", self.authors),
+                ("year", self.year),
+                ("title", self.title),
+                ("journal", self.journal),
+                ("volume", self.volume),
+                ("pages", self.pages),
+                ("bibcode", self.bibcode),
+                ("doi", self.doi),
+                ("arxiv", self.arxiv),
+                ("citation", self.citation),
+                ("apa_citation", self.apa_citation),
+                ("text", self.text),
+            )
+            if value is not None
+        }
 
 
 @dataclass(frozen=True)
@@ -225,6 +574,12 @@ class NSDBRecord:
         parameters: The remaining Informations fields, already mapped to their
             snake_case config names.
         reference: Bibliography text, or ``None``.
+        references: The bibliography split into individual publications. Empty
+            when the descriptor cites nothing.
+        reference_ranges: The row ranges the ``Comments`` section attributes to
+            individual papers, 1-based over the data file. Empty when the
+            descriptor states none, in which case every row carries the
+            dataset-level citation.
         comments: Free-text comments, or ``None``.
         unparsed_observatory_lines: Observatory-section lines that did not match
             the ``NNN - Name`` form. Recorded rather than discarded so that a
@@ -247,6 +602,8 @@ class NSDBRecord:
     observables: str | None = None
     parameters: dict[str, Any] = field(default_factory=dict)
     reference: str | None = None
+    references: list[ReferenceEntry] = field(default_factory=list)
+    reference_ranges: list[ReferenceRange] = field(default_factory=list)
     comments: str | None = None
     unparsed_observatory_lines: list[str] = field(default_factory=list)
 
@@ -334,6 +691,13 @@ class NSDBRecord:
 
         if self.reference is not None:
             config["reference"] = self.reference
+        if self.references:
+            config["references"] = [entry.to_config() for entry in self.references]
+        if self.reference_ranges:
+            config["reference_ranges"] = [
+                {"first": span.first, "last": span.last, "index": span.index}
+                for span in self.reference_ranges
+            ]
         if self.comments is not None:
             config["comments"] = self.comments
         if data_file is not None:
@@ -888,6 +1252,13 @@ class NSDBParser:
     def extract_pre_text(html: str | bytes) -> str:
         """Extract the descriptor text from an HTML document.
 
+        The ``<pre>`` block is taken with an empty separator, so the text is
+        exactly what the source wrote.  Joining with a newline instead would
+        insert one at every tag, which tears an inline anchor out of the
+        sentence it belongs to: ``The data were taken from <a>Gaia Archive</a>.``
+        (nm0089) would become three lines, and the bibcode anchor that follows
+        most bibliography entries would become a line of its own.
+
         Args:
             html: Full HTML, or the already-extracted ``<pre>`` text.
 
@@ -910,8 +1281,7 @@ class NSDBParser:
         node = soup.find("pre")
         if node is None:
             return soup.get_text("\n")
-        # BeautifulSoup joins a <pre> block's lines, so ask for them back.
-        text = node.get_text("\n")
+        text = node.get_text("")
         if not text.strip():
             raise ValueError("The <pre> block of the descriptor is empty.")
         return text
@@ -919,7 +1289,7 @@ class NSDBParser:
     @classmethod
     def recover_informations(
         cls, sections: dict[str, str]
-    ) -> tuple[dict[str, str | list[str]], str | None]:
+    ) -> tuple[dict[str, str | list[str]], str | None, str | None]:
         """Find an Informations block that is missing its heading.
 
         ``nm0036`` publishes its astrometric metadata with no ``Informations.``
@@ -931,14 +1301,20 @@ class NSDBParser:
         The keys are specific enough for this to be safe: no bibliography entry
         is of the form ``reference frame: astrometric``. Note that a citation
         line may still contain a colon (a URL, for instance), but such lines do
-        not begin with a ``[\w .]+`` key, so they are ignored by the tokeniser.
+        not begin with a ``[\\w .]+`` key, so they are ignored by the tokeniser.
+
+        The recovered lines are also removed from the section they were found
+        in.  Without that, ``nm0036``'s bibliography would carry its own
+        astrometric metadata as trailing text, and every consumer that reads
+        ``reference`` would see it.
 
         Args:
             sections: Output of :meth:`split_sections`.
 
         Returns:
-            A tuple of (recovered block, name of the section it came from). The
-            block is empty when nothing was recovered.
+            A tuple of (recovered block, name of the section it came from, that
+            section's text with the recovered lines removed). The block is empty
+            and the text ``None`` when nothing was recovered.
         """
         known = set(cls.INFORMATION_FIELDS) | {"relative to", "telescope"}
 
@@ -952,8 +1328,329 @@ class NSDBParser:
                 if re.sub(r"\s+", " ", key.strip().lower()) in known
             }
             if recovered:
-                return recovered, name
-        return {}, None
+                return recovered, name, cls._without_informations(text, known)
+        return {}, None, None
+
+    @staticmethod
+    def _without_informations(text: str, known: set[str]) -> str:
+        """Remove a heading-less Informations block from a section's text.
+
+        The block is a contiguous run of ``key: value`` lines and their
+        continuations.  It starts at the first line whose key is an Informations
+        key and ends at the first blank line that is not followed by another
+        such key, so a block that sits in the middle of a section is removed
+        without taking the rest of the section with it.
+
+        Args:
+            text: The section body.
+            known: Lowercased Informations keys.
+
+        Returns:
+            The section body with the block removed.
+        """
+        lines = text.splitlines()
+
+        def is_key(line: str) -> bool:
+            key, separator, _ = line.partition(":")
+            if not separator:
+                return False
+            return re.sub(r"\s+", " ", key.strip().lower()) in known
+
+        start = next((index for index, line in enumerate(lines) if is_key(line)), None)
+        if start is None:
+            return text
+
+        end = len(lines)
+        for index in range(start, len(lines)):
+            if lines[index].strip():
+                continue
+            following = next(
+                (line for line in lines[index + 1 :] if line.strip()), None
+            )
+            if following is None or not is_key(following):
+                end = index
+                break
+
+        return "\n".join(lines[:start] + lines[end:]).strip()
+
+    @classmethod
+    def recover_reference(cls, contents: str) -> tuple[str, str] | None:
+        """Find a bibliography that is missing its heading.
+
+        ``nm0020``, ``nm0060`` and ``nm0069`` publish their citation with no
+        ``Reference.`` heading at all: it is simply the last block of the
+        Contents section, separated from the ``observatory:`` field by a blank
+        line.  Left there it is absorbed into the observatory field's
+        continuation lines and lost.
+
+        The block is identified by shape rather than by position: it is the last
+        blank-line separated block, it declares no ``key: value`` field, and it
+        states a four-digit year.  Across the 83 descriptors this fires on
+        exactly those three and on nothing else.
+
+        Args:
+            contents: The Contents section body.
+
+        Returns:
+            A tuple of (bibliography, remaining Contents text), or ``None`` when
+            the section holds no orphan bibliography.
+        """
+        blocks = re.split(r"\n\s*\n", contents)
+        if len(blocks) < 2:
+            return None
+
+        candidate = blocks[-1]
+        lines = [line.strip() for line in candidate.splitlines() if line.strip()]
+        if not lines:
+            return None
+        if any(_KEY_LINE.match(line) for line in lines):
+            return None
+        if not any(_YEAR.search(line) for line in lines):
+            return None
+
+        return candidate.strip(), "\n\n".join(blocks[:-1]).strip()
+
+    @staticmethod
+    def parse_reference_ranges(comments: str | None) -> list[ReferenceRange]:
+        """Extract the row ranges a descriptor attributes to its papers.
+
+        A dataset that cites several papers usually says which observations came
+        from which, in its ``Comments`` section.  The ranges are 1-based over the
+        data file's rows in file order, and the reference index is 1-based over
+        the bibliography in the order :meth:`parse_references` returns it.
+
+        Two quirks of the source are resolved here rather than at the call site:
+
+        * ``nm0037`` states ``1-17``, ``17-75``, ``75-100``, so rows 17 and 75
+          are claimed twice.  The source is boundary-inclusive, so the first
+          range that claims a row wins.
+        * ``nm0033`` states ``1-161`` and ``163-331``, leaving row 162
+          unassigned.  It is left uncovered rather than guessed at, and the
+          caller falls back to the dataset-level citation.
+
+        Args:
+            comments: The descriptor's ``Comments`` section body, or ``None``.
+
+        Returns:
+            One range per stated block, in file order.  Empty when the section
+            states none, which is the case for the three datasets whose papers
+            are continuations of one observing programme rather than per-paper
+            blocks.
+        """
+        if not comments:
+            return []
+
+        ranges: list[ReferenceRange] = []
+        for first, last, index in _REFERENCE_RANGE.findall(comments):
+            start, end = int(first), int(last)
+            if end < start:
+                logger.warning(
+                    "Ignoring reversed reference range %d-%d in the comments.", start, end
+                )
+                continue
+            ranges.append(ReferenceRange(first=start, last=end, index=int(index)))
+        return ranges
+
+    @classmethod
+    def parse_references(cls, text: str | None) -> list[ReferenceEntry]:
+        """Split a bibliography section into its individual publications.
+
+        NSDB writes the section as free text, and the layout varies: entries may
+        be numbered (``1.``, ``10.``), separated by a blank line, or run together
+        with nothing but the bibcode line between them.  Three rules cover the
+        corpus, and each is deliberately narrow so that a wrapped author list or
+        a multi-line title is not mistaken for a new entry:
+
+        * a numbered line starts a new entry;
+        * a line stating a parenthesised year starts a new entry when the entry
+          being read already states one;
+        * a line following a bibcode starts a new entry.
+
+        Args:
+            text: The reference section body, or ``None``.
+
+        Returns:
+            One entry per publication, in file order. Empty when the section is
+            absent or holds no text.
+        """
+        if not text or not text.strip():
+            return []
+
+        groups: list[list[str]] = []
+        current: list[str] = []
+        for raw_line in text.splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            starts_entry = bool(current) and (
+                bool(_REFERENCE_NUMBER.match(line))
+                or (
+                    bool(_REFERENCE_YEAR.search(line))
+                    and any(_REFERENCE_YEAR.search(seen) for seen in current)
+                    and not _BIBCODE.match(line)
+                    and not _REFERENCE_VOLUME.search(line)
+                    and not _REFERENCE_PAGES.search(line)
+                )
+                or (
+                    any(_BIBCODE.match(seen) for seen in current)
+                    and not _BIBCODE.match(line)
+                )
+            )
+            if starts_entry:
+                groups.append(current)
+                current = [line]
+            else:
+                current.append(line)
+        if current:
+            groups.append(current)
+
+        return [cls._reference_entry(group) for group in groups]
+
+    @classmethod
+    def _reference_entry(cls, lines: list[str]) -> ReferenceEntry:
+        """Build one :class:`ReferenceEntry` from its lines.
+
+        Args:
+            lines: The entry's non-empty stripped lines, in file order.
+
+        Returns:
+            The parsed entry. Fields the text does not state are left ``None``.
+        """
+        text = "\n".join(lines)
+        joined = " ".join(lines)
+
+        bibcode = next(
+            (unquote(line) for line in lines if _BIBCODE.match(unquote(line))), None
+        )
+        doi = next((match.group(1).rstrip(".") for match in _DOI.finditer(joined)), None)
+        arxiv = next((match.group(1) for match in _ARXIV.finditer(joined)), None)
+
+        year = cls._reference_year(joined, bibcode)
+        journal = cls._reference_journal(lines)
+        author_lines = cls._reference_author_lines(lines)
+        # An entry with no year, no journal and no bibcode is prose - "The data
+        # were taken from Gaia Archive." - not a citation, so it has no author
+        # list to recover and no label to derive.
+        authors = None
+        if year is not None or journal or bibcode:
+            authors = _REFERENCE_YEAR.sub("", " ".join(lines[:author_lines]))
+            authors = _REFERENCE_NUMBER.sub("", authors).strip().rstrip(",;.").strip()
+            authors = re.sub(r"\s+", " ", authors) or None
+
+        volume = next((match.group(1) for match in _REFERENCE_VOLUME.finditer(joined)), None)
+        pages = next((match.group(1) for match in _REFERENCE_PAGES.finditer(joined)), None)
+
+        return ReferenceEntry(
+            text=text,
+            authors=authors,
+            year=year,
+            title=cls._reference_title(lines, author_lines),
+            journal=journal,
+            volume=volume,
+            pages=pages,
+            bibcode=bibcode,
+            doi=doi,
+            arxiv=arxiv,
+            citation=f"{authors} ({year})" if authors and year else None,
+            apa_citation=apa_citation(authors, year),
+        )
+
+    @staticmethod
+    def _reference_year(joined: str, bibcode: str | None) -> int | None:
+        """Return an entry's publication year.
+
+        Three spellings occur: a parenthesised year after the author list
+        (``Veiga C.H. (1996)``), a year standing alone between periods
+        (``Icarus. 2020. Volume 343``), and no year at all, in which case the
+        bibcode's leading four digits are the only statement of it.
+
+        Args:
+            joined: The entry's lines joined into one string.
+            bibcode: The entry's bibcode, when it has one.
+
+        Returns:
+            The year, or ``None`` when the entry states none.
+        """
+        match = _REFERENCE_YEAR.search(joined) or _REFERENCE_DOTTED_YEAR.search(joined)
+        if match:
+            return int(match.group(1))
+        return int(bibcode[:4]) if bibcode else None
+
+    @staticmethod
+    def _reference_author_lines(lines: list[str]) -> int:
+        """Return how many of an entry's leading lines hold the author list.
+
+        NSDB writes the authors first and closes the list with the parenthesised
+        year (``Veiga C.H. (1996)``).  A long list wraps, and every line but the
+        last ends mid-list, so the block is extended while the line ends in a
+        comma or a conjunction.  ``nm0019`` wraps ten authors over two lines.
+        """
+        count = 1
+        while (
+            count < len(lines)
+            and not _REFERENCE_YEAR.search(lines[count - 1])
+            and lines[count - 1].rstrip().endswith((",", " and", " &"))
+        ):
+            count += 1
+        return count
+
+    @staticmethod
+    def _reference_title(lines: list[str], author_lines: int) -> str | None:
+        """Return the article title, when the entry states one.
+
+        NSDB writes the author list, then the title, then the journal, so the
+        title is whatever sits between the two.  It is joined back into one
+        string because a long title wraps over several lines (``nm0004`` uses
+        two).  An entry that goes straight from the authors to the journal
+        states no title, and ``None`` is returned rather than a guess.
+
+        Args:
+            lines: The entry's non-empty stripped lines, in file order.
+            author_lines: How many leading lines hold the author list.
+        """
+        journal_index = NSDBParser._reference_journal_index(lines)
+        end = len(lines) if journal_index is None else journal_index
+        title = " ".join(
+            line
+            for line in lines[author_lines:end]
+            if not _BIBCODE.match(unquote(line))
+            and not _DOI.search(line)
+            and not _ARXIV.search(line)
+        ).strip()
+        return title or None
+
+    @staticmethod
+    def _reference_journal_index(lines: list[str]) -> int | None:
+        """Return the index of the line naming the journal, or ``None``.
+
+        The journal is the line carrying the volume or the page range, or the
+        line immediately before it when the volume sits on a line of its own -
+        ``nm0015`` writes the journal name and then ``V. 376. P. 1707-1710.``
+        beneath it.
+        """
+        for index, line in enumerate(lines):
+            if _REFERENCE_VOLUME.search(line) or _REFERENCE_PAGES.search(line):
+                if _REFERENCE_VOLUME.split(line)[0].strip().rstrip(".,;:"):
+                    return index
+                return index - 1 if index else None
+        return None
+
+    @staticmethod
+    def _reference_journal(lines: list[str]) -> str | None:
+        """Return the journal name, when the entry states one.
+
+        NSDB writes the journal as the line that carries the volume or the page
+        range, with the volume and pages stripped off: ``Astronomical Journal.
+        V. 95. P. 1562-1566.`` becomes ``Astronomical Journal``.
+        """
+        index = NSDBParser._reference_journal_index(lines)
+        if index is None or index < 0:
+            return None
+        name = _REFERENCE_VOLUME.split(lines[index])[0]
+        name = _REFERENCE_PAGES.split(name)[0]
+        name = _REFERENCE_DOTTED_YEAR.sub("", name)
+        name = name.strip().rstrip(".,;:").strip()
+        return name or None
 
     def parse(self, html: str | bytes, identifier: str | None = None) -> NSDBRecord:
         """Parse a descriptor page into a record.
@@ -990,7 +1687,7 @@ class NSDBParser:
         if "informations" not in sections:
             # A few datasets omit the heading. Try to recover the block from
             # wherever it actually landed before giving up on the metadata.
-            informations_block, source = self.recover_informations(sections)
+            informations_block, source, cleaned = self.recover_informations(sections)
             if informations_block:
                 logger.warning(
                     "Descriptor for %s has no Informations. heading; recovered "
@@ -998,6 +1695,7 @@ class NSDBParser:
                     identifier,
                     source,
                 )
+                sections[source] = cleaned
             else:
                 logger.warning(
                     "Descriptor for %s has no Informations. section and none "
@@ -1009,6 +1707,22 @@ class NSDBParser:
             informations_block = self.parse_key_value_block(sections["informations"])
 
         contents_block = self.parse_key_value_block(sections["contents"])
+
+        if "reference" not in sections:
+            # Three datasets publish their bibliography with no heading at all,
+            # as the last block of the Contents section. Recover it before the
+            # Contents block is parsed, so the bibliography is not mistaken for
+            # a continuation of the observatory field.
+            orphan = self.recover_reference(sections["contents"])
+            if orphan is not None:
+                sections["reference"], sections["contents"] = orphan
+                contents_block = self.parse_key_value_block(sections["contents"])
+                logger.warning(
+                    "Descriptor for %s has no Reference. heading; recovered the "
+                    "bibliography from the end of the Contents. section.",
+                    identifier,
+                )
+
         format_columns = self.parse_format_block(sections["format"])
         if not format_columns:
             raise ValueError(f"Format section for {identifier!r} declares no numbered columns.")
@@ -1045,6 +1759,8 @@ class NSDBParser:
             ),
             parameters=parameters,
             reference=sections.get("reference") or None,
+            references=self.parse_references(sections.get("reference")),
+            reference_ranges=self.parse_reference_ranges(sections.get("comments")),
             comments=sections.get("comments") or None,
             unparsed_observatory_lines=unmatched,
         )
@@ -1052,9 +1768,8 @@ class NSDBParser:
     def parse_file(self, path: str | Path, identifier: str | None = None) -> NSDBRecord:
         """Parse a descriptor file from disk.
 
-        The file is read as UTF-8 with ``errors="replace"`` and replacement
-        characters turned into question marks, because the descriptors carry
-        legacy Latin-1 author names.
+        The file is decoded by :func:`decode_descriptor`, which handles the two
+        cp1252 descriptors as well as the UTF-8 majority.
 
         Args:
             path: Path to the ``.html`` descriptor.
@@ -1064,8 +1779,7 @@ class NSDBParser:
             The parsed :class:`NSDBRecord`.
         """
         path = Path(path)
-        raw = path.read_bytes().decode("utf-8", errors="replace").replace("\ufffd", "?")
-        return self.parse(raw, identifier=identifier or path.stem)
+        return self.parse(decode_descriptor(path.read_bytes()), identifier=identifier or path.stem)
 
     @staticmethod
     def _title_of(html: str | bytes) -> str | None:

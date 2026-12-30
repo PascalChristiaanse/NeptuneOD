@@ -1,0 +1,27 @@
+KPL/PCK
+
+Physical constants for the Neptunian satellites that the generic planetary
+constants kernel does not carry.  pck00010.tpc has no radii for Hippocamp
+(NAIF 814) or for the five outer irregulars (809-813), and the environment
+builder needs them to construct the bodies at all.
+
+Hippocamp: Showalter et al. (2019), 17.5 km.
+Outer irregulars: mean radii from the JPL satellite physical parameters table.
+
+\begindata
+
+   BODY814_RADII = ( 17.5  17.5  17.5 )
+
+   BODY809_RADII = ( 31.0  31.0  31.0 )
+   BODY810_RADII = ( 20.0  20.0  20.0 )
+   BODY811_RADII = ( 22.0  22.0  22.0 )
+   BODY812_RADII = ( 21.0  21.0  21.0 )
+   BODY813_RADII = ( 30.0  30.0  30.0 )
+
+   BODY85051_RADII = ( 20.0  20.0  20.0 )
+   BODY85052_RADII = ( 20.0  20.0  20.0 )
+
+   BODY85051_GM = ( 0.0 )
+   BODY85052_GM = ( 0.0 )
+
+\begintext

@@ -1,0 +1,63 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_simulation_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name weighting_sensitivity_ground_based/fig_rsw_difference``.
+#
+# The figure decomposes ``relative_position(Triton Spice, Triton)`` into the RSW
+# frame.  ``jacobson2009`` defines ``Triton Spice`` as ``direct_spice`` with
+# ``use_body_name: Triton``, so that dependent variable is the *kernel* Triton
+# minus the fitted Triton - the figure is the RSW difference of the fit with
+# respect to the kernel values, with no separate reference result needed.
+#
+# ``dependent_variable_index: 2`` selects it from the four variables
+# ``conf/weighting_sensitivity_ground_based/estimation.yaml`` declares, in that order:
+#   0 keplerian_state(Triton Spice)   1 keplerian_state(Triton)
+#   2 relative_position               3 relative_velocity
+#
+# The figure composes the estimation config, so the kernels are the ones the fit
+# used and the environment is the one the trajectory was propagated in.
+
+defaults:
+  - /weighting_sensitivity_ground_based: estimation
+  - _self_
+
+plotter: "RSWDistance"
+dependent_variable_index: 2
+# The final-iteration trajectory the estimation stage saved.  The rule overrides
+# it with the path of its input.
+simulation_result: null
+central_body: "Neptune"
+figure:
+  paper_size: half_height
+titles:
+  r: "Radial (R)"
+  s: "Transverse (S)"
+  w: "Cross-track (W)"
+  norm: "L2 Norm of RSW"
+  suptitle: "RSW Difference of the {body1} Ephemeris w.r.t. {body2} (centered on {central_body})"
+axes:
+  x_label: "Epoch"
+  # Display unit for the RSW components: "m" or "km".
+  unit: "km"
+  y_label: "Difference [km]"
+  hover_x_label: "Epoch"
+  hover_y_label: "Difference [km]"
+styling:
+  colors: ["black"]
+  # Reduce the series to its moving-window maximum before drawing it.  The
+  # cross-track (W) separation oscillates once per Triton orbit (5.877 d), so over
+  # this 150-year arc the raw line aliases into a solid band.  Taking the maximum
+  # of each window keeps the peak of every cycle - how far the fit departs from
+  # the kernel - and collapses the band to one line.  This is the setting
+  # ``conf/interior_moon_influence/fig_rsw_vs_spice.yaml`` uses for the same
+  # reason.
+  envelope_days: 30.0
+  envelope_mode: "max"
+  envelope_alpha: 0.25
+legend:
+  panel: "top_right"
+  corner: "top_right"
+  frameon: true
+  framealpha: 0.6

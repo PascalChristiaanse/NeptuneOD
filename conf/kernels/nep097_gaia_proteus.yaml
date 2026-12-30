@@ -1,0 +1,31 @@
+# @package _global_
+
+# NEP097 kernel set plus the Gaia spacecraft kernels and Proteus.
+#
+# ``nep097.bsp`` carries Neptune and Triton only, so it has no Proteus at all.
+# Proteus (808) lives in ``nep098_part-3.bsp``, which is loaded *before*
+# ``nep097.bsp`` so that NEP097 still wins for Triton and Neptune.
+#
+# The load order is load-bearing, exactly as in ``nep097_gaia_inner_moons``:
+# SPICE resolves a body from the last kernel loaded that covers it.  The NEP098
+# part comes first to supply Proteus, then ``nep097.bsp`` overrides Triton and
+# Neptune back to the NEP097 solution.  Triton is then bit-identical to a
+# NEP097-only load, and Neptune stays on NEP097 - which matters because Neptune
+# is the origin every residual in the chapter is expressed against.
+#
+# ``nep098_part-3.bsp`` also carries Larissa (807) and Hippocamp (814), neither
+# of which this stage reads.  Loading the whole part rather than a trimmed kernel
+# keeps the set identical to the one the inner-moon dynamics already uses, so
+# there is one NEP098 load order in the repository rather than two.
+#
+# ``nep105.bsp`` is *not* used here: it carries Nereid but no Proteus.
+
+defaults:
+  - /kernels/nep098
+  - _self_
+
+kernels:
+  # Loaded after the NEP098 part so it wins for Triton and Neptune.
+  nep097.bsp: "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/satellites/nep097.bsp"
+  gaia_flp.bsp: "https://spiftp.esac.esa.int/data/SPICE/GAIA/kernels/spk/gaia_flp_20131219_21250328_v01.bsp" # Gaia position
+  gaia_v01.tf: "https://spiftp.esac.esa.int/data/SPICE/GAIA/kernels/fk/gaia_v01.tf" # Gaia frame

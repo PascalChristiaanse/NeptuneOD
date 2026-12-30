@@ -1,0 +1,42 @@
+# @package _global_
+
+# Collection: the Gaia astrometry of Proteus.
+#
+# The Proteus counterpart of ``coll_gaia``.  Gaia is a spacecraft, so its
+# observations are collected on their own: the ground-based figure must not show
+# them, and the Proteus figures must show nothing else.  Collecting them
+# separately is also what gives the scan-frame figure a frame in which every row
+# carries a scan angle.
+#
+# ``jacobson2009_gaia_proteus`` is the chapter-5 dynamical model plus Proteus and
+# Gaia's tabulated ephemeris, which is what the observation model needs to
+# resolve both link ends.  The kernel set is ``nep097_gaia_proteus``: the NEP098
+# part that carries Proteus (808, in part 3) first, then ``nep097.bsp`` so Triton
+# and Neptune stay on NEP097.
+
+defaults:
+  - /collection: gaia_proteus_collection
+  - /dynamics: jacobson2009_gaia_proteus
+  - /kernels: nep097_gaia_proteus
+  - /logging: default
+  - _self_
+
+seed: 42
+
+propagation:
+  set_integrated_result: false
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+
+# Time settings — Gaia's first light to the end of the nominal mission.  The
+# window is the same one the Triton Gaia configs use rather than one narrowed to
+# Proteus's own observations, so the Gaia collections are built against the same
+# environment and cannot differ for a reason unrelated to the target.
+start_date: 2014-1-1T12:00:00
+end_date: 2026-1-1T12:00:00
+initial_epoch: 2014-1-1T12:00:00

@@ -1,0 +1,69 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name weighting_sensitivity_voyager/fig_normalized_residuals_comparison``.
+#
+# The three schemes' post-fit normalized residuals, one row per component.  The
+# per-scheme figures answer "how do this scheme's residuals look?"; this one
+# answers "do the schemes disagree?", which is the question the study asks.
+#
+# The left column plots the residuals against epoch.  Each scheme is drawn as
+# small scatter markers at low opacity.  Lines were tried and produced a hairball:
+# consecutive observations are months apart, so a line joins unrelated points.
+# Markers show the *width* of each scheme's residual distribution, which is what
+# the comparison is about - a scheme that inflates its sigmas produces a visibly
+# narrower band.
+#
+# The right column shows that width directly: the distribution of the same values,
+# one histogram per scheme.  The histogram is horizontal so it shares the row's y
+# axis with the scatter panel, and it is drawn as an outline rather than filled
+# bars - three filled histograms overplot each other and the colours mix.  The bin
+# count is high because the schemes' spreads differ by a factor of three, and a
+# coarse binning hides that in the step width.
+#
+# ``styling.fit`` optionally draws a curve fitted to the bin densities over the
+# histogram: ``"polynomial"`` (degree ``polynomial_degree``, fitted in log space),
+# ``"gaussian"``, or ``"none"`` for the bare histogram.
+#
+# ``estimation_outputs`` and ``collections`` are label -> path mappings in the
+# same order; the labels become the legend entries.  The rule overrides both.
+
+defaults:
+  - /figures/_residuals
+  - _self_
+
+plotter: "NormalizedResidualsComparison"
+figure:
+  width: 16.54
+  height: 8.27
+normalization: "weights"
+# Score only the Voyager 2 observations: the ground-based and Gaia sets keep the
+# weighting the final ephemeris uses, so they are identical across the fits and
+# would only dilute the comparison.
+select: "observatory_code == 'Voyager 2'"
+estimation_outputs: {}
+collections: {}
+labels: []
+titles:
+  ra: "Right Ascension"
+  dec: "Declination"
+  suptitle: "Normalized Residuals per Weighting Scheme for {target_name}"
+axes:
+  x_label: "Epoch [Date TDB]"
+  y_label: "Normalized residual [$\\sigma$]"
+  density_label: "Density"
+  hover_x_label: "Epoch [Date TDB]"
+  hover_y_label: "Normalized residual [$\\sigma$]"
+styling:
+  palette: "okabe_ito"
+  alpha: 0.35
+  marker_size: 12
+  n_bins: 120
+  fit: "none"
+  polynomial_degree: 4
+  fit_linewidth: 1.6
+  hist_alpha: 1.0
+legend:
+  ncols: 3

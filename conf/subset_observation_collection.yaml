@@ -1,0 +1,39 @@
+# @package _global_
+
+# Config for ``scripts/subset_observation_collection.py``.
+#
+# The stage takes a slice of one collection: it keeps the rows a ``select``
+# query matches and drops the rest, remapping ``observation_set_index`` onto the
+# subset's own set order.  It needs no environment, no SPICE kernels and no
+# residuals - subsetting is pure data manipulation.
+#
+# The rule selects this config with ``--config-name subset_observation_collection``
+# and overrides ``observations``, ``standard_frame`` and ``select`` with its own
+# values.
+
+defaults:
+  - /logging: default
+  - _self_
+
+seed: 42
+
+# The collection to slice, and the frame it was built from.  The rule overrides
+# both with the paths of its inputs.
+observations: "results/final_ephemeris/estimation/filtered_observations.tudat"
+standard_frame: "results/final_ephemeris/observation_collection/standard_frame.parquet"
+
+# A pandas query over the standard frame, e.g. ``"data_source == 'nsdb'"``.
+# ``null`` keeps every row the collection holds.
+select: null
+
+# Artifact names written into the Hydra run directory.
+output:
+  observations: "observations"
+  standard_frame: "standard_frame.parquet"
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false

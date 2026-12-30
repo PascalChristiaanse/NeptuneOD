@@ -19,8 +19,11 @@ Anything that names none gets :data:`DEFAULT_STYLE`.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import shutil
+import tempfile
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +38,70 @@ DEFAULT_STYLE = "A&A"
 #: two pole models overlaid).  Restoring the default cycle keeps those readable
 #: while still taking the journal's fonts, sizes and line widths.
 COLOR_CYCLE = "tab10"
+
+#: Name of the lock file that serializes ``funkyfresh``'s stylesheet handling.
+#:
+#: ``funkyfresh`` renders its style into a *single* file inside its own package
+#: directory (``anc/temporary.mplstyle``), loads it, and then deletes it.  Two
+#: processes doing that at once corrupt each other: one deletes the file while
+#: the other is still reading it, and the loser dies with
+#: ``FileNotFoundError: .../anc/temporary.mplstyle``.  That is exactly what
+#: happens when Snakemake runs the per-fit figure rules in parallel, so the
+#: write-load-delete window is serialized across processes with this lock.
+#:
+#: The lock lives in the system temporary directory rather than in the package
+#: directory, because site-packages may be read-only.
+_STYLE_LOCK_NAME = "orbitdet-funkyfresh-style.lock"
+
+
+def _style_lock_path() -> Path:
+    """Return the path of the cross-process style lock file."""
+    return Path(tempfile.gettempdir()) / _STYLE_LOCK_NAME
+
+
+@contextlib.contextmanager
+def _exclusive_style_lock():
+    """Hold an exclusive cross-process lock for the style application window.
+
+    Uses ``fcntl.flock`` where available (POSIX) and ``msvcrt.locking`` on
+    Windows.  If neither is available the lock degrades to a no-op, which is
+    correct for a single-process run and no worse than the previous behaviour
+    for a parallel one.
+    """
+    path = _style_lock_path()
+    try:
+        handle = open(path, "a+b")
+    except OSError:  # pragma: no cover - unwritable temp dir
+        logger.debug("Could not open style lock %s; applying style unlocked.", path)
+        yield
+        return
+
+    try:
+        try:
+            import fcntl
+        except ImportError:  # pragma: no cover - Windows
+            fcntl = None
+
+        if fcntl is not None:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        else:  # pragma: no cover - Windows
+            import msvcrt
+
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+
+        try:
+            yield
+        finally:
+            if fcntl is not None:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+            else:  # pragma: no cover - Windows
+                import msvcrt
+
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+    finally:
+        handle.close()
 
 
 def available_styles() -> list[str]:
@@ -98,7 +165,11 @@ def apply_style(
         raise ValueError(f"Unknown journal style '{style}'. Known: {', '.join(known)}.")
 
     logger.info("Applying journal style '%s'.", style)
-    set_style(style, fontsize=fontsize, silent=silent)
+    # ``funkyfresh`` renders the style into one shared file inside its package
+    # directory and deletes it afterwards, so concurrent figure processes would
+    # race on it.  Serialize that window; see :data:`_STYLE_LOCK_NAME`.
+    with _exclusive_style_lock():
+        set_style(style, fontsize=fontsize, silent=silent)
 
     if keep_color_cycle:
         matplotlib.rcParams["axes.prop_cycle"] = matplotlib.cycler(

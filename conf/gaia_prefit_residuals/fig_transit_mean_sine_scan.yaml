@@ -1,0 +1,59 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name gaia_prefit_residuals/fig_transit_mean_sine_scan``.
+#
+# The figure fits a sinusoid at each physically motivated period and plots the
+# fitted amplitude, one panel per scan-frame component.  It is the targeted
+# counterpart of the periodogram: a periodogram peak says "some period near here
+# fits", while this says "the target's rotation accounts for this much amplitude
+# at this significance", which is the claim a physical explanation actually
+# needs.
+#
+# The named periods are the ones a physical effect would sit at:
+#
+#   target rotation   per body  an albedo marking rotating into view.  The period
+#                               is the observed body's own, resolved from the
+#                               collection: 5.877 d for Triton, 0.483 d for
+#                               Nereid, 1.122 d for Proteus.
+#   Gaia spin         0.25 d    the scanning-law cadence, an attitude artefact
+#   Synodic month     29.53 d   the beat between the Sun's and the Moon's motion
+#   Gaia precession   63 d      the cone the spin axis traces, a seasonal scan-angle
+#                               modulation
+#   Annual            365.25 d  an unmodelled solar or thermal effect, or a
+#                               parallax error
+#
+# A bar is drawn in red when the fit reaches ``alpha``.  With a few dozen transits
+# and five trial periods the multiple-comparison penalty is mild, but a single
+# significant bar among five is still weak evidence on its own.
+
+defaults:
+  - /figures/_residuals
+  - _self_
+
+plotter: "TransitMeanSineScan"
+
+transit_gap_seconds: 1800.0
+
+# Test the named physical periods rather than an arbitrary grid.  Set this to
+# false and list ``trial_periods`` to scan a custom set instead.
+use_named_periods: true
+trial_periods: []
+alpha: 0.05
+
+figure:
+  paper_size: half_height
+titles:
+  suptitle: "Transit-Mean Sine-Wave Scan of the Gaia Pre-Fit Residuals for {target_name}"
+axes:
+  unit: "mas"
+  x_label: "Trial period"
+  y_label: "Amplitude [mas]"
+  hover_x_label: "Trial period"
+  hover_y_label: "Amplitude [mas]"
+styling:
+  palette: "tol_muted"
+legend:
+  ncols: 2

@@ -23,7 +23,7 @@ from .clustering import (
     partition_by_set,
     partition_by_timeframes,
 )
-from .collection import create_observation_collection
+from .collection import create_observation_collection, rebuild_observation_models
 from .configs import (
     ObservationDatasetConfig,
     SimulatedObservationConfig,
@@ -47,6 +47,7 @@ from .outlier_rejection import (
 from .plan import Plan, PlanEntry, compile_plan
 from .registry import get_factory, list_registered_types, register_dataset_factory
 from .selection import Selection, compile_selection
+from .subset import subset_observation_collection
 from .weighting import (
     WeightEngine,
     WeightStrategy,
@@ -75,6 +76,8 @@ __all__ = [
     # Factory functions
     "create_observation_dataset",
     "create_observation_collection",
+    "rebuild_observation_models",
+    "subset_observation_collection",
     # Factory modules (implicitly imported for registration)
     "simulated",
     "standard_frames",

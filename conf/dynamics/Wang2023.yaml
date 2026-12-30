@@ -1,0 +1,177 @@
+# @package _global_
+
+# Dynamical model of Wang et al. (2023), as tabulated in their Table 1.
+#
+# Differs from ``jacobson2009`` in the source of every Neptune parameter:
+# Wang et al. (2023) for the system GM, J2 and J4, Jacobson (2009) for the
+# rotation rate and reference radius.  The inner moons are folded into the
+# quadrupole rather than modelled as point masses, so ``perturbing_bodies`` is
+# empty and J2/J4 already include the paper's Delta J2 / Delta J4.
+#
+# Tidal dissipation (k2 = 0.127, Q = 100) is deliberately NOT included here.
+
+# Frame settings
+global_frame_origin: "SSB"
+global_frame_orientation: "J2000"
+
+propagation:
+  set_integrated_result: true
+  interpolator_order: 12
+
+integrator:
+  type: "BulirschStoer"
+  maximum_number_of_steps: 8
+  fixed_step_size: 60000
+
+# Environment settings
+use_default_body_settings: false
+
+bodies_to_propagate:
+  Triton:
+    central_body: "Neptune"
+    # Triton's initial state from Wang et al. (2023), Table 1, "Sol." column.
+    # Cartesian, J2000, Neptune-centric, at 1989-08-25 00:00 TDB -- the epoch
+    # the table's fit refers to.  Units are SI: m and m/s.
+    #   X, Y, Z          = 136840.855, -65847.864, -320611.661 km
+    #   Vx, Vy, Vz       = -3620.576, -2231.892, -1086.935 m/s
+    # This state is only valid at that epoch, so any config that composes this
+    # dynamics model must set ``initial_epoch: 1989-08-25T00:00:00``.
+    initial_state:
+      - 136840855.0
+      - -65847864.0
+      - -320611661.0
+      - -3620.576
+      - -2231.892
+      - -1086.935
+
+bodies_to_create:
+  Neptune:
+    ephemeris:
+      type: "direct_spice"
+    gravity:
+      type: "spherical_harmonic_augmented"
+      # Wang et al. (2023) Table 1 quotes GM (System) = 6836525.210 km^3/s^2,
+      # which includes Triton.  TudatPy applies the central body's GM and the
+      # propagated body's GM separately, so Triton's GM is subtracted here to
+      # avoid counting it twice. The inner moons are folded into the quadrupole, so their GM is also subtracted.
+      #   GM (System) = 6836525.210 km^3/s^2
+      #   GM (Triton) = 1427.598 km^3/s^2
+      #   GM (Proteus) = 2.5886e+09 m^3/s^2 = 2.5886 km^3/s^2
+      #   GM (Larissa) = 2.551e+08 m^3/s^2 = 0.2551 km^3/s^2
+      #   GM (Galatea) = 1.905e+08 m^3/s^2
+      #   GM (Despina) = 1.179e+08 m^3/s^2
+      #   GM (Thalassa) = 2.36e+07 m^3/s^2
+      #   GM (Naiad) = 8e+06 m^3/s^2
+      #   GM (Hippocamp) = 1.4e+06 m^3/s^2
+      #   GM (System) - GM (Triton) - GM (Proteus) - GM (Larissa) - GM (Galatea) - GM (Despina) - GM (Thalassa) - GM (Naiad) - GM (Hippocamp) = 6835097.612 km^3/s^2
+      #   6836525210 - 1427.598 - 2.5886 - 0.2551 - 0.1905 - 0.1179 - 0.0236 - 0.008 - 0.0014 = 6835097.612 km^3/s^2
+      gravitational_parameter:  6835097.612e9
+      terms:
+        # J2 and J4 from Wang et al. (2023), Table 1
+        J2: 3401.655e-6
+        J4: -33.294e-6
+      reference_radius: 25225000 # m, Jacobson (2009)
+      # The inner moons are represented by the augmented quadrupole above, so
+      # no perturbing bodies are listed.
+      perturbing_bodies: 
+        Naiad:
+          semimajor_axis: 48228000
+          gravitational_parameter: 8e+06
+        Thalassa:
+          semimajor_axis: 50075000
+          gravitational_parameter: 2.36e+07
+        Despina:
+          semimajor_axis: 52526000
+          gravitational_parameter: 1.179e+08
+        Galatea:
+          semimajor_axis: 61953000
+          gravitational_parameter: 1.905e+08
+        Larissa:
+          semimajor_axis: 73548000
+          gravitational_parameter: 2.551e+08
+        Hippocamp:
+          semimajor_axis: 105283000
+          gravitational_parameter: 1.4e+06
+        Proteus:
+          semimajor_axis: 117647000
+          gravitational_parameter: 2.5886e+09
+
+    rotation_model:
+      type: "jacobson_converted_iau_rotation_model"
+      target_frame: "IAU_Neptune"
+      angle_base_frame: "J2000"
+      # Omega = 0.000108 rad/s (Jacobson 2009), converted to deg/day.
+      nominal_meridian: 249.978 # W_0 [deg] (IAU 2015)
+      rotation_rate: 534.6383777924738 # W_dot [deg/day] (Jacobson 2009)
+      pole_precession: [0.0, 0.0]
+      # Jacobson (2009) pole orientation parameters
+      pole_ra: 299.4608612607558 # alpha_r [deg]
+      pole_dec: 43.4048107907141 # delta_r [deg]
+      pole_epsilon: 0.4616274249865 # epsilon [deg]
+      pole_omega_0: 352.1753923868973 # omega_0 [deg] at epoch 1989-08-25
+      pole_omega_dot: 52.3836218446110 # omega_dot [deg/century]
+      pole_epoch: "1989-08-25"
+      meridian_periodic_terms:
+        - {frequency: 52.316, amplitude: -0.48, phase: 357.85}
+
+  Triton:
+    gravity:
+      type: "central_explicit"
+      # GM (Triton) from Jacobson (2009), Table 1: 1427.598 km^3/s^2.
+      gravitational_parameter: 1427598000000.0
+    ephemeris:
+      type: "interpolated_spice"
+      interpolator_cadance: 7200
+      coverage_buffer: 8640000
+  Sun:
+    gravity:
+      type: "central"
+    ephemeris:
+      type: "direct_spice"
+  Jupiter Barycenter:
+    gravity:
+      type: "central"
+    ephemeris:
+      type: "direct_spice"
+  Saturn Barycenter:
+    gravity:
+      type: "central"
+    ephemeris:
+      type: "direct_spice"
+  Uranus Barycenter:
+    gravity:
+      type: "central"
+    ephemeris:
+      type: "direct_spice"
+  Mercury Barycenter:
+    gravity:
+      type: "augmented_solar"
+  Venus Barycenter:
+    gravity:
+      type: "augmented_solar"
+  Earth Barycenter:
+    gravity:
+      type: "augmented_solar"
+  Earth:
+    ephemeris:
+      type: "direct_spice"
+    shape_model:
+      type: "oblate_spherical_spice"
+    rotation_model:
+      type: "GCRS_to_ITRS"
+      nutation_model: "iau_2006"
+  Mars Barycenter:
+    gravity:
+      type: "augmented_solar"
+  Triton Spice:
+    ephemeris:
+      type: "direct_spice"
+      use_body_name: "Triton"
+      relative_to: "Neptune"
+    contributes_acceleration: false
+    gravity:
+      type: "central_explicit"
+      gravitational_parameter: 1427598000000.0
+  Neptune Barycenter:
+    ephemeris:
+      type: "direct_spice"

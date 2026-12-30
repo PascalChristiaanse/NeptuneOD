@@ -1,0 +1,27 @@
+# Table: post-fit residual statistics, one row per reference.
+#
+# The source, the clustering, the column list and the formats are shared with the
+# observatory-grouped variant through ``_postfit_residual_summary``; this file
+# only says what a row is and how the table is captioned.
+#
+# ``group_by`` is the row system.  ``source_set_id`` gives one row per academic
+# source, which is the reading the thesis wants: it answers "how well does the
+# fit explain each published dataset".  The observatory-grouped variant answers
+# the other question - "how well does it explain each station" - and pools the
+# several datasets one station published into one row.
+#
+# The shared source-name mapping is composed rather than repeated so the three
+# tables that name a source cannot drift apart.
+
+defaults:
+  - _postfit_residual_summary
+  - ../tables/_source_labels
+  - _self_
+
+output_file: "postfit_residual_summary"
+
+group_by: "source_set_id"
+
+writer:
+  caption: "Post-fit residual statistics per source."
+  label: "tab:postfit_residual_summary"

@@ -1,0 +1,86 @@
+# Table: the statistical effect of each preprocessing correction.
+#
+# One row per correction, with the size of the shift it applies and the change it
+# makes to the residual statistics.  The point is to see *separately* how much
+# each correction moves the data, so a correction that matters cannot hide behind
+# one that does not.
+#
+#   Correction            Scope   Applied   N     mean      rms    max   drho   dRMS
+#   Precession to J2000   RA/Dec  checkmark 12072  ...       ...    ...   ...    ...
+#   Gnomonic inverse      X/Y     checkmark 1390   ...       ...    ...   ...    ...
+#   Stellar aberration    apparent    --      0     --        --     --    --     --
+#
+# ``applied`` is a toggle: a correction that is not wired into the pipeline, or
+# whose ledger was not supplied, renders as ``--`` rather than as a zero.  An
+# absent correction and a zero-effect correction are different facts.
+#
+# ``delta_rms`` and ``delta_rho`` are the columns that answer "does this matter
+# for the fit": the first is the change in the pooled residual RMS when the
+# correction is removed, the second the change in the residual component
+# correlation.  The rest describe the size of the shift itself.
+
+source: "correction_impact"
+
+output_file: "correction_impact"
+
+# The source already returns one row per (correction, provenance group), so each
+# frame row is one table row.
+group_by: null
+
+# Reporting unit for the shift columns.  ``mas`` keeps the numbers readable for
+# the sub-arcsecond corrections; a table that also shows precession may prefer
+# ``arcsec``.
+to_unit: "mas"
+
+columns:
+  - name: "correction"
+  - name: "group"
+  - name: "scope"
+  - name: "applied"
+  - name: "n"
+  - name: "mean_first"
+  - name: "mean_second"
+  - name: "rms_first"
+  - name: "rms_second"
+  - name: "max_abs"
+  - name: "rho"
+  - name: "delta_rms"
+  - name: "delta_rho"
+
+writer:
+  styles:
+    - "aa"
+  caption: "Statistical effect of each preprocessing correction. Shifts and RMS changes are in mas."
+  label: "tab:correction_impact"
+  headers:
+    correction: "Correction"
+    group: "Group"
+    scope: "Scope"
+    applied: "Applied"
+    n: "N"
+    mean_first: "$\\overline{\\Delta\\alpha}$"
+    mean_second: "$\\overline{\\Delta\\delta}$"
+    rms_first: "rms $\\Delta\\alpha$"
+    rms_second: "rms $\\Delta\\delta$"
+    max_abs: "max"
+    rho: "$\\rho$"
+    delta_rms: "$\\Delta$rms"
+    delta_rho: "$\\Delta\\rho$"
+  formats:
+    applied: "toggle"
+    n: "int"
+    mean_first: ".2f"
+    mean_second: ".2f"
+    rms_first: ".2f"
+    rms_second: ".2f"
+    max_abs: ".2f"
+    rho: ".2f"
+    delta_rms: ".2f"
+    delta_rho: ".2f"
+  alignments:
+    correction: "l"
+    group: "l"
+    scope: "l"
+  style_options:
+    aa:
+      typesize: "\\scriptsize"

@@ -1,0 +1,80 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name final_ephemeris/fig_postfit_scatter_ground_based_by_observatory``
+# and names the station with ``observatory=<code>``.
+#
+# The scatter counterpart of ``fig_postfit_radec_ground_based_by_observatory``:
+# one figure per observing station, with one marker shape per published dataset.
+# The RA/Dec figure shows the residuals against time, which is where a dataset
+# that is offset in one coordinate shows up as a band; this one shows RA against
+# Dec, which is where a dataset that is offset in a *direction* shows up as a
+# displaced cloud.  Both are needed to tell a scale error from a zero-point
+# error, and both are read per station so the datasets of one instrument can be
+# compared.
+#
+# ``ResidualScatter`` colours every point by its epoch on ``styling.cmap`` and
+# uses ``group_by`` for the marker shape, so the dataset is the shape here and
+# the palette only picks the marker colours.  Grouping by the station would draw
+# a single shape once the slice is applied, which is the whole point of the
+# figure: the shapes have to be the datasets.
+#
+# ``select`` is the slice.  It is a pandas query over the standard frame, which
+# is where ``observatory_code`` lives, and it is written against the
+# ``observatory`` key so the rule only has to override that one value.  The code
+# is quoted inside the query because the column is a string: an unquoted ``083``
+# would be read as a number.
+#
+# The title names the station, because eight figures that differ only in their
+# points are otherwise indistinguishable once they are uploaded as one flat
+# folder.  ``oc.select`` falls back to the bare code for a station the label file
+# does not name, so an unlabelled code still produces a figure instead of failing
+# the interpolation.
+
+defaults:
+  - fig_postfit_scatter_ground_based
+  - /tables/_source_labels
+  - /tables/_observatory_labels
+  - _self_
+
+# The station this figure shows.  The rule overrides it per figure; the default
+# is the station with the most datasets, so a standalone run draws something
+# representative.
+observatory: "689"
+
+# Rows of one station only.  ``observatory_code`` is a string column, so the code
+# is quoted.
+select: "observatory_code == '${observatory}'"
+
+# The dataset is the marker shape; the station is the slice, not a channel.
+group_by: "source_set_id"
+# Displayed name per grouping value.  The shared file is written for the tables,
+# which emit it verbatim, so its LaTeX escapes are undone for the legend.
+group_labels: ${source_labels}
+
+# A quarter of the page, square: these are read as a set of eight, so they are
+# sized to sit two-up on a page rather than to fill one.
+figure:
+  paper_size: quarter_square
+
+# Okabe & Ito rather than the inherited ``tol_muted``.  The overview figure gives
+# every one of the twenty-two sources a colour from a long ramp, so a station's
+# datasets arrive here already carrying colours the reader has seen elsewhere -
+# and ``tol_muted``'s low-saturation neighbours are hard to tell apart at the five
+# or six series a busy station has.  This figure is read on its own, to compare
+# the datasets of one instrument, so it takes the high-contrast colourblind-safe
+# set and does not try to match the overview.
+styling:
+  palette: "okabe_ito"
+
+# The legend carries one entry per dataset of the station.  On a quarter-page
+# figure it has to go below the axes: a panel legend of six citations would cover
+# most of the cloud it describes.
+legend:
+  position: "bottom"
+  ncols: 2
+
+titles:
+  title: "${oc.select:observatory_labels.${observatory},${observatory}} Post-Fit Residuals for {target_name}"

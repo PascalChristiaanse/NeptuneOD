@@ -1,0 +1,16 @@
+# @package _global_
+
+# Base for the simulation figures drawn by ``scripts/plot_simulation_figure.py``.
+#
+# The plotters resolve body radii from the kernel pool, so every simulation
+# figure needs the kernel set.  The artifact defaults point at the toy
+# propagation stage, so a figure runs with no arguments; the rules override them
+# with the paths of their inputs.
+
+defaults:
+  - /kernels: classical
+  - /figures/_base
+  - _self_
+
+simulation_result: "results/pole_comparison/IAU2015/propagation_result.tudat"
+formal_errors: "results/initial_state_estimation/IAU2015/jacobson2009/propagated_formal_errors.npz"

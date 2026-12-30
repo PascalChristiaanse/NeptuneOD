@@ -1,0 +1,51 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name gaia_prefit_residuals/fig_transit_mean_magnitude_correlation``.
+#
+# The figure correlates each transit's mean residual with its observed magnitude,
+# one panel per scan-frame component.  A correlation here would point at the
+# photocenter rather than at the ephemeris: Gaia's astrometric position is the
+# brightness-weighted centroid of the body, so a change in the brightness
+# distribution - an albedo marking rotating into view, or a body large enough to
+# be resolved - moves the measured position without moving the body.
+#
+# ``g_mag`` is the observed G magnitude.  ``g_mag_reduced`` is the albedo proxy,
+# because it has the phase function and the distance removed; set
+# ``magnitude_column`` to it to test the albedo directly rather than the observed
+# brightness, which also carries the phase angle.
+#
+# The angular radius differs by a factor of eight across the three bodies -
+# Triton is 62 mas, Proteus 9.6 mas, Nereid 7.8 mas - so the largest photocenter
+# offset an albedo marking can produce differs by the same factor.  That is why
+# the same diagnostic is worth running on each of them rather than on Triton
+# alone.
+
+defaults:
+  - /figures/_residuals
+  - _self_
+
+plotter: "TransitMeanMagnitudeCorrelation"
+
+transit_gap_seconds: 1800.0
+
+# Standard-frame column to correlate against: "g_mag" (observed brightness) or
+# "g_mag_reduced" (albedo proxy).
+magnitude_column: "g_mag"
+
+figure:
+  paper_size: half_height
+titles:
+  suptitle: "Transit-Mean Residual vs G Magnitude for {target_name}"
+axes:
+  unit: "mas"
+  x_label: "G magnitude [mag]"
+  y_label: "Mean residual [mas]"
+  hover_x_label: "G magnitude [mag]"
+  hover_y_label: "Mean residual [mas]"
+styling:
+  palette: "tol_muted"
+legend:
+  ncols: 2

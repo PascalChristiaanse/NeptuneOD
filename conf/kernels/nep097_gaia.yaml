@@ -1,0 +1,20 @@
+# @package _global_
+
+# NEP097 kernel set plus the Gaia spacecraft kernels.
+#
+# The Gaia ephemeris the pipeline uses is tabulated from the archived state
+# vectors, so the Gaia SPK is not what makes a Gaia residual work.  It is
+# included because the archive's own conventions are expressed in the Gaia
+# frame, and because every other Gaia config in the repository pairs the two.
+#
+# Composing ``/kernels/nep097`` rather than ``/kernels/classical`` keeps
+# ``use_default_kernels`` off, so the only planetary ephemeris loaded is the one
+# this chapter names.
+
+defaults:
+  - /kernels/nep097
+  - _self_
+
+kernels:
+  gaia_flp.bsp: "https://spiftp.esac.esa.int/data/SPICE/GAIA/kernels/spk/gaia_flp_20131219_21250328_v01.bsp" # Gaia position
+  gaia_v01.tf: "https://spiftp.esac.esa.int/data/SPICE/GAIA/kernels/fk/gaia_v01.tf" # Gaia frame

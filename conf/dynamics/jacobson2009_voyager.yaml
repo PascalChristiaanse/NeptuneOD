@@ -1,0 +1,18 @@
+# @package _global_
+
+# Jacobson (2009) dynamical model plus Voyager 2's tabulated ephemeris.
+#
+# The Voyager 2 observations are taken from the spacecraft, so the observation
+# model needs Voyager 2 as a body.  Its ephemeris is tabulated from the Jacobson
+# (1991) tables rather than taken from SPICE, which is what makes the Voyager
+# residuals independent of the ephemeris they are compared against.
+
+defaults:
+  - /dynamics/jacobson2009
+  - _self_
+
+bodies_to_create:
+  Voyager 2:
+    ephemeris:
+      relative_to: "Neptune Barycenter"
+      type: "tabulated_from_ancillary_file"

@@ -60,6 +60,43 @@ TOL_MUTED: list[str] = [
     "#AA4499",  # purple
 ]
 
+#: Paul Tol's discrete rainbow, cut to 22 colours.
+#:
+#: The qualitative schemes above stop at nine colours, which is not enough for a
+#: figure that gives every published dataset its own colour: the ground-based
+#: collection holds twenty-two sources.  Tol's discrete rainbow is the scheme he
+#: provides for that many categories - it is a *sequential* ramp sampled at
+#: maximally separated steps, so neighbouring entries are deliberately close in
+#: hue and the set is read as an ordered family rather than as unrelated colours.
+#:
+#: The 22 entries are the subset Tol's own ``rainbow_discrete(22)`` selects from
+#: the 29-colour ramp (``tol_colors`` 2.2, ``colors.json``), so the palette is
+#: reproducible rather than hand-picked.
+TOL_RAINBOW: list[str] = [
+    "#D9CCE3",  # pale violet
+    "#CAACCB",  # lilac
+    "#BA8DB4",  # mauve
+    "#AA6F9E",  # orchid
+    "#994F88",  # plum
+    "#882E72",  # purple
+    "#1965B0",  # blue
+    "#437DBF",  # mid blue
+    "#6195CF",  # light blue
+    "#7BAFDE",  # sky blue
+    "#4EB265",  # green
+    "#90C987",  # light green
+    "#CAE0AB",  # pale green
+    "#F7F056",  # yellow
+    "#F7CB45",  # gold
+    "#F4A736",  # amber
+    "#EE8026",  # orange
+    "#E65518",  # dark orange
+    "#DC050C",  # red
+    "#A5170E",  # dark red
+    "#72190E",  # brown
+    "#42150A",  # dark brown
+]
+
 #: Matplotlib's default qualitative cycle.
 TAB10: list[str] = [
     "#1f77b4",
@@ -82,6 +119,7 @@ PALETTES: dict[str, list[str]] = {
     "okabe_ito": OKABE_ITO,
     "tol_bright": TOL_BRIGHT,
     "tol_muted": TOL_MUTED,
+    "tol_rainbow": TOL_RAINBOW,
     "tab10": TAB10,
     "black": BLACK,
 }
@@ -124,5 +162,6 @@ __all__ = [
     "TAB10",
     "TOL_BRIGHT",
     "TOL_MUTED",
+    "TOL_RAINBOW",
     "palette",
 ]

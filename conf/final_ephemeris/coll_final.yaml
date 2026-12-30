@@ -1,0 +1,46 @@
+# @package _global_
+
+# Collection: every Triton observation the final ephemeris fits.
+#
+# The three sources are collected into one collection rather than three, because
+# the fit consumes all of them at once.  ``classical_plus_voyager_plus_gaia``
+# composes the NSDB ground-based datasets, the Voyager 2 dataset and the Gaia
+# archive dataset.
+#
+# The dynamics model is ``Wang2023_voyager_gaia``: Wang et al. (2023) plus the
+# two spacecraft bodies the observation models need as receiver link ends.  The
+# kernel set is ``nep097_gaia``, which is NEP097 plus the Gaia SPK and frame.
+#
+# The window brackets every observation with more than a year on each side.
+# ``solve_estimation`` enforces that margin: the propagated ephemeris is a
+# high-order Lagrange interpolation, which diverges near the edge of its
+# tabulation.  The observations span 1963-03-05 .. 2024-12-04, so 1960 .. 2026
+# clears it on both ends.
+
+defaults:
+  - /collection: classical_plus_voyager_plus_gaia
+  - /dynamics: Wang2023_voyager_gaia
+  - /kernels: nep097_gaia
+  - /logging: default
+  - _self_
+
+seed: 42
+
+propagation:
+  set_integrated_result: false
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+
+# Time settings.  The window matches the estimation arc, which is wider than the
+# observations need so the covariance can be propagated over 1950 .. 2050 with a
+# year of margin at each end.
+start_date: 1949-1-1T12:00:00
+end_date: 2051-1-1T12:00:00
+# ``Wang2023`` carries an explicit a priori state that is only valid at this
+# epoch (Wang et al. 2023, Table 1, "Sol." column), so the fit must start here.
+initial_epoch: 1989-08-25T00:00:00

@@ -10,6 +10,7 @@ import logging
 import re
 from pathlib import Path
 
+import numpy as np
 from tudatpy.dynamics.environment_setup import create_system_of_bodies, get_default_body_settings
 from tudatpy.dynamics.propagation import SimulationResults
 from tudatpy.dynamics.propagation.dependent_variable_dictionary import DependentVariableDictionary
@@ -53,11 +54,13 @@ def create_dependent_variable_dictionary(
     # Retrieve dependent variable settings objects
     dependent_variable_settings = propagation_results.ordered_dependent_variable_settings
 
-    # Retrieve /transposed/ time and dependent variable histories
-    time_history = result2array(propagation_results.dependent_variable_history).T[0, :]
-    dependent_variable_history = result2array(propagation_results.dependent_variable_history).T[
-        1:, :
-    ]
+    # Retrieve the time and dependent variable histories.  ``result2array`` is
+    # called once: it builds the whole array with ``np.vstack``, so calling it
+    # twice (once for the epochs, once for the values) doubled the cost of this
+    # function on a densely sampled arc.
+    history = result2array(propagation_results.dependent_variable_history)
+    time_history = history[:, 0]
+    dependent_variable_history = history[:, 1:].T
 
     # Calculate total number of epochs of propagation
     n = len(time_history)
@@ -97,6 +100,87 @@ def create_dependent_variable_dictionary(
     )
 
     return dependent_variable_dictionary
+
+
+def history_to_array(history: dict) -> tuple[np.ndarray, np.ndarray]:
+    """Split a TudatPy history dictionary into its epochs and its values.
+
+    ``history`` is the ``{epoch: array}`` mapping that
+    :attr:`~tudatpy.dynamics.propagation.SimulationResults.state_history` and
+    ``dependent_variable_history`` expose.  TudatPy's
+    :func:`~tudatpy.util.result2array` does the same job but builds the array
+    with ``np.vstack`` over a Python list, which is several times slower on a
+    densely sampled arc (hundreds of thousands of epochs).  ``np.array`` over
+    the values is equivalent and much faster.
+
+    Parameters
+    ----------
+    history : dict
+        A ``{epoch: array}`` history, with epochs ascending.
+
+    Returns
+    -------
+    tuple
+        ``(epochs, values)`` where ``epochs`` has shape ``(n_epochs,)`` and
+        ``values`` has shape ``(n_epochs, n_columns)``.
+    """
+    epochs = np.fromiter(history.keys(), dtype=float, count=len(history))
+    values = np.array(list(history.values()))
+    if values.ndim == 1:
+        # A history of scalars (a single dependent variable) has no column axis.
+        values = values[:, None]
+    return epochs, values
+
+
+def dependent_variable_columns(
+    sim_results: SimulationResults,
+    dependent_variable,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return the epochs and the values of one saved dependent variable.
+
+    ``ordered_dependent_variable_settings`` maps ``(start, size)`` in the
+    flattened dependent-variable vector to the settings object, so the variable
+    can be sliced straight out of the saved history.  This avoids building the
+    per-epoch ``{epoch: array}`` dictionary that
+    :func:`create_dependent_variable_dictionary` returns, which costs seconds
+    per result on a densely sampled arc.
+
+    Parameters
+    ----------
+    sim_results : SimulationResults
+        The propagation result carrying the dependent-variable history.
+    dependent_variable : SingleDependentVariableSaveSettings
+        The variable to read.  It is matched by equality, which holds across
+        results built from the same configuration.
+
+    Returns
+    -------
+    tuple
+        ``(epochs, values)`` where ``epochs`` has shape ``(n_epochs,)`` and
+        ``values`` has shape ``(n_epochs, size)``.
+
+    Raises
+    ------
+    ValueError
+        If the variable is not among the result's saved dependent variables.
+    """
+    key = next(
+        (
+            key
+            for key, settings in sim_results.ordered_dependent_variable_settings.items()
+            if settings == dependent_variable
+        ),
+        None,
+    )
+    if key is None:
+        raise ValueError(
+            f"Dependent variable not found in results object. "
+            f"Dependent variable: {dependent_variable}."
+        )
+    start, size = key
+
+    epochs, values = history_to_array(sim_results.dependent_variable_history)
+    return epochs, values[:, start : start + size]
 
 
 def save_tudat_object(obj: object, file_path: str | Path) -> Path:

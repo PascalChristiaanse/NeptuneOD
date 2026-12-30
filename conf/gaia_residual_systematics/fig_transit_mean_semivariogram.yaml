@@ -1,0 +1,66 @@
+# @package _global_
+
+# Figure config for ``scripts/plot_residuals_figure.py``.
+#
+# This file is a Hydra root config: the rule selects it with
+# ``--config-name gaia_residual_systematics/fig_transit_mean_semivariogram``.
+#
+# The figure draws the semivariogram of the per-transit mean residuals, one panel
+# per scan-frame component.  The semivariance is half the mean squared difference
+# of transit pairs at a given separation, so it measures how far apart two
+# transits are rather than how correlated they are.
+#
+# It is the companion to the autocorrelation because it does not assume a
+# stationary mean.  A slow drift raises the semivariance at long lags instead of
+# being subtracted away by the mean, which is exactly the failure mode a residual
+# series with an unmodelled trend has.
+#
+# The sill is the series variance and the nugget the extrapolated zero-lag
+# semivariance: a series that reaches its sill immediately is white, and one that
+# climbs to it over a range is correlated over that range.
+#
+# A parametric variogram is fitted to the binned curve and drawn over it as the
+# reference.  The bins are a noisy estimate of one underlying shape, so the fit
+# is what the structure should be read from: a bin far off the curve is a
+# departure from the fitted structure rather than just a scatter point.  The fit
+# is weighted by pair count, so the sparse long-lag bins cannot drag it.
+
+defaults:
+  - /figures/_residuals
+  - _self_
+
+plotter: "TransitMeanSemivariogram"
+
+transit_gap_seconds: 1800.0
+
+# Log-spaced lag bins.  The separations span decades - minutes within a visit,
+# months between them - so linear bins would put every pair in the first bin.
+# 52 transits give 1326 pairs, so 128 bins still leaves a median of ~33 pairs per
+# occupied bin: dense enough to show the shape, sparse enough that each point
+# rests on real data rather than on one pair.  ``min_pairs`` stays at 3 because a
+# bin resting on two pairs is a single difference squared, not an average.
+n_lag_bins: 128
+min_pairs: 3
+
+# Fit a parametric variogram to the binned curve and draw it as the reference.
+# The bins are a noisy estimate of one underlying shape, so the fitted curve is
+# what the structure should be read from.  ``exponential`` is the usual choice
+# for a series that approaches its sill asymptotically; ``spherical`` and
+# ``gaussian`` are the alternatives.
+fit_model: true
+variogram_model: "exponential"
+
+figure:
+  paper_size: half_height
+titles:
+  suptitle: "Transit-Mean Semivariogram of the Gaia Post-Fit Residuals for {target_name}"
+axes:
+  unit: "mas"
+  x_label: "Lag [d]"
+  y_label: "Semivariance [mas$^2$]"
+  hover_x_label: "Lag [d]"
+  hover_y_label: "Semivariance [mas$^2$]"
+styling:
+  palette: "tol_muted"
+legend:
+  ncols: 2

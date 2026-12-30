@@ -1,0 +1,53 @@
+# @package _global_
+
+# Residual stage: the ground-based astrometry against the fitted trajectory.
+#
+# ``scripts/prefit_residuals.py`` computes residuals against whichever ephemeris
+# the environment holds.  With ``observation_source.type: propagation`` that is
+# the saved final-iteration trajectory of the final ephemeris fit, so the
+# residuals are post-fit.
+#
+# The dynamics model is the one the fit used, because the propagation result's
+# state history is installed as Triton's ephemeris and the rest of the
+# environment must match the one it was produced in.
+#
+# The collection and the standard frame are the rule's inputs; Snakemake
+# overrides both, so the values here are only the standalone fallback.
+
+defaults:
+  - /dynamics: Wang2023
+  - /kernels: nep097
+  - /logging: default
+  - _self_
+
+seed: 42
+
+observations: "results/final_ephemeris/postfit/ground_based/observations.tudat"
+standard_frame: "results/final_ephemeris/postfit/ground_based/standard_frame.parquet"
+
+# The residuals are evaluated against the propagated trajectory, so the
+# propagator's own integrated result is not needed here.
+propagation:
+  set_integrated_result: false
+
+# Which ephemeris the residuals are computed against.  Both keys are declared
+# (as null) rather than commented out, so a rule can override them without the
+# ``+`` prefix Hydra needs for new keys.
+observation_source:
+  type: "propagation"
+  propagation_result: "results/final_ephemeris/estimation/final_iteration_simulation_results.tudat"
+
+# Hydra settings
+hydra:
+  run:
+    dir: results/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false
+
+# Time settings — the window the collection was generated over.  It must bracket
+# every observation epoch: the environment tabulates Triton's interpolated SPICE
+# ephemeris over this window only, and outside it the interpolator extrapolates
+# silently instead of failing.
+start_date: 1960-1-1T12:00:00
+end_date: 2026-1-1T12:00:00
+initial_epoch: 1989-08-25T00:00:00

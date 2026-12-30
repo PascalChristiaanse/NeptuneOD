@@ -94,7 +94,7 @@ from orbitdet.preprocessing.schema import (
 from orbitdet.preprocessing.time_formatting import to_seconds_since_j2000
 from orbitdet.preprocessing.time_scales import to_tdb_seconds_since_j2000
 
-from .nsdb_parser import NSDBRecord
+from .nsdb_parser import NSDBRecord, ReferenceEntry
 
 logger = logging.getLogger(__name__)
 
@@ -1333,6 +1333,50 @@ class NSDBFormatter:
     # Row construction
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _per_row_references(
+        record: NSDBRecord,
+    ) -> dict[int, tuple[ReferenceEntry | None, int | None]]:
+        """Map a 1-based data-file row number to the paper it was published in.
+
+        A descriptor that cites several papers usually states which rows came
+        from which, in its ``Comments`` section; :meth:`NSDBParser.parse_reference_ranges`
+        reads those blocks.  The reference index is 1-based over the
+        bibliography, so it selects ``record.references[index - 1]``.
+
+        The first range that claims a row wins.  ``nm0037`` states ``1-17``,
+        ``17-75`` and ``75-100``, so rows 17 and 75 are claimed twice; the source
+        is boundary-inclusive and the earlier block is the one the row opens.
+
+        Args:
+            record: The parsed descriptor.
+
+        Returns:
+            Row number to ``(entry, index)``.  Empty when the descriptor states
+            no ranges, or when every stated index is out of range.
+        """
+        if not record.reference_ranges or not record.references:
+            return {}
+
+        resolved: dict[int, tuple[ReferenceEntry | None, int | None]] = {}
+        for span in record.reference_ranges:
+            if not 1 <= span.index <= len(record.references):
+                logger.warning(
+                    "Descriptor for %s attributes rows %d-%d to reference %d, but "
+                    "its bibliography holds %d entries; leaving those rows on the "
+                    "dataset-level citation.",
+                    record.identifier,
+                    span.first,
+                    span.last,
+                    span.index,
+                    len(record.references),
+                )
+                continue
+            entry = record.references[span.index - 1]
+            for row in range(span.first, span.last + 1):
+                resolved.setdefault(row, (entry, span.index))
+        return resolved
+
     def _build_rows(
         self,
         record: NSDBRecord,
@@ -1358,10 +1402,20 @@ class NSDBFormatter:
             (entry.apa_citation for entry in record.references if entry.apa_citation),
             None,
         )
+        bibcode = next(
+            (entry.bibcode for entry in record.references if entry.bibcode), None
+        )
         reduction = normalize_catalogue(parameters.get("reduction"))
+
+        # A dataset that cites several papers may say which rows came from which.
+        # The ranges are 1-based over the data file, so the row's position in
+        # ``epoch_tdb`` is its 1-based number.  A row no range covers keeps the
+        # dataset-level citation rather than being guessed at.
+        per_row = self._per_row_references(record)
 
         rows: list[dict[str, object]] = []
         for index in range(len(epoch_tdb)):
+            entry, entry_index = per_row.get(index + 1, (None, None))
             rows.append(
                 {
                     "observed_object": _observed_object(record),
@@ -1369,8 +1423,10 @@ class NSDBFormatter:
                     "data_source": DataSource.NSDB.value,
                     "source_set_id": record.identifier,
                     "reference": reference,
-                    "reference_citation": citation,
-                    "reference_key": reference_key,
+                    "reference_citation": (entry.citation if entry else None) or citation,
+                    "reference_key": (entry.apa_citation if entry else None) or reference_key,
+                    "reference_bibcode": (entry.bibcode if entry else None) or bibcode,
+                    "reference_index": entry_index,
                     "observation_type": observation_type.value,
                     "coordinate_kind": coordinate_kind.value,
                     "frame_center": frame_center.value,

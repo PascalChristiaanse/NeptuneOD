@@ -9,6 +9,9 @@ target: Triton
 reference: "Gaia Collaboration, FPR"
 reference_citation: "Gaia Collaboration (2023)"
 reference_key: "Gaia Collaboration (2023)"
+# The FPR has no ADS bibcode of its own; the Gaia DR3 data-release paper is the
+# citable record for the astrometry the archive serves.
+reference_bibcode: "2023A&A...674A...1G"
 # Gaia source_id for Triton (from the Gaia FPR archive)
 source_ids: [-4293959295]
 

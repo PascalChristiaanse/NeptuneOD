@@ -57,6 +57,7 @@ __all__ = [
     "NSDBRecord",
     "NSDBParser",
     "ReferenceEntry",
+    "ReferenceRange",
     "SECTION_ALIASES",
     "FORMAT_COLUMN_SEPARATOR",
     "apa_citation",
@@ -144,6 +145,24 @@ _REFERENCE_VOLUME = re.compile(r"\b(?:V|Vol|Volume)\.?\s*(\d+)", re.IGNORECASE)
 
 #: ``P. 107-109.``, ``p. 49-61``, ``pp.339-341`` — the page range.
 _REFERENCE_PAGES = re.compile(r"\bpp?\.?\s*([A-Z]?\d+\s*[-–]\s*[A-Z]?\d+)", re.IGNORECASE)
+
+#: ``Observation from 1 to 114 - reference 1`` - the row range a descriptor
+#: attributes to one of its papers.  Four spellings occur across the corpus::
+#:
+#:     Observation from   1 to  114 - reference 1
+#:     Observations  1 - 16 : Reference 1
+#:     Observations from  1 to  7 were taken from [1]
+#:
+#: The pattern is anchored on the ``Observation(s)`` word and the
+#: ``reference``/``[N]`` tail rather than on the digits alone.  That is
+#: load-bearing: ``nm0053``'s comment block runs on into prose - ``1836-1838
+#: Moved home to "Starfield"`` - and a bare ``\d+-\d+`` would read the year 1838
+#: as a row number.
+_REFERENCE_RANGE = re.compile(
+    r"observations?\s+(?:from\s+)?(\d+)\s*(?:to|-)\s*(\d+)"
+    r"(?:\s*(?:were\s+taken\s+from|:|-)?\s*(?:reference|ref\.?|\[)\s*(\d+))",
+    re.IGNORECASE,
+)
 
 #: ``key: value``. Keys are words, spaces and periods only. The exclusion of
 #: ``-`` and ``:`` is deliberate and load-bearing: it is what stops a
@@ -426,6 +445,35 @@ def apa_citation(authors: str | None, year: int | None) -> str | None:
 
 
 @dataclass(frozen=True)
+class ReferenceRange:
+    """A run of observations a descriptor attributes to one of its papers.
+
+    A dataset that cites several papers usually says which rows came from which,
+    in its ``Comments`` section::
+
+        Observation from   1 to  114 - reference 1
+        Observation from 115 to  163 - reference 2
+
+    The numbering is 1-based over the dataset's data file, in file order, and the
+    reference index is 1-based over the descriptor's bibliography in the order
+    :meth:`NSDBParser.parse_references` returns it.
+
+    Attributes:
+        first: First row the range covers, 1-based and inclusive.
+        last: Last row the range covers, 1-based and inclusive.
+        index: The cited paper's position in the bibliography, 1-based.
+    """
+
+    first: int
+    last: int
+    index: int
+
+    def covers(self, row: int) -> bool:
+        """Return whether a 1-based row number falls in this range."""
+        return self.first <= row <= self.last
+
+
+@dataclass(frozen=True)
 class ReferenceEntry:
     """One publication cited by a descriptor's bibliography.
 
@@ -528,6 +576,10 @@ class NSDBRecord:
         reference: Bibliography text, or ``None``.
         references: The bibliography split into individual publications. Empty
             when the descriptor cites nothing.
+        reference_ranges: The row ranges the ``Comments`` section attributes to
+            individual papers, 1-based over the data file. Empty when the
+            descriptor states none, in which case every row carries the
+            dataset-level citation.
         comments: Free-text comments, or ``None``.
         unparsed_observatory_lines: Observatory-section lines that did not match
             the ``NNN - Name`` form. Recorded rather than discarded so that a
@@ -551,6 +603,7 @@ class NSDBRecord:
     parameters: dict[str, Any] = field(default_factory=dict)
     reference: str | None = None
     references: list[ReferenceEntry] = field(default_factory=list)
+    reference_ranges: list[ReferenceRange] = field(default_factory=list)
     comments: str | None = None
     unparsed_observatory_lines: list[str] = field(default_factory=list)
 
@@ -640,6 +693,11 @@ class NSDBRecord:
             config["reference"] = self.reference
         if self.references:
             config["references"] = [entry.to_config() for entry in self.references]
+        if self.reference_ranges:
+            config["reference_ranges"] = [
+                {"first": span.first, "last": span.last, "index": span.index}
+                for span in self.reference_ranges
+            ]
         if self.comments is not None:
             config["comments"] = self.comments
         if data_file is not None:
@@ -1352,6 +1410,47 @@ class NSDBParser:
 
         return candidate.strip(), "\n\n".join(blocks[:-1]).strip()
 
+    @staticmethod
+    def parse_reference_ranges(comments: str | None) -> list[ReferenceRange]:
+        """Extract the row ranges a descriptor attributes to its papers.
+
+        A dataset that cites several papers usually says which observations came
+        from which, in its ``Comments`` section.  The ranges are 1-based over the
+        data file's rows in file order, and the reference index is 1-based over
+        the bibliography in the order :meth:`parse_references` returns it.
+
+        Two quirks of the source are resolved here rather than at the call site:
+
+        * ``nm0037`` states ``1-17``, ``17-75``, ``75-100``, so rows 17 and 75
+          are claimed twice.  The source is boundary-inclusive, so the first
+          range that claims a row wins.
+        * ``nm0033`` states ``1-161`` and ``163-331``, leaving row 162
+          unassigned.  It is left uncovered rather than guessed at, and the
+          caller falls back to the dataset-level citation.
+
+        Args:
+            comments: The descriptor's ``Comments`` section body, or ``None``.
+
+        Returns:
+            One range per stated block, in file order.  Empty when the section
+            states none, which is the case for the three datasets whose papers
+            are continuations of one observing programme rather than per-paper
+            blocks.
+        """
+        if not comments:
+            return []
+
+        ranges: list[ReferenceRange] = []
+        for first, last, index in _REFERENCE_RANGE.findall(comments):
+            start, end = int(first), int(last)
+            if end < start:
+                logger.warning(
+                    "Ignoring reversed reference range %d-%d in the comments.", start, end
+                )
+                continue
+            ranges.append(ReferenceRange(first=start, last=end, index=int(index)))
+        return ranges
+
     @classmethod
     def parse_references(cls, text: str | None) -> list[ReferenceEntry]:
         """Split a bibliography section into its individual publications.
@@ -1661,6 +1760,7 @@ class NSDBParser:
             parameters=parameters,
             reference=sections.get("reference") or None,
             references=self.parse_references(sections.get("reference")),
+            reference_ranges=self.parse_reference_ranges(sections.get("comments")),
             comments=sections.get("comments") or None,
             unparsed_observatory_lines=unmatched,
         )

@@ -368,6 +368,25 @@ STANDARD_DATAFRAME_COLUMNS: tuple[ColumnSpec, ...] = (
         "is short and does not vary with how many authors the source listed. "
         "Null when the source states no author.",
     ),
+    ColumnSpec(
+        "reference_bibcode",
+        "object",
+        False,
+        "ADS bibcode of the paper the row's observation was published in, e.g. "
+        "'2000AJ____119_1985S'. This is the paper's canonical identity, so it "
+        "distinguishes two datasets that cite the same paper where "
+        "'reference_key' cannot. Null when the source states no bibcode.",
+    ),
+    ColumnSpec(
+        "reference_index",
+        "float64",
+        False,
+        "Position of the row's paper in its dataset's bibliography, 1-based. "
+        "Only a dataset whose descriptor attributes row ranges to individual "
+        "papers carries one; every other row is null and takes the "
+        "dataset-level citation. It is what makes a per-row assignment "
+        "auditable against the descriptor.",
+    ),
     # -- Measurement semantics ---------------------------------------------
     ColumnSpec(
         "observation_type",

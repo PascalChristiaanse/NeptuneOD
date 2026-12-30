@@ -277,6 +277,8 @@ class GaiaSource:
                 "reference": str(dataset_cfg.get("reference") or "Gaia Collaboration, FPR"),
                 "reference_citation": dataset_cfg.get("reference_citation"),
                 "reference_key": dataset_cfg.get("reference_key"),
+                "reference_bibcode": dataset_cfg.get("reference_bibcode"),
+                "reference_index": None,
                 "observation_type": ObservationType.ABSOLUTE.value,
                 "coordinate_kind": "ra_dec",
                 # Gaia observes from a spacecraft, not from the ground.

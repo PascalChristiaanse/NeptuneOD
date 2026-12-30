@@ -23,11 +23,9 @@ from collections.abc import Mapping, Sequence
 
 import pandas as pd
 
-from orbitdet.analysis.tables.base import Table
-
 logger = logging.getLogger(__name__)
 
-__all__ = ["BibliographyTable", "COLUMNS"]
+__all__ = ["build_bibliography_frame", "COLUMNS"]
 
 #: Columns the table derives, in output order.  The DOI and arXiv identifier are
 #: not among them: NSDB states one of each across the whole catalogue, so a
@@ -40,8 +38,25 @@ COLUMNS: tuple[str, ...] = (
     "volume",
     "pages",
     "bibcode",
+    "cite",
     "datasets",
 )
+
+
+def _cite(bibcode: str | None) -> str | None:
+    """Return the LaTeX citation command for a paper, or ``None``.
+
+    The bibcode is the key the bibliography file uses, so the cell is a
+    ``\\textcite`` the document resolves itself: the table never repeats an
+    author-year label that the bibliography already holds, and a corrected entry
+    in the ``.bib`` file flows through without the table being regenerated.
+
+    ``\\textcite`` rather than ``\\cite`` because the cell reads as part of a
+    sentence - ``Jacobson (1991)`` - which is what a table column wants.
+    """
+    if not bibcode:
+        return None
+    return f"\\textcite{{{bibcode}}}"
 
 
 def _entry_key(entry: Mapping) -> tuple:
@@ -73,8 +88,8 @@ def _is_citation(entry: Mapping) -> bool:
     return any(entry.get(field) for field in ("authors", "year", "journal", "bibcode"))
 
 
-class BibliographyTable(Table):
-    """Collect the papers a collection's datasets cite.
+def build_bibliography_frame(datasets: Mapping) -> pd.DataFrame:
+    """Collect the papers a collection's datasets cite, one row per paper.
 
     Parameters
     ----------
@@ -82,10 +97,12 @@ class BibliographyTable(Table):
         The composed collection config's ``datasets`` mapping, keyed by dataset
         name.  Each entry is a dataset config, which may carry ``references``
         (the parsed bibliography) and ``reference`` (the raw text).
-    name : str, optional
-        Base name for the published files.  Defaults to ``bibliography``.
-    writers : Mapping[str, LatexTableWriter], optional
-        LaTeX renderers keyed by style name.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per distinct cited paper, ordered by year and author, with the
+        columns listed in :data:`COLUMNS`.
 
     Notes
     -----
@@ -94,56 +111,45 @@ class BibliographyTable(Table):
     was generated before the bibliography was parsed, and the table would be
     missing a paper the chapter cites.
     """
+    rows: dict[tuple, dict] = {}
 
-    def __init__(
-        self,
-        datasets: Mapping,
-        name: str | None = None,
-        writers=None,
-    ):
-        super().__init__(name or "bibliography", writers=writers)
-        self.datasets = datasets
+    for dataset_name, dataset_cfg in datasets.items():
+        entries: Sequence[Mapping] = dataset_cfg.get("references") or ()
+        if not entries and dataset_cfg.get("reference"):
+            logger.warning(
+                "Dataset '%s' carries a reference but no parsed bibliography; "
+                "regenerate its config to include it in the table.",
+                dataset_name,
+            )
+        for entry in entries:
+            if not _is_citation(entry):
+                continue
+            key = _entry_key(entry)
+            row = rows.get(key)
+            if row is None:
+                row = rows[key] = {
+                    "year": entry.get("year"),
+                    "authors": entry.get("authors"),
+                    "title": entry.get("title"),
+                    "journal": entry.get("journal"),
+                    "volume": entry.get("volume"),
+                    "pages": entry.get("pages"),
+                    "bibcode": entry.get("bibcode"),
+                    "cite": _cite(entry.get("bibcode")),
+                    "datasets": [],
+                }
+            row["datasets"].append(str(dataset_name))
 
-    def _build(self) -> pd.DataFrame:
-        """Build one row per distinct cited paper, ordered by year and author."""
-        rows: dict[tuple, dict] = {}
+    frame = pd.DataFrame(list(rows.values()), columns=list(COLUMNS))
+    if frame.empty:
+        return frame
 
-        for dataset_name, dataset_cfg in self.datasets.items():
-            entries: Sequence[Mapping] = dataset_cfg.get("references") or ()
-            if not entries and dataset_cfg.get("reference"):
-                logger.warning(
-                    "Dataset '%s' carries a reference but no parsed bibliography; "
-                    "regenerate its config to include it in the table.",
-                    dataset_name,
-                )
-            for entry in entries:
-                if not _is_citation(entry):
-                    continue
-                key = _entry_key(entry)
-                row = rows.get(key)
-                if row is None:
-                    row = rows[key] = {
-                        "year": entry.get("year"),
-                        "authors": entry.get("authors"),
-                        "title": entry.get("title"),
-                        "journal": entry.get("journal"),
-                        "volume": entry.get("volume"),
-                        "pages": entry.get("pages"),
-                        "bibcode": entry.get("bibcode"),
-                        "datasets": [],
-                    }
-                row["datasets"].append(str(dataset_name))
-
-        frame = pd.DataFrame(list(rows.values()), columns=list(COLUMNS))
-        if frame.empty:
-            return frame
-
-        frame["year"] = frame["year"].astype("Int64")
-        frame["datasets"] = frame["datasets"].map(lambda names: ", ".join(sorted(names)))
-        # A missing year sorts last rather than first, so an entry that states
-        # none does not head the list.
-        return frame.sort_values(
-            ["year", "authors"],
-            na_position="last",
-            ignore_index=True,
-        )
+    frame["year"] = frame["year"].astype("Int64")
+    frame["datasets"] = frame["datasets"].map(lambda names: ", ".join(sorted(names)))
+    # A missing year sorts last rather than first, so an entry that states none
+    # does not head the list.
+    return frame.sort_values(
+        ["year", "authors"],
+        na_position="last",
+        ignore_index=True,
+    )

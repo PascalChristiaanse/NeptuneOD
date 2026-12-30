@@ -323,7 +323,7 @@ rule plot_transit_mean_magnitude_correlation:
         """
 
 
-rule write_gaia_residual_systematics_table:
+rule write_gaia_residual_systematics:
     """Every systematics diagnostic as one table, one row per component.
 
     The tabular counterpart of the five figures: the statistic that decides
@@ -339,27 +339,35 @@ rule write_gaia_residual_systematics_table:
     input:
         # The table config is named by a plain key rather than a defaults entry,
         # so hydra_dependencies() below does not see it.
-        "conf/tables/gaia_residual_systematics.yaml",
+        "conf/gaia_residual_systematics/table_gaia_residual_systematics.yaml",
         script=python_dependencies("scripts/write_estimation_table.py"),
-        config=hydra_dependencies("conf/write_estimation_table.yaml"),
+        config=hydra_dependencies("conf/gaia_residual_systematics/write_gaia_residual_systematics.yaml"),
         observations=POSTFIT_OBSERVATIONS,
         standard_frame=POSTFIT_STANDARD_FRAME,
 
     output:
         # A single writer style writes ``<name>.tex`` with no style suffix.
-        f"{GAIA_RESIDUAL_SYSTEMATICS_FOLDER}/tables/gaia_residual_systematics.tex",
+        f"{GAIA_RESIDUAL_SYSTEMATICS_FOLDER}/tables/gaia_residual_systematics/"
+        f"gaia_residual_systematics.csv",
+        f"{GAIA_RESIDUAL_SYSTEMATICS_FOLDER}/tables/gaia_residual_systematics/"
+        f"gaia_residual_systematics.md",
+        f"{GAIA_RESIDUAL_SYSTEMATICS_FOLDER}/tables/gaia_residual_systematics/"
+        f"gaia_residual_systematics.tex",
 
     params:
-        folder=f"{GAIA_RESIDUAL_SYSTEMATICS_FOLDER}/tables",
-        table_config="conf/tables/gaia_residual_systematics.yaml",
+        config_name="gaia_residual_systematics/write_gaia_residual_systematics",
+        folder=f"{GAIA_RESIDUAL_SYSTEMATICS_FOLDER}/tables/gaia_residual_systematics",
+        table_config="conf/gaia_residual_systematics/table_gaia_residual_systematics.yaml",
         output_name="gaia_residual_systematics",
 
     log:
-        f"{GAIA_RESIDUAL_SYSTEMATICS_FOLDER}/write_gaia_residual_systematics_table.log",
+        f"{GAIA_RESIDUAL_SYSTEMATICS_FOLDER}/tables/gaia_residual_systematics/"
+        f"gaia_residual_systematics.log",
 
     shell:
         """
         {PYTHON} scripts/write_estimation_table.py \
+            --config-name {params.config_name} \
             hydra.run.dir={params.folder} \
             table_config={params.table_config} \
             output_name={params.output_name} \
@@ -381,4 +389,5 @@ rule all_gaia_residual_systematics:
             f"gaia_residual_systematics_{{figure}}.fig",
             figure=FIGURES,
         ),
-        f"{GAIA_RESIDUAL_SYSTEMATICS_FOLDER}/tables/gaia_residual_systematics.tex",
+        f"{GAIA_RESIDUAL_SYSTEMATICS_FOLDER}/tables/gaia_residual_systematics/"
+        f"gaia_residual_systematics.tex",

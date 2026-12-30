@@ -277,36 +277,46 @@ rule rsw_correlations:
         """
 
 
-rule parameter_change_table:
+rule write_parameter_change:
     """Initial vs final parameter table for each pole model's initial state estimate."""
 
     input:
         python_dependencies("scripts/write_estimation_table.py"),
-        hydra_dependencies("conf/write_estimation_table.yaml"),
+        hydra_dependencies("conf/initial_state_estimation/write_parameter_change.yaml"),
         # The table config is named by a plain key rather than a defaults entry,
         # so hydra_dependencies() above does not see it.
-        "conf/tables/parameter_change.yaml",
+        "conf/initial_state_estimation/table_parameter_change.yaml",
         estimation_output=f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/estimation_output.tudat",
 
     output:
-        # One LaTeX file per style the table config names (booktabs and aa).
-        f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/parameter_change_booktabs.tex",
-        f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/parameter_change_aa.tex",
+        # The script always writes CSV and Markdown, plus one LaTeX file per
+        # style the table config names (booktabs and aa).
+        f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/tables/parameter_change/parameter_change.csv",
+        f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/tables/parameter_change/parameter_change.md",
+        f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/tables/parameter_change/parameter_change_booktabs.tex",
+        f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/tables/parameter_change/parameter_change_aa.tex",
 
     wildcard_constraints:
         pole_model="|".join(POLE_MODELS),
         dynamics_model="|".join(DYNAMICS_MODELS),
 
+    params:
+        config_name="initial_state_estimation/write_parameter_change",
+        folder=f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/tables/parameter_change",
+        table_config="conf/initial_state_estimation/table_parameter_change.yaml",
+        output_name="parameter_change",
+
     log:
-        f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/parameter_change.log",
+        f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/tables/parameter_change/parameter_change.log",
 
     shell:
         """
         {PYTHON} scripts/write_estimation_table.py \
-            hydra.run.dir={INITIAL_ESTIMATION_FOLDER}/{wildcards.pole_model}/{wildcards.dynamics_model} \
-            table_config=conf/tables/parameter_change.yaml \
+            --config-name {params.config_name} \
+            hydra.run.dir={params.folder} \
+            table_config={params.table_config} \
             estimation_output={input.estimation_output} \
-            output_name=parameter_change \
+            output_name={params.output_name} \
             > {log} 2>&1
         """
 
@@ -347,7 +357,8 @@ rule all_initial_state_estimation:
         ),
         # One parameter-change table per fit, in both styles
         expand(
-            f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/parameter_change_{{style}}.tex",
+            f"{INITIAL_ESTIMATION_FOLDER}/{{pole_model}}/{{dynamics_model}}/tables/parameter_change/"
+            f"parameter_change_{{style}}.tex",
             pole_model=POLE_MODELS,
             dynamics_model=DYNAMICS_MODELS,
             style=TABLE_STYLES,

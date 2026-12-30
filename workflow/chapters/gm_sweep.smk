@@ -57,7 +57,7 @@ def _fit_paths() -> dict[str, str]:
     return paths
 
 
-rule gm_parameter_change_table:
+rule write_gm_parameter_change:
     """Initial vs final parameter table for each GM-sweep fit.
 
     The parameter vector is longer than the state-only fit's, so the extra rows
@@ -68,37 +68,45 @@ rule gm_parameter_change_table:
 
     input:
         python_dependencies("scripts/write_estimation_table.py"),
-        hydra_dependencies("conf/write_estimation_table.yaml"),
-        "conf/tables/gm_parameter_change.yaml",
+        hydra_dependencies("conf/gm_sweep/write_gm_parameter_change.yaml"),
+        "conf/gm_sweep/table_gm_parameter_change.yaml",
         estimation_output=lambda wildcards: (
             f"{PARAMETER_SWEEP_FOLDER}/gravity/{GM_SETS[wildcards.gm_set]}/estimation_output.tudat"
         ),
 
     output:
-        f"{GM_SWEEP_FOLDER}/{{gm_set}}/parameter_change_booktabs.tex",
-        f"{GM_SWEEP_FOLDER}/{{gm_set}}/parameter_change_aa.tex",
+        f"{GM_SWEEP_FOLDER}/{{gm_set}}/tables/gm_parameter_change/gm_parameter_change.csv",
+        f"{GM_SWEEP_FOLDER}/{{gm_set}}/tables/gm_parameter_change/gm_parameter_change.md",
+        f"{GM_SWEEP_FOLDER}/{{gm_set}}/tables/gm_parameter_change/gm_parameter_change_booktabs.tex",
+        f"{GM_SWEEP_FOLDER}/{{gm_set}}/tables/gm_parameter_change/gm_parameter_change_aa.tex",
 
     wildcard_constraints:
         gm_set="|".join(GM_SETS),
 
     params:
+        config_name="gm_sweep/write_gm_parameter_change",
+        folder=f"{GM_SWEEP_FOLDER}/{{gm_set}}/tables/gm_parameter_change",
+        table_config="conf/gm_sweep/table_gm_parameter_change.yaml",
+        output_name="gm_parameter_change",
         params=lambda wildcards: ",".join(GM_PARAMETER_NAMES[wildcards.gm_set]),
 
     log:
-        f"{GM_SWEEP_FOLDER}/{{gm_set}}/parameter_change.log",
+        f"{GM_SWEEP_FOLDER}/{{gm_set}}/tables/gm_parameter_change/gm_parameter_change.log",
 
     shell:
         """
         {PYTHON} scripts/write_estimation_table.py \
-            hydra.run.dir={GM_SWEEP_FOLDER}/{wildcards.gm_set} \
-            table_config=conf/tables/gm_parameter_change.yaml \
+            --config-name {params.config_name} \
+            hydra.run.dir={params.folder} \
+            table_config={params.table_config} \
             estimation_output={input.estimation_output} \
-            "+parameter_names=[{params}]" \
+            output_name={params.output_name} \
+            "+parameter_names=[{params.params}]" \
             > {log} 2>&1
         """
 
 
-rule gm_goodness_of_fit_table:
+rule write_gm_goodness_of_fit:
     """Residual RMS and per-RSW-component maximum error for every GM-sweep fit.
 
     One table comparing all the fits, so the rows are the fits rather than the
@@ -108,8 +116,8 @@ rule gm_goodness_of_fit_table:
 
     input:
         python_dependencies("scripts/write_estimation_table.py"),
-        hydra_dependencies("conf/write_estimation_table.yaml"),
-        "conf/tables/gm_goodness_of_fit.yaml",
+        hydra_dependencies("conf/gm_sweep/write_gm_goodness_of_fit.yaml"),
+        "conf/gm_sweep/table_gm_goodness_of_fit.yaml",
         # The sweep's own collection, not the initial state stage's: the fits
         # this table scores were run against it, and reading another chapter's
         # artifact would put that chapter's rules in this one's DAG.
@@ -120,23 +128,31 @@ rule gm_goodness_of_fit_table:
         ),
 
     output:
-        f"{GM_SWEEP_FOLDER}/goodness_of_fit_booktabs.tex",
-        f"{GM_SWEEP_FOLDER}/goodness_of_fit_aa.tex",
+        f"{GM_SWEEP_FOLDER}/tables/gm_goodness_of_fit/gm_goodness_of_fit.csv",
+        f"{GM_SWEEP_FOLDER}/tables/gm_goodness_of_fit/gm_goodness_of_fit.md",
+        f"{GM_SWEEP_FOLDER}/tables/gm_goodness_of_fit/gm_goodness_of_fit_booktabs.tex",
+        f"{GM_SWEEP_FOLDER}/tables/gm_goodness_of_fit/gm_goodness_of_fit_aa.tex",
 
     params:
+        config_name="gm_sweep/write_gm_goodness_of_fit",
+        folder=f"{GM_SWEEP_FOLDER}/tables/gm_goodness_of_fit",
+        table_config="conf/gm_sweep/table_gm_goodness_of_fit.yaml",
+        output_name="gm_goodness_of_fit",
         # One ``label=path`` override per fit, in the row order the table shows.
         # The baseline fit comes first so every GM fit is read against it.
         outputs=[f"+estimation_outputs.{slug}={path}" for slug, path in _fit_paths().items()],
 
     log:
-        f"{GM_SWEEP_FOLDER}/goodness_of_fit.log",
+        f"{GM_SWEEP_FOLDER}/tables/gm_goodness_of_fit/gm_goodness_of_fit.log",
 
     shell:
         """
         {PYTHON} scripts/write_estimation_table.py \
-            hydra.run.dir={GM_SWEEP_FOLDER} \
-            table_config=conf/tables/gm_goodness_of_fit.yaml \
+            --config-name {params.config_name} \
+            hydra.run.dir={params.folder} \
+            table_config={params.table_config} \
             observations={input.observations} \
+            output_name={params.output_name} \
             {params.outputs} \
             > {log} 2>&1
         """
@@ -242,13 +258,14 @@ rule all_gm_sweep:
     input:
         # One parameter-change table per GM fit, in both styles
         expand(
-            f"{GM_SWEEP_FOLDER}/{{gm_set}}/parameter_change_{{style}}.tex",
+            f"{GM_SWEEP_FOLDER}/{{gm_set}}/tables/gm_parameter_change/"
+            f"gm_parameter_change_{{style}}.tex",
             gm_set=list(GM_SETS),
             style=TABLE_STYLES,
         ),
         # One goodness-of-fit table comparing every fit
         expand(
-            f"{GM_SWEEP_FOLDER}/goodness_of_fit_{{style}}.tex",
+            f"{GM_SWEEP_FOLDER}/tables/gm_goodness_of_fit/gm_goodness_of_fit_{{style}}.tex",
             style=TABLE_STYLES,
         ),
         # RSW separation of every fit, and one corner plot each

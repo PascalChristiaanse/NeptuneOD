@@ -1187,7 +1187,7 @@ rule plot_weighting_sensitivity_voyager_weights_comparison:
         """
 
 
-rule write_weighting_sensitivity_voyager_table:
+rule write_weighting_sensitivity_voyager:
     """Residual RMS, reduced chi-squared, mean residual and Ljung-Box per scheme.
 
     The table scores only the Voyager 2 observations: the ground-based and Gaia
@@ -1202,9 +1202,9 @@ rule write_weighting_sensitivity_voyager_table:
     input:
         # The table config is named by a plain key rather than a defaults entry,
         # so hydra_dependencies() below does not see it.
-        "conf/tables/weighting_sensitivity_voyager.yaml",
+        "conf/weighting_sensitivity_voyager/table_weighting_sensitivity_voyager.yaml",
         script=python_dependencies("scripts/write_estimation_table.py"),
-        config=hydra_dependencies("conf/write_estimation_table.yaml"),
+        config=hydra_dependencies("conf/weighting_sensitivity_voyager/write_weighting_sensitivity_voyager.yaml"),
         observations=f"{COLLECTION_FOLDER}/observations.tudat",
         standard_frame=f"{COLLECTION_FOLDER}/standard_frame.parquet",
         estimation_outputs=expand(
@@ -1217,13 +1217,21 @@ rule write_weighting_sensitivity_voyager_table:
         ),
 
     output:
-        # One LaTeX file per style the table config names (booktabs and aa).
-        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weighting_sensitivity_voyager_booktabs.tex",
-        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weighting_sensitivity_voyager_aa.tex",
+        # The script always writes the CSV and the Markdown, plus one LaTeX file
+        # per style the table config names (booktabs and aa).
+        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weighting_sensitivity_voyager/"
+        f"weighting_sensitivity_voyager.csv",
+        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weighting_sensitivity_voyager/"
+        f"weighting_sensitivity_voyager.md",
+        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weighting_sensitivity_voyager/"
+        f"weighting_sensitivity_voyager_booktabs.tex",
+        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weighting_sensitivity_voyager/"
+        f"weighting_sensitivity_voyager_aa.tex",
 
     params:
-        folder=f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables",
-        table_config="conf/tables/weighting_sensitivity_voyager.yaml",
+        config_name="weighting_sensitivity_voyager/write_weighting_sensitivity_voyager",
+        folder=f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weighting_sensitivity_voyager",
+        table_config="conf/weighting_sensitivity_voyager/table_weighting_sensitivity_voyager.yaml",
         output_name="weighting_sensitivity_voyager",
         # One ``label=path`` override per scheme, in the row order the table
         # shows.  Hydra's override grammar cannot carry a nested mapping on the
@@ -1238,11 +1246,13 @@ rule write_weighting_sensitivity_voyager_table:
         ],
 
     log:
-        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/write_weighting_sensitivity_table.log",
+        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weighting_sensitivity_voyager/"
+        f"weighting_sensitivity_voyager.log",
 
     shell:
         """
         {PYTHON} scripts/write_estimation_table.py \
+            --config-name {params.config_name} \
             hydra.run.dir={params.folder} \
             table_config={params.table_config} \
             observations={input.observations} \
@@ -1254,10 +1264,10 @@ rule write_weighting_sensitivity_voyager_table:
         """
 
 
-rule write_weighting_sensitivity_voyager_calibration_table:
+rule write_weighting_sensitivity_voyager_calibration:
     """Chi-squared calibration of each scheme: RMS(z), both tail probabilities.
 
-    The companion to ``write_weighting_sensitivity_voyager_table``.  That table
+    The companion to ``write_weighting_sensitivity_voyager``.  That table
     reports how well each scheme fitted; this one reports whether the sigmas each
     scheme assigned are honest, which is a different question.  The two tail
     probabilities are the lower and upper tails of the chi-squared distribution
@@ -1268,9 +1278,9 @@ rule write_weighting_sensitivity_voyager_calibration_table:
     input:
         # The table config is named by a plain key rather than a defaults entry,
         # so hydra_dependencies() below does not see it.
-        "conf/tables/weighting_sensitivity_voyager_calibration.yaml",
+        "conf/weighting_sensitivity_voyager/table_weighting_sensitivity_voyager_calibration.yaml",
         script=python_dependencies("scripts/write_estimation_table.py"),
-        config=hydra_dependencies("conf/write_estimation_table.yaml"),
+        config=hydra_dependencies("conf/weighting_sensitivity_voyager/write_weighting_sensitivity_voyager_calibration.yaml"),
         observations=f"{COLLECTION_FOLDER}/observations.tudat",
         standard_frame=f"{COLLECTION_FOLDER}/standard_frame.parquet",
         estimation_outputs=expand(
@@ -1286,18 +1296,19 @@ rule write_weighting_sensitivity_voyager_calibration_table:
         # The script always writes the CSV and the Markdown, plus one LaTeX file
         # per style the table config names (booktabs and aa).  An undeclared
         # output is invisible to Snakemake and can go stale.
-        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/calibration/"
+        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weighting_sensitivity_voyager_calibration/"
         f"weighting_sensitivity_voyager_calibration.csv",
-        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/calibration/"
+        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weighting_sensitivity_voyager_calibration/"
         f"weighting_sensitivity_voyager_calibration.md",
-        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/calibration/"
+        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weighting_sensitivity_voyager_calibration/"
         f"weighting_sensitivity_voyager_calibration_booktabs.tex",
-        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/calibration/"
+        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weighting_sensitivity_voyager_calibration/"
         f"weighting_sensitivity_voyager_calibration_aa.tex",
 
     params:
-        folder=f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/calibration",
-        table_config="conf/tables/weighting_sensitivity_voyager_calibration.yaml",
+        config_name="weighting_sensitivity_voyager/write_weighting_sensitivity_voyager_calibration",
+        folder=f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weighting_sensitivity_voyager_calibration",
+        table_config="conf/weighting_sensitivity_voyager/table_weighting_sensitivity_voyager_calibration.yaml",
         output_name="weighting_sensitivity_voyager_calibration",
         # One ``label=path`` override per scheme, in the row order the table
         # shows.  Hydra's override grammar cannot carry a nested mapping on the
@@ -1312,11 +1323,13 @@ rule write_weighting_sensitivity_voyager_calibration_table:
         ],
 
     log:
-        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/write_weighting_sensitivity_calibration_table.log",
+        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weighting_sensitivity_voyager_calibration/"
+        f"weighting_sensitivity_voyager_calibration.log",
 
     shell:
         """
         {PYTHON} scripts/write_estimation_table.py \
+            --config-name {params.config_name} \
             hydra.run.dir={params.folder} \
             table_config={params.table_config} \
             observations={input.observations} \
@@ -1346,9 +1359,9 @@ rule write_weighting_sensitivity_voyager_weights_overview:
     input:
         # The table config is named by a plain key rather than a defaults entry,
         # so hydra_dependencies() below does not see it.
-        "conf/weighting_sensitivity_voyager/table_weights_overview.yaml",
+        "conf/weighting_sensitivity_voyager/table_weighting_sensitivity_voyager_weights_overview.yaml",
         script=python_dependencies("scripts/write_estimation_table.py"),
-        config=hydra_dependencies("conf/write_estimation_table.yaml"),
+        config=hydra_dependencies("conf/weighting_sensitivity_voyager/write_weighting_sensitivity_voyager_weights_overview.yaml"),
         standard_frame=f"{COLLECTION_FOLDER}/standard_frame.parquet",
         estimation_outputs=expand(
             f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/{{scheme}}/estimation_output.tudat",
@@ -1363,18 +1376,19 @@ rule write_weighting_sensitivity_voyager_weights_overview:
         # The script always writes the CSV and the Markdown, plus one LaTeX file
         # per style the table config names (booktabs and aa).  An undeclared
         # output is invisible to Snakemake and can go stale.
-        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weights_overview/"
+        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weighting_sensitivity_voyager_weights_overview/"
         f"weighting_sensitivity_voyager_weights_overview.csv",
-        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weights_overview/"
+        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weighting_sensitivity_voyager_weights_overview/"
         f"weighting_sensitivity_voyager_weights_overview.md",
-        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weights_overview/"
+        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weighting_sensitivity_voyager_weights_overview/"
         f"weighting_sensitivity_voyager_weights_overview_booktabs.tex",
-        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weights_overview/"
+        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weighting_sensitivity_voyager_weights_overview/"
         f"weighting_sensitivity_voyager_weights_overview_aa.tex",
 
     params:
-        folder=f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weights_overview",
-        table_config="conf/weighting_sensitivity_voyager/table_weights_overview.yaml",
+        config_name="weighting_sensitivity_voyager/write_weighting_sensitivity_voyager_weights_overview",
+        folder=f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weighting_sensitivity_voyager_weights_overview",
+        table_config="conf/weighting_sensitivity_voyager/table_weighting_sensitivity_voyager_weights_overview.yaml",
         output_name="weighting_sensitivity_voyager_weights_overview",
         # One ``label=path`` override per scheme, in the row order the table
         # shows.  Hydra's override grammar cannot carry a nested mapping on the
@@ -1389,12 +1403,13 @@ rule write_weighting_sensitivity_voyager_weights_overview:
         ],
 
     log:
-        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weights_overview/"
+        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weighting_sensitivity_voyager_weights_overview/"
         f"weighting_sensitivity_voyager_weights_overview.log",
 
     shell:
         """
         {PYTHON} scripts/write_estimation_table.py \
+            --config-name {params.config_name} \
             hydra.run.dir={params.folder} \
             table_config={params.table_config} \
             standard_frame={input.standard_frame} \
@@ -1456,20 +1471,21 @@ rule all_weighting_sensitivity_voyager:
         f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/figures/weights_comparison/"
         f"weighting_sensitivity_voyager_weights_comparison.fig",
         expand(
-            f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weighting_sensitivity_voyager_{{style}}.tex",
+            f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weighting_sensitivity_voyager/"
+            f"weighting_sensitivity_voyager_{{style}}.tex",
             style=TABLE_STYLES,
         ),
         expand(
-            f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/calibration/"
+            f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weighting_sensitivity_voyager_calibration/"
             f"weighting_sensitivity_voyager_calibration_{{style}}.tex",
             style=TABLE_STYLES,
         ),
         expand(
-            f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weights_overview/"
+            f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weighting_sensitivity_voyager_weights_overview/"
             f"weighting_sensitivity_voyager_weights_overview_{{style}}.tex",
             style=TABLE_STYLES,
         ),
-        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weights_overview/"
+        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weighting_sensitivity_voyager_weights_overview/"
         f"weighting_sensitivity_voyager_weights_overview.csv",
-        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weights_overview/"
+        f"{WEIGHTING_SENSITIVITY_VOYAGER_FOLDER}/tables/weighting_sensitivity_voyager_weights_overview/"
         f"weighting_sensitivity_voyager_weights_overview.md",

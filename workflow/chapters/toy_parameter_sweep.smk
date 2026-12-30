@@ -54,7 +54,8 @@ rule all_toy_parameter_sweep:
             for index in SWEEP_PARAMSPACES[group].instance_patterns
         ],
         expand(
-            f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_group}}_sweep_comparison_{{style}}.tex",
+            f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/tables/sweep_comparison/"
+            f"{{sweep_group}}_sweep_comparison_{{style}}.tex",
             sweep_group=SWEEP_GROUPS,
             style=TABLE_STYLES,
         ),
@@ -141,8 +142,8 @@ use rule estimate_parameter_sweep as estimate_toy_parameter_sweep with:
 use rule analyse_parameter_sweep as analyse_toy_parameter_sweep with:
     input:
         python_dependencies("scripts/analyse_parameter_sweep.py"),
-        hydra_dependencies("conf/analyse_parameter_sweep.yaml"),
-        "conf/tables/sweep_comparison.yaml",
+        hydra_dependencies("conf/parameter_sweeps/analyse_parameter_sweep.yaml"),
+        "conf/parameter_sweeps/table_sweep_comparison.yaml",
         estimation_outputs=lambda wildcards: expand(
             f"{TOY_PARAMETER_SWEEP_FOLDER}/{wildcards.sweep_group}/{{sweep_spec}}/estimation_output.tudat",
             sweep_spec=list(SWEEP_PARAMSPACES[wildcards.sweep_group].instance_patterns),
@@ -152,18 +153,23 @@ use rule analyse_parameter_sweep as analyse_toy_parameter_sweep with:
             sweep_spec=list(SWEEP_PARAMSPACES[wildcards.sweep_group].instance_patterns),
         ),
     output:
-        f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_group}}_sweep_comparison.csv",
-        f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_group}}_sweep_comparison.md",
+        f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/tables/sweep_comparison/"
+        f"{{sweep_group}}_sweep_comparison.csv",
+        f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/tables/sweep_comparison/"
+        f"{{sweep_group}}_sweep_comparison.md",
         [
-            f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_group}}_sweep_comparison_{style}.tex"
+            f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/tables/sweep_comparison/"
+            f"{{sweep_group}}_sweep_comparison_{style}.tex"
             for style in TABLE_STYLES
         ],
     params:
-        folder=TOY_PARAMETER_SWEEP_FOLDER,
-        table_config="conf/tables/sweep_comparison.yaml",
+        folder=lambda wildcards: (
+            f"{TOY_PARAMETER_SWEEP_FOLDER}/{wildcards.sweep_group}/tables/sweep_comparison"
+        ),
+        table_config="conf/parameter_sweeps/table_sweep_comparison.yaml",
         sweep_csv=lambda wildcards: f"conf/parameter_sweeps/{wildcards.sweep_group}.csv",
     log:
-        f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/analyse.log",
+        f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/tables/sweep_comparison/analyse.log",
 
 
 use rule plot_parameter_sweep as plot_toy_parameter_sweep with:
@@ -172,7 +178,8 @@ use rule plot_parameter_sweep as plot_toy_parameter_sweep with:
         lambda wildcards: hydra_dependencies(
             f"conf/parameter_sweeps/fig_specification_curve_{wildcards.sweep_group}.yaml"
         ),
-        sweep_table=f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_group}}_sweep_comparison.csv",
+        sweep_table=f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/tables/sweep_comparison/"
+        f"{{sweep_group}}_sweep_comparison.csv",
     output:
         f"{TOY_PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/figures/specification_curve/"
         f"toy_parameter_sweep_specification_curve_{{sweep_group}}.pdf",

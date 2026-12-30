@@ -137,8 +137,8 @@ SCHEMES = {
     "reported": "Reported Gaia archive",
     "fixed_alac": "Fixed AL AC",
     "fixed_alac_components": "Fixed AL AC components",
-    "scaled_reported_2p": "Scaled reported 2p",
-    "scaled_reported_4p": "Scaled reported 4p",
+    # "scaled_reported_2p": "Scaled reported 2p",
+    # "scaled_reported_4p": "Scaled reported 4p",
 }
 
 #: The collection the fits are compared against.  The fits rebuild their own, but
@@ -911,7 +911,7 @@ rule plot_weighting_sensitivity_gaia_weights_comparison:
         """
 
 
-rule write_weighting_sensitivity_gaia_table:
+rule write_weighting_sensitivity_gaia:
     """Residual RMS, reduced chi-squared, mean residual and Ljung-Box per scheme.
 
     The table scores only the Gaia observations: the ground-based and Voyager 2
@@ -926,9 +926,9 @@ rule write_weighting_sensitivity_gaia_table:
     input:
         # The table config is named by a plain key rather than a defaults entry,
         # so hydra_dependencies() below does not see it.
-        "conf/tables/weighting_sensitivity_gaia.yaml",
+        "conf/weighting_sensitivity_gaia/table_weighting_sensitivity_gaia.yaml",
         script=python_dependencies("scripts/write_estimation_table.py"),
-        config=hydra_dependencies("conf/write_estimation_table.yaml"),
+        config=hydra_dependencies("conf/weighting_sensitivity_gaia/write_weighting_sensitivity_gaia.yaml"),
         observations=f"{COLLECTION_FOLDER}/observations.tudat",
         standard_frame=f"{COLLECTION_FOLDER}/standard_frame.parquet",
         estimation_outputs=expand(
@@ -954,8 +954,9 @@ rule write_weighting_sensitivity_gaia_table:
         f"weighting_sensitivity_gaia_aa.tex",
 
     params:
+        config_name="weighting_sensitivity_gaia/write_weighting_sensitivity_gaia",
         folder=f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weighting_sensitivity_gaia",
-        table_config="conf/tables/weighting_sensitivity_gaia.yaml",
+        table_config="conf/weighting_sensitivity_gaia/table_weighting_sensitivity_gaia.yaml",
         output_name="weighting_sensitivity_gaia",
         # One ``label=path`` override per scheme, in the row order the table
         # shows.  Hydra's override grammar cannot carry a nested mapping on the
@@ -976,6 +977,7 @@ rule write_weighting_sensitivity_gaia_table:
     shell:
         """
         {PYTHON} scripts/write_estimation_table.py \
+            --config-name {params.config_name} \
             hydra.run.dir={params.folder} \
             table_config={params.table_config} \
             observations={input.observations} \
@@ -987,10 +989,10 @@ rule write_weighting_sensitivity_gaia_table:
         """
 
 
-rule write_weighting_sensitivity_gaia_calibration_table:
+rule write_weighting_sensitivity_gaia_calibration:
     """Chi-squared calibration of each scheme: RMS(z), both tail probabilities.
 
-    The companion to ``write_weighting_sensitivity_gaia_table``.  That table
+    The companion to ``write_weighting_sensitivity_gaia``.  That table
     reports how well each scheme fitted; this one reports whether the sigmas each
     scheme assigned are honest, which is a different question.  The two tail
     probabilities are the lower and upper tails of the chi-squared distribution
@@ -1001,9 +1003,9 @@ rule write_weighting_sensitivity_gaia_calibration_table:
     input:
         # The table config is named by a plain key rather than a defaults entry,
         # so hydra_dependencies() below does not see it.
-        "conf/tables/weighting_sensitivity_gaia_calibration.yaml",
+        "conf/weighting_sensitivity_gaia/table_weighting_sensitivity_gaia_calibration.yaml",
         script=python_dependencies("scripts/write_estimation_table.py"),
-        config=hydra_dependencies("conf/write_estimation_table.yaml"),
+        config=hydra_dependencies("conf/weighting_sensitivity_gaia/write_weighting_sensitivity_gaia_calibration.yaml"),
         observations=f"{COLLECTION_FOLDER}/observations.tudat",
         standard_frame=f"{COLLECTION_FOLDER}/standard_frame.parquet",
         estimation_outputs=expand(
@@ -1016,18 +1018,19 @@ rule write_weighting_sensitivity_gaia_calibration_table:
         ),
 
     output:
-        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/calibration/"
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weighting_sensitivity_gaia_calibration/"
         f"weighting_sensitivity_gaia_calibration.csv",
-        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/calibration/"
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weighting_sensitivity_gaia_calibration/"
         f"weighting_sensitivity_gaia_calibration.md",
-        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/calibration/"
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weighting_sensitivity_gaia_calibration/"
         f"weighting_sensitivity_gaia_calibration_booktabs.tex",
-        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/calibration/"
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weighting_sensitivity_gaia_calibration/"
         f"weighting_sensitivity_gaia_calibration_aa.tex",
 
     params:
-        folder=f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/calibration",
-        table_config="conf/tables/weighting_sensitivity_gaia_calibration.yaml",
+        config_name="weighting_sensitivity_gaia/write_weighting_sensitivity_gaia_calibration",
+        folder=f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weighting_sensitivity_gaia_calibration",
+        table_config="conf/weighting_sensitivity_gaia/table_weighting_sensitivity_gaia_calibration.yaml",
         output_name="weighting_sensitivity_gaia_calibration",
         # One ``label=path`` override per scheme, in the row order the table
         # shows.  Hydra's override grammar cannot carry a nested mapping on the
@@ -1042,12 +1045,13 @@ rule write_weighting_sensitivity_gaia_calibration_table:
         ],
 
     log:
-        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/calibration/"
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weighting_sensitivity_gaia_calibration/"
         f"weighting_sensitivity_gaia_calibration.log",
 
     shell:
         """
         {PYTHON} scripts/write_estimation_table.py \
+            --config-name {params.config_name} \
             hydra.run.dir={params.folder} \
             table_config={params.table_config} \
             observations={input.observations} \
@@ -1071,9 +1075,9 @@ rule write_weighting_sensitivity_gaia_weights_overview:
     """
 
     input:
-        "conf/weighting_sensitivity_gaia/table_weights_overview.yaml",
+        "conf/weighting_sensitivity_gaia/table_weighting_sensitivity_gaia_weights_overview.yaml",
         script=python_dependencies("scripts/write_estimation_table.py"),
-        config=hydra_dependencies("conf/write_estimation_table.yaml"),
+        config=hydra_dependencies("conf/weighting_sensitivity_gaia/write_weighting_sensitivity_gaia_weights_overview.yaml"),
         standard_frame=f"{COLLECTION_FOLDER}/standard_frame.parquet",
         estimation_outputs=expand(
             f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/{{scheme}}/estimation_output.tudat",
@@ -1085,18 +1089,19 @@ rule write_weighting_sensitivity_gaia_weights_overview:
         ),
 
     output:
-        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weights_overview/"
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weighting_sensitivity_gaia_weights_overview/"
         f"weighting_sensitivity_gaia_weights_overview.csv",
-        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weights_overview/"
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weighting_sensitivity_gaia_weights_overview/"
         f"weighting_sensitivity_gaia_weights_overview.md",
-        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weights_overview/"
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weighting_sensitivity_gaia_weights_overview/"
         f"weighting_sensitivity_gaia_weights_overview_booktabs.tex",
-        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weights_overview/"
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weighting_sensitivity_gaia_weights_overview/"
         f"weighting_sensitivity_gaia_weights_overview_aa.tex",
 
     params:
-        folder=f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weights_overview",
-        table_config="conf/weighting_sensitivity_gaia/table_weights_overview.yaml",
+        config_name="weighting_sensitivity_gaia/write_weighting_sensitivity_gaia_weights_overview",
+        folder=f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weighting_sensitivity_gaia_weights_overview",
+        table_config="conf/weighting_sensitivity_gaia/table_weighting_sensitivity_gaia_weights_overview.yaml",
         output_name="weighting_sensitivity_gaia_weights_overview",
         # One ``label=path`` override per scheme, in the row order the table
         # shows.  Hydra's override grammar cannot carry a nested mapping on the
@@ -1111,12 +1116,13 @@ rule write_weighting_sensitivity_gaia_weights_overview:
         ],
 
     log:
-        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weights_overview/"
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weighting_sensitivity_gaia_weights_overview/"
         f"weighting_sensitivity_gaia_weights_overview.log",
 
     shell:
         """
         {PYTHON} scripts/write_estimation_table.py \
+            --config-name {params.config_name} \
             hydra.run.dir={params.folder} \
             table_config={params.table_config} \
             standard_frame={input.standard_frame} \
@@ -1179,16 +1185,16 @@ rule all_weighting_sensitivity_gaia:
             style=TABLE_STYLES,
         ),
         expand(
-            f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/calibration/"
+            f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weighting_sensitivity_gaia_calibration/"
             f"weighting_sensitivity_gaia_calibration_{{style}}.tex",
             style=TABLE_STYLES,
         ),
         expand(
-            f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weights_overview/"
+            f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weighting_sensitivity_gaia_weights_overview/"
             f"weighting_sensitivity_gaia_weights_overview_{{style}}.tex",
             style=TABLE_STYLES,
         ),
-        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weights_overview/"
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weighting_sensitivity_gaia_weights_overview/"
         f"weighting_sensitivity_gaia_weights_overview.csv",
-        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weights_overview/"
+        f"{WEIGHTING_SENSITIVITY_GAIA_FOLDER}/tables/weighting_sensitivity_gaia_weights_overview/"
         f"weighting_sensitivity_gaia_weights_overview.md",

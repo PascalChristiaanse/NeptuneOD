@@ -1100,7 +1100,7 @@ rule plot_weighting_sensitivity_weights_comparison:
         """
 
 
-rule write_weighting_sensitivity_table:
+rule write_weighting_sensitivity_ground_based:
     """Residual RMS, reduced chi-squared, mean residual and Ljung-Box per scheme.
 
     The table scores only the ground-based observations: the Gaia and Voyager 2
@@ -1115,9 +1115,9 @@ rule write_weighting_sensitivity_table:
     input:
         # The table config is named by a plain key rather than a defaults entry,
         # so hydra_dependencies() below does not see it.
-        "conf/tables/weighting_sensitivity_ground_based.yaml",
+        "conf/weighting_sensitivity_ground_based/table_weighting_sensitivity_ground_based.yaml",
         script=python_dependencies("scripts/write_estimation_table.py"),
-        config=hydra_dependencies("conf/write_estimation_table.yaml"),
+        config=hydra_dependencies("conf/weighting_sensitivity_ground_based/write_weighting_sensitivity_ground_based.yaml"),
         observations=f"{COLLECTION_FOLDER}/observations.tudat",
         standard_frame=f"{COLLECTION_FOLDER}/standard_frame.parquet",
         estimation_outputs=expand(
@@ -1137,8 +1137,9 @@ rule write_weighting_sensitivity_table:
         f"weighting_sensitivity_ground_based_aa.tex",
 
     params:
+        config_name="weighting_sensitivity_ground_based/write_weighting_sensitivity_ground_based",
         folder=f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/tables/weighting_sensitivity_ground_based",
-        table_config="conf/tables/weighting_sensitivity_ground_based.yaml",
+        table_config="conf/weighting_sensitivity_ground_based/table_weighting_sensitivity_ground_based.yaml",
         output_name="weighting_sensitivity_ground_based",
         # One ``label=path`` override per scheme, in the row order the table
         # shows.  Hydra's override grammar cannot carry a nested mapping on the
@@ -1159,6 +1160,7 @@ rule write_weighting_sensitivity_table:
     shell:
         """
         {PYTHON} scripts/write_estimation_table.py \
+            --config-name {params.config_name} \
             hydra.run.dir={params.folder} \
             table_config={params.table_config} \
             observations={input.observations} \
@@ -1196,7 +1198,7 @@ rule write_weights_by_source:
             f"table_weights_by_source_{wildcards.scheme}.yaml"
         ),
         script=python_dependencies("scripts/write_estimation_table.py"),
-        config=hydra_dependencies("conf/write_estimation_table.yaml"),
+        config=hydra_dependencies("conf/weighting_sensitivity_ground_based/write_weights_by_source.yaml"),
         estimation_output=f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/{{scheme}}/estimation_output.tudat",
         observations=f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/{{scheme}}/filtered_observations.tudat",
         standard_frame=f"{COLLECTION_FOLDER}/standard_frame.parquet",
@@ -1216,6 +1218,7 @@ rule write_weights_by_source:
         scheme="|".join(SCHEMES),
 
     params:
+        config_name="weighting_sensitivity_ground_based/write_weights_by_source",
         folder=lambda wildcards: (
             f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/tables/"
             f"weights_by_source_{wildcards.scheme}"
@@ -1233,6 +1236,7 @@ rule write_weights_by_source:
     shell:
         """
         {PYTHON} scripts/write_estimation_table.py \
+            --config-name {params.config_name} \
             hydra.run.dir={params.folder} \
             table_config={params.table_config} \
             estimation_output={input.estimation_output} \
@@ -1257,7 +1261,7 @@ rule write_weights_overview:
     input:
         "conf/weighting_sensitivity_ground_based/table_weights_overview.yaml",
         script=python_dependencies("scripts/write_estimation_table.py"),
-        config=hydra_dependencies("conf/write_estimation_table.yaml"),
+        config=hydra_dependencies("conf/weighting_sensitivity_ground_based/write_weights_overview.yaml"),
         standard_frame=f"{COLLECTION_FOLDER}/standard_frame.parquet",
         estimation_outputs=expand(
             f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/{{scheme}}/estimation_output.tudat",
@@ -1279,6 +1283,7 @@ rule write_weights_overview:
         f"weights_overview_aa.tex",
 
     params:
+        config_name="weighting_sensitivity_ground_based/write_weights_overview",
         folder=f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/tables/weights_overview",
         table_config="conf/weighting_sensitivity_ground_based/table_weights_overview.yaml",
         output_name="weights_overview",
@@ -1301,6 +1306,7 @@ rule write_weights_overview:
     shell:
         """
         {PYTHON} scripts/write_estimation_table.py \
+            --config-name {params.config_name} \
             hydra.run.dir={params.folder} \
             table_config={params.table_config} \
             standard_frame={input.standard_frame} \
@@ -1311,10 +1317,10 @@ rule write_weights_overview:
         """
 
 
-rule write_weighting_sensitivity_ground_based_calibration_table:
+rule write_weighting_sensitivity_ground_based_calibration:
     """Chi-squared calibration of each scheme: RMS(z), both tail probabilities.
 
-    The companion to ``write_weighting_sensitivity_table``.  That table reports
+    The companion to ``write_weighting_sensitivity_ground_based``.  That table reports
     how well each scheme fitted; this one reports whether the sigmas each scheme
     assigned are honest, which is a different question.  The two tail
     probabilities are the lower and upper tails of the chi-squared distribution
@@ -1325,9 +1331,9 @@ rule write_weighting_sensitivity_ground_based_calibration_table:
     input:
         # The table config is named by a plain key rather than a defaults entry,
         # so hydra_dependencies() below does not see it.
-        "conf/tables/weighting_sensitivity_ground_based_calibration.yaml",
+        "conf/weighting_sensitivity_ground_based/table_weighting_sensitivity_ground_based_calibration.yaml",
         script=python_dependencies("scripts/write_estimation_table.py"),
-        config=hydra_dependencies("conf/write_estimation_table.yaml"),
+        config=hydra_dependencies("conf/weighting_sensitivity_ground_based/write_weighting_sensitivity_ground_based_calibration.yaml"),
         observations=f"{COLLECTION_FOLDER}/observations.tudat",
         standard_frame=f"{COLLECTION_FOLDER}/standard_frame.parquet",
         estimation_outputs=expand(
@@ -1343,18 +1349,19 @@ rule write_weighting_sensitivity_ground_based_calibration_table:
         # The script always writes the CSV and the Markdown, plus one LaTeX file
         # per style the table config names (booktabs and aa).  An undeclared
         # output is invisible to Snakemake and can go stale.
-        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/tables/calibration/"
+        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/tables/weighting_sensitivity_ground_based_calibration/"
         f"weighting_sensitivity_ground_based_calibration.csv",
-        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/tables/calibration/"
+        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/tables/weighting_sensitivity_ground_based_calibration/"
         f"weighting_sensitivity_ground_based_calibration.md",
-        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/tables/calibration/"
+        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/tables/weighting_sensitivity_ground_based_calibration/"
         f"weighting_sensitivity_ground_based_calibration_booktabs.tex",
-        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/tables/calibration/"
+        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/tables/weighting_sensitivity_ground_based_calibration/"
         f"weighting_sensitivity_ground_based_calibration_aa.tex",
 
     params:
-        folder=f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/tables/calibration",
-        table_config="conf/tables/weighting_sensitivity_ground_based_calibration.yaml",
+        config_name="weighting_sensitivity_ground_based/write_weighting_sensitivity_ground_based_calibration",
+        folder=f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/tables/weighting_sensitivity_ground_based_calibration",
+        table_config="conf/weighting_sensitivity_ground_based/table_weighting_sensitivity_ground_based_calibration.yaml",
         output_name="weighting_sensitivity_ground_based_calibration",
         # One ``label=path`` override per scheme, in the row order the table
         # shows.  Hydra's override grammar cannot carry a nested mapping on the
@@ -1369,12 +1376,13 @@ rule write_weighting_sensitivity_ground_based_calibration_table:
         ],
 
     log:
-        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/tables/calibration/"
+        f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/tables/weighting_sensitivity_ground_based_calibration/"
         f"weighting_sensitivity_ground_based_calibration.log",
 
     shell:
         """
         {PYTHON} scripts/write_estimation_table.py \
+            --config-name {params.config_name} \
             hydra.run.dir={params.folder} \
             table_config={params.table_config} \
             observations={input.observations} \
@@ -1442,7 +1450,7 @@ rule all_weighting_sensitivity_ground_based:
             style=TABLE_STYLES,
         ),
         expand(
-            f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/tables/calibration/"
+            f"{WEIGHTING_SENSITIVITY_GROUND_BASED_FOLDER}/tables/weighting_sensitivity_ground_based_calibration/"
             f"weighting_sensitivity_ground_based_calibration_{{style}}.tex",
             style=TABLE_STYLES,
         ),

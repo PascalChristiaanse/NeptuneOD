@@ -23,7 +23,7 @@ POLE_MODELS = config["pole_models"]
 INITIAL_ESTIMATION_FOLDER = f"{RESULTS_ROOT}/initial_state_estimation"
 
 #: LaTeX styles every table is written in.  Must match the ``writer.styles``
-#: list in the table configs under ``conf/tables/``.
+#: list in the table configs under ``conf/<stage>/``.
 TABLE_STYLES = ["booktabs", "aa"]
 
 #: The parameter-combination sweep stage.  The GM sweep chapter reads the

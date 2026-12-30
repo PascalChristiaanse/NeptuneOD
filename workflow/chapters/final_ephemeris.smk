@@ -516,7 +516,7 @@ rule plot_error_ratio:
         """
 
 
-rule write_outlier_rejection_table:
+rule write_outlier_rejection_summary:
     """Observations rejected per observation set, as an A&A table.
 
     The counts come from the complementary pair the estimation stage writes: the
@@ -527,10 +527,12 @@ rule write_outlier_rejection_table:
 
     input:
         # The table config is named by a plain key rather than a defaults entry,
-        # so hydra_dependencies() below does not see it.
-        "conf/tables/outlier_rejection_summary.yaml",
+        # so hydra_dependencies() below does not see it.  The shared fragment its
+        # ``defaults`` list pulls in is declared separately for the same reason.
+        "conf/tables/_source_labels.yaml",
+        "conf/final_ephemeris/table_outlier_rejection_summary.yaml",
         script=python_dependencies("scripts/write_estimation_table.py"),
-        config=hydra_dependencies("conf/write_estimation_table.yaml"),
+        config=hydra_dependencies("conf/final_ephemeris/write_outlier_rejection_summary.yaml"),
         observations=f"{ESTIMATION_FOLDER}/prefit_residuals_observations.tudat",
         filtered_observations=f"{ESTIMATION_FOLDER}/filtered_observations.tudat",
         standard_frame=f"{COLLECTION_FOLDER}/standard_frame.parquet",
@@ -538,19 +540,27 @@ rule write_outlier_rejection_table:
     output:
         # A single writer style writes ``<name>.tex`` with no style suffix; only
         # a multi-style config produces ``<name>_<style>.tex``.
-        f"{FINAL_EPHEMERIS_FOLDER}/tables/outlier_rejection_summary.tex",
+        f"{FINAL_EPHEMERIS_FOLDER}/tables/outlier_rejection_summary/"
+        f"outlier_rejection_summary.csv",
+        f"{FINAL_EPHEMERIS_FOLDER}/tables/outlier_rejection_summary/"
+        f"outlier_rejection_summary.md",
+        f"{FINAL_EPHEMERIS_FOLDER}/tables/outlier_rejection_summary/"
+        f"outlier_rejection_summary.tex",
 
     params:
-        folder=f"{FINAL_EPHEMERIS_FOLDER}/tables",
-        table_config="conf/tables/outlier_rejection_summary.yaml",
+        config_name="final_ephemeris/write_outlier_rejection_summary",
+        folder=f"{FINAL_EPHEMERIS_FOLDER}/tables/outlier_rejection_summary",
+        table_config="conf/final_ephemeris/table_outlier_rejection_summary.yaml",
         output_name="outlier_rejection_summary",
 
     log:
-        f"{FINAL_EPHEMERIS_FOLDER}/write_outlier_rejection_table.log",
+        f"{FINAL_EPHEMERIS_FOLDER}/tables/outlier_rejection_summary/"
+        f"outlier_rejection_summary.log",
 
     shell:
         """
         {PYTHON} scripts/write_estimation_table.py \
+            --config-name {params.config_name} \
             hydra.run.dir={params.folder} \
             table_config={params.table_config} \
             observations={input.observations} \
@@ -561,30 +571,37 @@ rule write_outlier_rejection_table:
         """
 
 
-rule write_parameter_table:
+rule write_final_ephemeris_parameters:
     """A priori vs final parameter values of the final ephemeris."""
 
     input:
         # The table config is named by a plain key rather than a defaults entry,
         # so hydra_dependencies() below does not see it.
-        "conf/final_ephemeris/final_ephemeris_parameters.yaml",
+        "conf/final_ephemeris/table_final_ephemeris_parameters.yaml",
         script=python_dependencies("scripts/write_estimation_table.py"),
-        config=hydra_dependencies("conf/final_ephemeris/write_parameter_table.yaml"),
+        config=hydra_dependencies("conf/final_ephemeris/write_final_ephemeris_parameters.yaml"),
         estimation_output=f"{ESTIMATION_FOLDER}/estimation_output.tudat",
 
     output:
         # One LaTeX file per style the table config names (booktabs and aa).
-        f"{FINAL_EPHEMERIS_FOLDER}/tables/final_ephemeris_parameters_booktabs.tex",
-        f"{FINAL_EPHEMERIS_FOLDER}/tables/final_ephemeris_parameters_aa.tex",
+        f"{FINAL_EPHEMERIS_FOLDER}/tables/final_ephemeris_parameters/"
+        f"final_ephemeris_parameters.csv",
+        f"{FINAL_EPHEMERIS_FOLDER}/tables/final_ephemeris_parameters/"
+        f"final_ephemeris_parameters.md",
+        f"{FINAL_EPHEMERIS_FOLDER}/tables/final_ephemeris_parameters/"
+        f"final_ephemeris_parameters_booktabs.tex",
+        f"{FINAL_EPHEMERIS_FOLDER}/tables/final_ephemeris_parameters/"
+        f"final_ephemeris_parameters_aa.tex",
 
     params:
-        config_name="final_ephemeris/write_parameter_table",
-        folder=f"{FINAL_EPHEMERIS_FOLDER}/tables",
-        table_config="conf/final_ephemeris/final_ephemeris_parameters.yaml",
+        config_name="final_ephemeris/write_final_ephemeris_parameters",
+        folder=f"{FINAL_EPHEMERIS_FOLDER}/tables/final_ephemeris_parameters",
+        table_config="conf/final_ephemeris/table_final_ephemeris_parameters.yaml",
         output_name="final_ephemeris_parameters",
 
     log:
-        f"{FINAL_EPHEMERIS_FOLDER}/write_parameter_table.log",
+        f"{FINAL_EPHEMERIS_FOLDER}/tables/final_ephemeris_parameters/"
+        f"final_ephemeris_parameters.log",
 
     shell:
         """
@@ -598,7 +615,7 @@ rule write_parameter_table:
         """
 
 
-rule write_postfit_residual_summary_table:
+rule write_postfit_residual_summary:
     """Post-fit residual statistics per source, as an A&A table.
 
     One row per reference, with the residual RMS, the reduced chi-squared, the
@@ -631,10 +648,10 @@ rule write_postfit_residual_summary_table:
         # The shared fragments the table config's ``defaults`` list pulls in are
         # declared separately, because the loader that resolves that list is not
         # the Hydra composer, so hydra_dependencies() below does not see them.
-        "conf/tables/_postfit_residual_summary.yaml",
+        "conf/final_ephemeris/_postfit_residual_summary.yaml",
         "conf/tables/_source_labels.yaml",
         # The table config itself is named by a plain key for the same reason.
-        "conf/tables/postfit_residual_summary.yaml",
+        "conf/final_ephemeris/table_postfit_residual_summary.yaml",
         script=python_dependencies("scripts/write_estimation_table.py"),
         config=hydra_dependencies("conf/final_ephemeris/write_postfit_residual_summary.yaml"),
         estimation_output=f"{ESTIMATION_FOLDER}/estimation_output.tudat",
@@ -643,16 +660,22 @@ rule write_postfit_residual_summary_table:
 
     output:
         # A single writer style writes ``<name>.tex`` with no style suffix.
-        f"{FINAL_EPHEMERIS_FOLDER}/tables/postfit_residual_summary.tex",
+        f"{FINAL_EPHEMERIS_FOLDER}/tables/postfit_residual_summary/"
+        f"postfit_residual_summary.csv",
+        f"{FINAL_EPHEMERIS_FOLDER}/tables/postfit_residual_summary/"
+        f"postfit_residual_summary.md",
+        f"{FINAL_EPHEMERIS_FOLDER}/tables/postfit_residual_summary/"
+        f"postfit_residual_summary.tex",
 
     params:
         config_name="final_ephemeris/write_postfit_residual_summary",
-        folder=f"{FINAL_EPHEMERIS_FOLDER}/tables",
-        table_config="conf/tables/postfit_residual_summary.yaml",
+        folder=f"{FINAL_EPHEMERIS_FOLDER}/tables/postfit_residual_summary",
+        table_config="conf/final_ephemeris/table_postfit_residual_summary.yaml",
         output_name="postfit_residual_summary",
 
     log:
-        f"{FINAL_EPHEMERIS_FOLDER}/write_postfit_residual_summary_table.log",
+        f"{FINAL_EPHEMERIS_FOLDER}/tables/postfit_residual_summary/"
+        f"postfit_residual_summary.log",
 
     shell:
         """
@@ -668,10 +691,10 @@ rule write_postfit_residual_summary_table:
         """
 
 
-rule write_postfit_residual_summary_by_observatory_table:
+rule write_postfit_residual_summary_by_observatory:
     """Post-fit residual statistics per observing station, as an A&A table.
 
-    The same statistics as ``write_postfit_residual_summary_table``, grouped by
+    The same statistics as ``write_postfit_residual_summary``, grouped by
     ``observatory_code`` instead of by ``source_set_id``.  The two answer
     different questions about one fit: the per-source table says how well it
     explains each published dataset, this one says how well it explains each
@@ -690,13 +713,13 @@ rule write_postfit_residual_summary_by_observatory_table:
     """
 
     input:
-        # The shared fragment the table config's ``defaults`` list pulls in is
+        # The shared fragments the table config's ``defaults`` list pulls in are
         # declared separately, because the loader that resolves that list is not
-        # the Hydra composer, so hydra_dependencies() below does not see it.
-        "conf/tables/_postfit_residual_summary.yaml",
+        # the Hydra composer, so hydra_dependencies() below does not see them.
+        "conf/final_ephemeris/_postfit_residual_summary.yaml",
         "conf/tables/_observatory_labels.yaml",
         # The table config itself is named by a plain key for the same reason.
-        "conf/tables/postfit_residual_summary_by_observatory.yaml",
+        "conf/final_ephemeris/table_postfit_residual_summary_by_observatory.yaml",
         script=python_dependencies("scripts/write_estimation_table.py"),
         config=hydra_dependencies(
             "conf/final_ephemeris/write_postfit_residual_summary_by_observatory.yaml"
@@ -707,16 +730,22 @@ rule write_postfit_residual_summary_by_observatory_table:
 
     output:
         # A single writer style writes ``<name>.tex`` with no style suffix.
-        f"{FINAL_EPHEMERIS_FOLDER}/tables/postfit_residual_summary_by_observatory.tex",
+        f"{FINAL_EPHEMERIS_FOLDER}/tables/postfit_residual_summary_by_observatory/"
+        f"postfit_residual_summary_by_observatory.csv",
+        f"{FINAL_EPHEMERIS_FOLDER}/tables/postfit_residual_summary_by_observatory/"
+        f"postfit_residual_summary_by_observatory.md",
+        f"{FINAL_EPHEMERIS_FOLDER}/tables/postfit_residual_summary_by_observatory/"
+        f"postfit_residual_summary_by_observatory.tex",
 
     params:
         config_name="final_ephemeris/write_postfit_residual_summary_by_observatory",
-        folder=f"{FINAL_EPHEMERIS_FOLDER}/tables",
-        table_config="conf/tables/postfit_residual_summary_by_observatory.yaml",
+        folder=f"{FINAL_EPHEMERIS_FOLDER}/tables/postfit_residual_summary_by_observatory",
+        table_config="conf/final_ephemeris/table_postfit_residual_summary_by_observatory.yaml",
         output_name="postfit_residual_summary_by_observatory",
 
     log:
-        f"{FINAL_EPHEMERIS_FOLDER}/write_postfit_residual_summary_by_observatory_table.log",
+        f"{FINAL_EPHEMERIS_FOLDER}/tables/postfit_residual_summary_by_observatory/"
+        f"postfit_residual_summary_by_observatory.log",
 
     shell:
         """
@@ -1358,12 +1387,16 @@ rule all_final_ephemeris:
             figure=FIGURES,
         ),
         expand(
-            f"{FINAL_EPHEMERIS_FOLDER}/tables/final_ephemeris_parameters_{{style}}.tex",
+            f"{FINAL_EPHEMERIS_FOLDER}/tables/final_ephemeris_parameters/"
+            f"final_ephemeris_parameters_{{style}}.tex",
             style=TABLE_STYLES,
         ),
-        f"{FINAL_EPHEMERIS_FOLDER}/tables/outlier_rejection_summary.tex",
-        f"{FINAL_EPHEMERIS_FOLDER}/tables/postfit_residual_summary.tex",
-        f"{FINAL_EPHEMERIS_FOLDER}/tables/postfit_residual_summary_by_observatory.tex",
+        f"{FINAL_EPHEMERIS_FOLDER}/tables/outlier_rejection_summary/"
+        f"outlier_rejection_summary.tex",
+        f"{FINAL_EPHEMERIS_FOLDER}/tables/postfit_residual_summary/"
+        f"postfit_residual_summary.tex",
+        f"{FINAL_EPHEMERIS_FOLDER}/tables/postfit_residual_summary_by_observatory/"
+        f"postfit_residual_summary_by_observatory.tex",
         expand(
             f"{POSTFIT_FOLDER}/{{source}}/residuals/observation_source.json",
             source=SOURCES,

@@ -19,7 +19,7 @@ defaults:
 seed: 42
 
 # The table's own config file, beside this one.  Its stem is the table's name.
-table_config: "conf/tables/postfit_residual_summary.yaml"
+table_config: "conf/final_ephemeris/table_postfit_residual_summary.yaml"
 
 # Override the output file stem.  Left null, the table config's ``output_file``
 # names the output.

@@ -304,7 +304,7 @@ rule plot_gaia_prefit_systematics:
         """
 
 
-rule write_gaia_prefit_systematics_table:
+rule write_gaia_prefit_systematics:
     """Write the systematics table of one body.
 
     The tabular counterpart of the five figures: the statistic that decides
@@ -321,13 +321,13 @@ rule write_gaia_prefit_systematics_table:
         # The shared fragment the table config's ``defaults`` list pulls in is
         # declared separately, because the loader that resolves that list is not
         # the Hydra composer, so hydra_dependencies() below does not see it.
-        "conf/tables/_gaia_prefit_systematics.yaml",
+        "conf/gaia_prefit_residuals/_gaia_prefit_systematics.yaml",
         # The table config itself is named by a plain key for the same reason.
         table_config=lambda wildcards: (
-            f"conf/tables/gaia_prefit_systematics_{wildcards.body}.yaml"
+            f"conf/gaia_prefit_residuals/table_gaia_prefit_systematics_{wildcards.body}.yaml"
         ),
         script=python_dependencies("scripts/write_estimation_table.py"),
-        config=hydra_dependencies("conf/write_estimation_table.yaml"),
+        config=hydra_dependencies("conf/gaia_prefit_residuals/write_gaia_prefit_systematics.yaml"),
         observations=lambda wildcards: (
             f"{PREFIT_RESIDUALS_FOLDER}/{GAIA_BODIES[wildcards.body]}/prefit/"
             f"observations.tudat"
@@ -339,24 +339,34 @@ rule write_gaia_prefit_systematics_table:
 
     output:
         # A single writer style writes ``<name>.tex`` with no style suffix.
-        f"{GAIA_PREFIT_RESIDUALS_FOLDER}/tables/gaia_prefit_systematics_{{body}}.tex",
+        f"{GAIA_PREFIT_RESIDUALS_FOLDER}/tables/gaia_prefit_systematics_{{body}}/"
+        f"gaia_prefit_systematics_{{body}}.csv",
+        f"{GAIA_PREFIT_RESIDUALS_FOLDER}/tables/gaia_prefit_systematics_{{body}}/"
+        f"gaia_prefit_systematics_{{body}}.md",
+        f"{GAIA_PREFIT_RESIDUALS_FOLDER}/tables/gaia_prefit_systematics_{{body}}/"
+        f"gaia_prefit_systematics_{{body}}.tex",
 
     wildcard_constraints:
         body=BODY_CONSTRAINT,
 
     params:
-        folder=f"{GAIA_PREFIT_RESIDUALS_FOLDER}/tables",
+        config_name="gaia_prefit_residuals/write_gaia_prefit_systematics",
+        folder=lambda wildcards: (
+            f"{GAIA_PREFIT_RESIDUALS_FOLDER}/tables/gaia_prefit_systematics_{wildcards.body}"
+        ),
         table_config=lambda wildcards: (
-            f"conf/tables/gaia_prefit_systematics_{wildcards.body}.yaml"
+            f"conf/gaia_prefit_residuals/table_gaia_prefit_systematics_{wildcards.body}.yaml"
         ),
         output_name=lambda wildcards: f"gaia_prefit_systematics_{wildcards.body}",
 
     log:
-        f"{GAIA_PREFIT_RESIDUALS_FOLDER}/write_gaia_prefit_systematics_{{body}}.log",
+        f"{GAIA_PREFIT_RESIDUALS_FOLDER}/tables/gaia_prefit_systematics_{{body}}/"
+        f"gaia_prefit_systematics_{{body}}.log",
 
     shell:
         """
         {PYTHON} scripts/write_estimation_table.py \
+            --config-name {params.config_name} \
             hydra.run.dir={params.folder} \
             table_config={params.table_config} \
             output_name={params.output_name} \
@@ -393,6 +403,7 @@ rule all_gaia_prefit_residuals:
             body=list(GAIA_BODIES),
         ),
         expand(
-            f"{GAIA_PREFIT_RESIDUALS_FOLDER}/tables/gaia_prefit_systematics_{{body}}.tex",
+            f"{GAIA_PREFIT_RESIDUALS_FOLDER}/tables/gaia_prefit_systematics_{{body}}/"
+            f"gaia_prefit_systematics_{{body}}.tex",
             body=list(GAIA_BODIES),
         ),

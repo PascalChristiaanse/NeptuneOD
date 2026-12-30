@@ -157,8 +157,8 @@ rule analyse_parameter_sweep:
 
     input:
         python_dependencies("scripts/analyse_parameter_sweep.py"),
-        hydra_dependencies("conf/analyse_parameter_sweep.yaml"),
-        "conf/tables/sweep_comparison.yaml",
+        hydra_dependencies("conf/parameter_sweeps/analyse_parameter_sweep.yaml"),
+        "conf/parameter_sweeps/table_sweep_comparison.yaml",
         lambda wildcards: f"conf/parameter_sweeps/{wildcards.sweep_group}.csv",
         estimation_outputs=lambda wildcards: expand(
             f"{PARAMETER_SWEEP_FOLDER}/{wildcards.sweep_group}/{{sweep_spec}}/estimation_output.tudat",
@@ -170,13 +170,16 @@ rule analyse_parameter_sweep:
         ),
 
     output:
-        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_group}}_sweep_comparison.csv",
-        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_group}}_sweep_comparison.md",
+        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/tables/sweep_comparison/"
+        f"{{sweep_group}}_sweep_comparison.csv",
+        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/tables/sweep_comparison/"
+        f"{{sweep_group}}_sweep_comparison.md",
         # One LaTeX file per style.  The style is expanded here rather than
         # left as a wildcard: the rule's wildcard is the group, and a second
         # wildcard in the output would have to be filled by the caller.
         [
-            f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_group}}_sweep_comparison_{style}.tex"
+            f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/tables/sweep_comparison/"
+            f"{{sweep_group}}_sweep_comparison_{style}.tex"
             for style in TABLE_STYLES
         ],
 
@@ -186,19 +189,21 @@ rule analyse_parameter_sweep:
     params:
         # Everything the shell needs is a param, so the toy pipeline can reuse
         # this rule with ``use rule ... as ... with:`` instead of duplicating it.
-        folder=PARAMETER_SWEEP_FOLDER,
-        table_config="conf/tables/sweep_comparison.yaml",
+        folder=lambda wildcards: (
+            f"{PARAMETER_SWEEP_FOLDER}/{wildcards.sweep_group}/tables/sweep_comparison"
+        ),
+        table_config="conf/parameter_sweeps/table_sweep_comparison.yaml",
         sweep_csv=lambda wildcards: f"conf/parameter_sweeps/{wildcards.sweep_group}.csv",
 
     log:
-        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/analyse.log",
+        f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/tables/sweep_comparison/analyse.log",
 
     shell:
         """
         {PYTHON} scripts/analyse_parameter_sweep.py \
-            hydra.run.dir={params.folder}/{wildcards.sweep_group} \
+            hydra.run.dir={params.folder} \
             sweep_group={wildcards.sweep_group} \
-            sweep_dir={params.folder}/{wildcards.sweep_group} \
+            sweep_dir={PARAMETER_SWEEP_FOLDER}/{wildcards.sweep_group} \
             table_config={params.table_config} \
             sweep_csv={params.sweep_csv} \
             output_name={wildcards.sweep_group}_sweep_comparison \
@@ -220,7 +225,8 @@ rule plot_parameter_sweep:
         lambda wildcards: hydra_dependencies(
             f"conf/parameter_sweeps/fig_specification_curve_{wildcards.sweep_group}.yaml"
         ),
-        sweep_table=f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_group}}_sweep_comparison.csv",
+        sweep_table=f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/tables/sweep_comparison/"
+        f"{{sweep_group}}_sweep_comparison.csv",
 
     output:
         f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/figures/specification_curve/"
@@ -551,7 +557,8 @@ rule all_parameter_sweeps:
             for index in SWEEP_PARAMSPACES[group].instance_patterns
         ],
         expand(
-            f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/{{sweep_group}}_sweep_comparison_{{style}}.tex",
+            f"{PARAMETER_SWEEP_FOLDER}/{{sweep_group}}/tables/sweep_comparison/"
+            f"{{sweep_group}}_sweep_comparison_{{style}}.tex",
             sweep_group=SWEEP_GROUPS,
             style=TABLE_STYLES,
         ),

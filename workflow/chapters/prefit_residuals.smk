@@ -852,7 +852,7 @@ rule plot_outlier_rejection_voyager:
         """
 
 
-rule write_prefit_residual_summary_table:
+rule write_prefit_residual_summary:
     """Pre-fit residual statistics per source, as an A&A table.
 
     One row per dataset, with the observation count, the mean residual and the
@@ -869,29 +869,35 @@ rule write_prefit_residual_summary_table:
 
     input:
         # The table config is named by a plain key rather than a defaults entry,
-        # so hydra_dependencies() below does not see it.
-        "conf/tables/prefit_residual_summary.yaml",
+        # so hydra_dependencies() below does not see it.  The shared fragment its
+        # ``defaults`` list pulls in is declared separately for the same reason.
+        "conf/tables/_source_labels.yaml",
+        "conf/prefit_residuals/table_prefit_residual_summary.yaml",
         script=python_dependencies("scripts/write_estimation_table.py"),
-        config=hydra_dependencies("conf/write_estimation_table.yaml"),
+        config=hydra_dependencies("conf/prefit_residuals/write_prefit_residual_summary.yaml"),
         observations=f"{PREFIT_RESIDUALS_FOLDER}/{COMBINED_SOURCE}/prefit/observations.tudat",
         filtered_observations=f"{PREFIT_RESIDUALS_FOLDER}/{COMBINED_SOURCE}/outlier_rejection/filtered_observations.tudat",
         standard_frame=f"{PREFIT_RESIDUALS_FOLDER}/{COMBINED_SOURCE}/prefit/standard_frame.parquet",
 
     output:
         # A single writer style writes ``<name>.tex`` with no style suffix.
-        f"{PREFIT_RESIDUALS_FOLDER}/tables/prefit_residual_summary.tex",
+        f"{PREFIT_RESIDUALS_FOLDER}/tables/prefit_residual_summary/prefit_residual_summary.csv",
+        f"{PREFIT_RESIDUALS_FOLDER}/tables/prefit_residual_summary/prefit_residual_summary.md",
+        f"{PREFIT_RESIDUALS_FOLDER}/tables/prefit_residual_summary/prefit_residual_summary.tex",
 
     params:
-        folder=f"{PREFIT_RESIDUALS_FOLDER}/tables",
-        table_config="conf/tables/prefit_residual_summary.yaml",
+        config_name="prefit_residuals/write_prefit_residual_summary",
+        folder=f"{PREFIT_RESIDUALS_FOLDER}/tables/prefit_residual_summary",
+        table_config="conf/prefit_residuals/table_prefit_residual_summary.yaml",
         output_name="prefit_residual_summary",
 
     log:
-        f"{PREFIT_RESIDUALS_FOLDER}/write_prefit_residual_summary_table.log",
+        f"{PREFIT_RESIDUALS_FOLDER}/tables/prefit_residual_summary/prefit_residual_summary.log",
 
     shell:
         """
         {PYTHON} scripts/write_estimation_table.py \
+            --config-name {params.config_name} \
             hydra.run.dir={params.folder} \
             table_config={params.table_config} \
             output_name={params.output_name} \
@@ -902,7 +908,7 @@ rule write_prefit_residual_summary_table:
         """
 
 
-rule write_gaia_transit_error_components_table:
+rule write_gaia_transit_error_components:
     """Gaia random and systematic error components, as an A&A table.
 
     One row per scan-frame axis, with the pooled within-transit scatter (random)
@@ -919,28 +925,36 @@ rule write_gaia_transit_error_components_table:
     input:
         # The table config is named by a plain key rather than a defaults entry,
         # so hydra_dependencies() below does not see it.
-        "conf/tables/gaia_transit_error_components.yaml",
+        "conf/prefit_residuals/table_gaia_transit_error_components.yaml",
         script=python_dependencies("scripts/write_estimation_table.py"),
-        config=hydra_dependencies("conf/write_estimation_table.yaml"),
+        config=hydra_dependencies("conf/prefit_residuals/write_gaia_transit_error_components.yaml"),
         observations=f"{PREFIT_RESIDUALS_FOLDER}/{COMBINED_SOURCE}/prefit/observations.tudat",
         filtered_observations=f"{PREFIT_RESIDUALS_FOLDER}/{COMBINED_SOURCE}/outlier_rejection/filtered_observations.tudat",
         standard_frame=f"{PREFIT_RESIDUALS_FOLDER}/{COMBINED_SOURCE}/prefit/standard_frame.parquet",
 
     output:
         # A single writer style writes ``<name>.tex`` with no style suffix.
-        f"{PREFIT_RESIDUALS_FOLDER}/tables/gaia_transit_error_components.tex",
+        f"{PREFIT_RESIDUALS_FOLDER}/tables/gaia_transit_error_components/"
+        f"gaia_transit_error_components.csv",
+        f"{PREFIT_RESIDUALS_FOLDER}/tables/gaia_transit_error_components/"
+        f"gaia_transit_error_components.md",
+        f"{PREFIT_RESIDUALS_FOLDER}/tables/gaia_transit_error_components/"
+        f"gaia_transit_error_components.tex",
 
     params:
-        folder=f"{PREFIT_RESIDUALS_FOLDER}/tables",
-        table_config="conf/tables/gaia_transit_error_components.yaml",
+        config_name="prefit_residuals/write_gaia_transit_error_components",
+        folder=f"{PREFIT_RESIDUALS_FOLDER}/tables/gaia_transit_error_components",
+        table_config="conf/prefit_residuals/table_gaia_transit_error_components.yaml",
         output_name="gaia_transit_error_components",
 
     log:
-        f"{PREFIT_RESIDUALS_FOLDER}/write_gaia_transit_error_components_table.log",
+        f"{PREFIT_RESIDUALS_FOLDER}/tables/gaia_transit_error_components/"
+        f"gaia_transit_error_components.log",
 
     shell:
         """
         {PYTHON} scripts/write_estimation_table.py \
+            --config-name {params.config_name} \
             hydra.run.dir={params.folder} \
             table_config={params.table_config} \
             output_name={params.output_name} \
@@ -951,7 +965,7 @@ rule write_gaia_transit_error_components_table:
         """
 
 
-rule write_transit_error_components_ground_based_table:
+rule write_transit_error_components_ground_based:
     """Random and systematic error components of the ground-based residuals.
 
     One row per canonical ``(alpha, delta)`` axis, with the pooled within-cluster
@@ -967,11 +981,13 @@ rule write_transit_error_components_ground_based_table:
     input:
         # The table config is named by a plain key rather than a defaults entry,
         # so hydra_dependencies() below does not see it.  Its ``defaults`` list is
-        # resolved by the table loader, so the base is declared as a bare path.
-        "conf/tables/transit_error_components_ground_based.yaml",
-        "conf/tables/_transit_error_components.yaml",
+        # resolved by the table loader, so the base and the label fragment are
+        # declared as bare paths.
+        "conf/prefit_residuals/table_transit_error_components_ground_based.yaml",
+        "conf/prefit_residuals/_transit_error_components.yaml",
+        "conf/tables/_source_labels.yaml",
         script=python_dependencies("scripts/write_estimation_table.py"),
-        config=hydra_dependencies("conf/write_estimation_table.yaml"),
+        config=hydra_dependencies("conf/prefit_residuals/write_transit_error_components_ground_based.yaml"),
         observations=f"{PREFIT_RESIDUALS_FOLDER}/ground_based/prefit/observations.tudat",
         standard_frame=f"{PREFIT_RESIDUALS_FOLDER}/ground_based/prefit/standard_frame.parquet",
 
@@ -984,16 +1000,19 @@ rule write_transit_error_components_ground_based_table:
         f"{PREFIT_RESIDUALS_FOLDER}/tables/transit_error_components_ground_based/transit_error_components_ground_based.tex",
 
     params:
+        config_name="prefit_residuals/write_transit_error_components_ground_based",
         folder=f"{PREFIT_RESIDUALS_FOLDER}/tables/transit_error_components_ground_based",
-        table_config="conf/tables/transit_error_components_ground_based.yaml",
+        table_config="conf/prefit_residuals/table_transit_error_components_ground_based.yaml",
         output_name="transit_error_components_ground_based",
 
     log:
-        f"{PREFIT_RESIDUALS_FOLDER}/write_transit_error_components_ground_based_table.log",
+        f"{PREFIT_RESIDUALS_FOLDER}/tables/transit_error_components_ground_based/"
+        f"transit_error_components_ground_based.log",
 
     shell:
         """
         {PYTHON} scripts/write_estimation_table.py \
+            --config-name {params.config_name} \
             hydra.run.dir={params.folder} \
             table_config={params.table_config} \
             output_name={params.output_name} \
@@ -1003,7 +1022,7 @@ rule write_transit_error_components_ground_based_table:
         """
 
 
-rule write_transit_error_components_voyager_table:
+rule write_transit_error_components_voyager:
     """Random and systematic error components of the Voyager 2 residuals.
 
     One row per canonical ``(alpha, delta)`` axis, with the pooled within-cluster
@@ -1016,10 +1035,10 @@ rule write_transit_error_components_voyager_table:
     """
 
     input:
-        "conf/tables/transit_error_components_voyager.yaml",
-        "conf/tables/_transit_error_components.yaml",
+        "conf/prefit_residuals/table_transit_error_components_voyager.yaml",
+        "conf/prefit_residuals/_transit_error_components.yaml",
         script=python_dependencies("scripts/write_estimation_table.py"),
-        config=hydra_dependencies("conf/write_estimation_table.yaml"),
+        config=hydra_dependencies("conf/prefit_residuals/write_transit_error_components_voyager.yaml"),
         observations=f"{PREFIT_RESIDUALS_FOLDER}/voyager/prefit/observations.tudat",
         standard_frame=f"{PREFIT_RESIDUALS_FOLDER}/voyager/prefit/standard_frame.parquet",
 
@@ -1029,16 +1048,19 @@ rule write_transit_error_components_voyager_table:
         f"{PREFIT_RESIDUALS_FOLDER}/tables/transit_error_components_voyager/transit_error_components_voyager.tex",
 
     params:
+        config_name="prefit_residuals/write_transit_error_components_voyager",
         folder=f"{PREFIT_RESIDUALS_FOLDER}/tables/transit_error_components_voyager",
-        table_config="conf/tables/transit_error_components_voyager.yaml",
+        table_config="conf/prefit_residuals/table_transit_error_components_voyager.yaml",
         output_name="transit_error_components_voyager",
 
     log:
-        f"{PREFIT_RESIDUALS_FOLDER}/write_transit_error_components_voyager_table.log",
+        f"{PREFIT_RESIDUALS_FOLDER}/tables/transit_error_components_voyager/"
+        f"transit_error_components_voyager.log",
 
     shell:
         """
         {PYTHON} scripts/write_estimation_table.py \
+            --config-name {params.config_name} \
             hydra.run.dir={params.folder} \
             table_config={params.table_config} \
             output_name={params.output_name} \
@@ -1048,24 +1070,24 @@ rule write_transit_error_components_voyager_table:
         """
 
 
-rule write_transit_error_components_gaia_table:
+rule write_transit_error_components_gaia:
     """Random and systematic error components of the Gaia residuals.
 
     One row per scan-frame axis (along-scan, across-scan), with the pooled
     within-transit scatter (random) and the spread of the transit means
     (systematic).  The 30 min gap makes a cluster one transit.
 
-    This is the same computation as ``write_gaia_transit_error_components_table``
-    but reported in arcseconds rather than mas, so the three per-source tables
-    share a unit.  It reads the source's own pre-fit collection, which is the
-    Gaia-only collection the chapter builds.
+    This is the same computation as ``write_gaia_transit_error_components`` but
+    reported in arcseconds rather than mas, so the three per-source tables share
+    a unit.  It reads the source's own pre-fit collection, which is the Gaia-only
+    collection the chapter builds.
     """
 
     input:
-        "conf/tables/transit_error_components_gaia.yaml",
-        "conf/tables/_transit_error_components.yaml",
+        "conf/prefit_residuals/table_transit_error_components_gaia.yaml",
+        "conf/prefit_residuals/_transit_error_components.yaml",
         script=python_dependencies("scripts/write_estimation_table.py"),
-        config=hydra_dependencies("conf/write_estimation_table.yaml"),
+        config=hydra_dependencies("conf/prefit_residuals/write_transit_error_components_gaia.yaml"),
         observations=f"{PREFIT_RESIDUALS_FOLDER}/gaia/prefit/observations.tudat",
         standard_frame=f"{PREFIT_RESIDUALS_FOLDER}/gaia/prefit/standard_frame.parquet",
 
@@ -1075,16 +1097,19 @@ rule write_transit_error_components_gaia_table:
         f"{PREFIT_RESIDUALS_FOLDER}/tables/transit_error_components_gaia/transit_error_components_gaia.tex",
 
     params:
+        config_name="prefit_residuals/write_transit_error_components_gaia",
         folder=f"{PREFIT_RESIDUALS_FOLDER}/tables/transit_error_components_gaia",
-        table_config="conf/tables/transit_error_components_gaia.yaml",
+        table_config="conf/prefit_residuals/table_transit_error_components_gaia.yaml",
         output_name="transit_error_components_gaia",
 
     log:
-        f"{PREFIT_RESIDUALS_FOLDER}/write_transit_error_components_gaia_table.log",
+        f"{PREFIT_RESIDUALS_FOLDER}/tables/transit_error_components_gaia/"
+        f"transit_error_components_gaia.log",
 
     shell:
         """
         {PYTHON} scripts/write_estimation_table.py \
+            --config-name {params.config_name} \
             hydra.run.dir={params.folder} \
             table_config={params.table_config} \
             output_name={params.output_name} \
@@ -1132,7 +1157,7 @@ rule write_correction_ledger:
         """
 
 
-rule write_correction_impact_table:
+rule write_correction_impact:
     """Statistical effect of each preprocessing correction, as an A&A table.
 
     One row per correction, with the size of the shift it applies and the change
@@ -1149,28 +1174,32 @@ rule write_correction_impact_table:
     input:
         # The table config is named by a plain key rather than a defaults entry,
         # so hydra_dependencies() below does not see it.
-        "conf/tables/correction_impact.yaml",
+        "conf/prefit_residuals/table_correction_impact.yaml",
         script=python_dependencies("scripts/write_estimation_table.py"),
-        config=hydra_dependencies("conf/write_estimation_table.yaml"),
+        config=hydra_dependencies("conf/prefit_residuals/write_correction_impact.yaml"),
         observations=f"{PREFIT_RESIDUALS_FOLDER}/{COMBINED_SOURCE}/prefit/observations.tudat",
         standard_frame=f"{PREFIT_RESIDUALS_FOLDER}/{COMBINED_SOURCE}/prefit/standard_frame.parquet",
         correction_ledger=f"{PREFIT_RESIDUALS_FOLDER}/{COMBINED_SOURCE}/prefit/correction_ledger.parquet",
 
     output:
         # A single writer style writes ``<name>.tex`` with no style suffix.
-        f"{PREFIT_RESIDUALS_FOLDER}/tables/correction_impact.tex",
+        f"{PREFIT_RESIDUALS_FOLDER}/tables/correction_impact/correction_impact.csv",
+        f"{PREFIT_RESIDUALS_FOLDER}/tables/correction_impact/correction_impact.md",
+        f"{PREFIT_RESIDUALS_FOLDER}/tables/correction_impact/correction_impact.tex",
 
     params:
-        folder=f"{PREFIT_RESIDUALS_FOLDER}/tables",
-        table_config="conf/tables/correction_impact.yaml",
+        config_name="prefit_residuals/write_correction_impact",
+        folder=f"{PREFIT_RESIDUALS_FOLDER}/tables/correction_impact",
+        table_config="conf/prefit_residuals/table_correction_impact.yaml",
         output_name="correction_impact",
 
     log:
-        f"{PREFIT_RESIDUALS_FOLDER}/write_correction_impact_table.log",
+        f"{PREFIT_RESIDUALS_FOLDER}/tables/correction_impact/correction_impact.log",
 
     shell:
         """
         {PYTHON} scripts/write_estimation_table.py \
+            --config-name {params.config_name} \
             hydra.run.dir={params.folder} \
             table_config={params.table_config} \
             output_name={params.output_name} \
@@ -1181,7 +1210,7 @@ rule write_correction_impact_table:
         """
 
 
-rule write_observation_nights_table:
+rule write_observation_nights:
     """Observation-night counts per dataset, as an A&A table.
 
     One row per dataset, with the observation count, the number of nights those
@@ -1205,30 +1234,34 @@ rule write_observation_nights_table:
         # The table config is named by a plain key rather than a defaults entry,
         # so hydra_dependencies() below does not see it.  The shared fragments its
         # ``defaults`` list pulls in are declared separately for the same reason.
-        "conf/tables/_observation_nights.yaml",
+        "conf/prefit_residuals/_observation_nights.yaml",
         "conf/tables/_source_labels.yaml",
-        "conf/tables/observation_nights.yaml",
+        "conf/prefit_residuals/table_observation_nights.yaml",
         script=python_dependencies("scripts/write_estimation_table.py"),
-        config=hydra_dependencies("conf/write_estimation_table.yaml"),
+        config=hydra_dependencies("conf/prefit_residuals/write_observation_nights.yaml"),
         observations=f"{PREFIT_RESIDUALS_FOLDER}/{COMBINED_SOURCE}/prefit/observations.tudat",
         filtered_observations=f"{PREFIT_RESIDUALS_FOLDER}/{COMBINED_SOURCE}/outlier_rejection/filtered_observations.tudat",
         standard_frame=f"{PREFIT_RESIDUALS_FOLDER}/{COMBINED_SOURCE}/prefit/standard_frame.parquet",
 
     output:
         # A single writer style writes ``<name>.tex`` with no style suffix.
-        f"{PREFIT_RESIDUALS_FOLDER}/tables/observation_nights.tex",
+        f"{PREFIT_RESIDUALS_FOLDER}/tables/observation_nights/observation_nights.csv",
+        f"{PREFIT_RESIDUALS_FOLDER}/tables/observation_nights/observation_nights.md",
+        f"{PREFIT_RESIDUALS_FOLDER}/tables/observation_nights/observation_nights.tex",
 
     params:
-        folder=f"{PREFIT_RESIDUALS_FOLDER}/tables",
-        table_config="conf/tables/observation_nights.yaml",
+        config_name="prefit_residuals/write_observation_nights",
+        folder=f"{PREFIT_RESIDUALS_FOLDER}/tables/observation_nights",
+        table_config="conf/prefit_residuals/table_observation_nights.yaml",
         output_name="observation_nights",
 
     log:
-        f"{PREFIT_RESIDUALS_FOLDER}/write_observation_nights_table.log",
+        f"{PREFIT_RESIDUALS_FOLDER}/tables/observation_nights/observation_nights.log",
 
     shell:
         """
         {PYTHON} scripts/write_estimation_table.py \
+            --config-name {params.config_name} \
             hydra.run.dir={params.folder} \
             table_config={params.table_config} \
             output_name={params.output_name} \
@@ -1239,10 +1272,10 @@ rule write_observation_nights_table:
         """
 
 
-rule write_observation_nights_by_observatory_table:
+rule write_observation_nights_by_observatory:
     """Observation-night counts per observing station, as an A&A table.
 
-    The same counts as ``write_observation_nights_table``, grouped by
+    The same counts as ``write_observation_nights``, grouped by
     ``observatory_code`` instead of by ``source_set_id``.  The two answer
     different questions about one collection: the per-dataset table says how many
     nights each published dataset rests on, this one says how many nights each
@@ -1263,30 +1296,38 @@ rule write_observation_nights_by_observatory_table:
         # The table config is named by a plain key rather than a defaults entry,
         # so hydra_dependencies() below does not see it.  The shared fragments its
         # ``defaults`` list pulls in are declared separately for the same reason.
-        "conf/tables/_observation_nights.yaml",
+        "conf/prefit_residuals/_observation_nights.yaml",
         "conf/tables/_observatory_labels.yaml",
-        "conf/tables/observation_nights_by_observatory.yaml",
+        "conf/prefit_residuals/table_observation_nights_by_observatory.yaml",
         script=python_dependencies("scripts/write_estimation_table.py"),
-        config=hydra_dependencies("conf/write_estimation_table.yaml"),
+        config=hydra_dependencies("conf/prefit_residuals/write_observation_nights_by_observatory.yaml"),
         observations=f"{PREFIT_RESIDUALS_FOLDER}/{COMBINED_SOURCE}/prefit/observations.tudat",
         filtered_observations=f"{PREFIT_RESIDUALS_FOLDER}/{COMBINED_SOURCE}/outlier_rejection/filtered_observations.tudat",
         standard_frame=f"{PREFIT_RESIDUALS_FOLDER}/{COMBINED_SOURCE}/prefit/standard_frame.parquet",
 
     output:
         # A single writer style writes ``<name>.tex`` with no style suffix.
-        f"{PREFIT_RESIDUALS_FOLDER}/tables/observation_nights_by_observatory.tex",
+        f"{PREFIT_RESIDUALS_FOLDER}/tables/observation_nights_by_observatory/"
+        f"observation_nights_by_observatory.csv",
+        f"{PREFIT_RESIDUALS_FOLDER}/tables/observation_nights_by_observatory/"
+        f"observation_nights_by_observatory.md",
+        f"{PREFIT_RESIDUALS_FOLDER}/tables/observation_nights_by_observatory/"
+        f"observation_nights_by_observatory.tex",
 
     params:
-        folder=f"{PREFIT_RESIDUALS_FOLDER}/tables",
-        table_config="conf/tables/observation_nights_by_observatory.yaml",
+        config_name="prefit_residuals/write_observation_nights_by_observatory",
+        folder=f"{PREFIT_RESIDUALS_FOLDER}/tables/observation_nights_by_observatory",
+        table_config="conf/prefit_residuals/table_observation_nights_by_observatory.yaml",
         output_name="observation_nights_by_observatory",
 
     log:
-        f"{PREFIT_RESIDUALS_FOLDER}/write_observation_nights_by_observatory_table.log",
+        f"{PREFIT_RESIDUALS_FOLDER}/tables/observation_nights_by_observatory/"
+        f"observation_nights_by_observatory.log",
 
     shell:
         """
         {PYTHON} scripts/write_estimation_table.py \
+            --config-name {params.config_name} \
             hydra.run.dir={params.folder} \
             table_config={params.table_config} \
             output_name={params.output_name} \
@@ -1297,7 +1338,7 @@ rule write_observation_nights_by_observatory_table:
         """
 
 
-rule write_bibliography_table:
+rule write_bibliography:
     """The bibliography of the observation collection, as an A&A table.
 
     One row per cited paper, de-duplicated across the datasets that cite it, so
@@ -1315,9 +1356,9 @@ rule write_bibliography_table:
     input:
         # The table config is named by a plain key rather than a defaults entry,
         # so hydra_dependencies() below does not see it.
-        "conf/tables/bibliography.yaml",
+        "conf/prefit_residuals/table_bibliography.yaml",
         script=python_dependencies("scripts/write_estimation_table.py"),
-        config=hydra_dependencies("conf/write_estimation_table.yaml"),
+        config=hydra_dependencies("conf/prefit_residuals/write_bibliography.yaml"),
         # The collection config and every dataset config it composes.  The script
         # reads them, so editing a dataset's bibliography must re-run the table.
         collection=hydra_dependencies(
@@ -1331,8 +1372,9 @@ rule write_bibliography_table:
         f"{PREFIT_RESIDUALS_FOLDER}/tables/bibliography/bibliography.tex",
 
     params:
+        config_name="prefit_residuals/write_bibliography",
         folder=f"{PREFIT_RESIDUALS_FOLDER}/tables/bibliography",
-        table_config="conf/tables/bibliography.yaml",
+        table_config="conf/prefit_residuals/table_bibliography.yaml",
         output_name="bibliography",
         collection_config="conf/collection/classical_plus_voyager_plus_gaia.yaml",
 
@@ -1342,6 +1384,7 @@ rule write_bibliography_table:
     shell:
         """
         {PYTHON} scripts/write_estimation_table.py \
+            --config-name {params.config_name} \
             hydra.run.dir={params.folder} \
             table_config={params.table_config} \
             output_name={params.output_name} \
@@ -1396,14 +1439,16 @@ rule all_prefit_residuals:
             figure=DENSITY_FIGURES,
             observatory=DENSITY_OBSERVATORIES,
         ),
-        f"{PREFIT_RESIDUALS_FOLDER}/tables/prefit_residual_summary.tex",
-        f"{PREFIT_RESIDUALS_FOLDER}/tables/gaia_transit_error_components.tex",
+        f"{PREFIT_RESIDUALS_FOLDER}/tables/prefit_residual_summary/prefit_residual_summary.tex",
+        f"{PREFIT_RESIDUALS_FOLDER}/tables/gaia_transit_error_components/"
+        f"gaia_transit_error_components.tex",
         f"{PREFIT_RESIDUALS_FOLDER}/tables/transit_error_components_ground_based/transit_error_components_ground_based.tex",
         f"{PREFIT_RESIDUALS_FOLDER}/tables/transit_error_components_voyager/transit_error_components_voyager.tex",
         f"{PREFIT_RESIDUALS_FOLDER}/tables/transit_error_components_gaia/transit_error_components_gaia.tex",
-        f"{PREFIT_RESIDUALS_FOLDER}/tables/correction_impact.tex",
-        f"{PREFIT_RESIDUALS_FOLDER}/tables/observation_nights.tex",
-        f"{PREFIT_RESIDUALS_FOLDER}/tables/observation_nights_by_observatory.tex",
+        f"{PREFIT_RESIDUALS_FOLDER}/tables/correction_impact/correction_impact.tex",
+        f"{PREFIT_RESIDUALS_FOLDER}/tables/observation_nights/observation_nights.tex",
+        f"{PREFIT_RESIDUALS_FOLDER}/tables/observation_nights_by_observatory/"
+        f"observation_nights_by_observatory.tex",
         f"{PREFIT_RESIDUALS_FOLDER}/tables/bibliography/bibliography.csv",
         f"{PREFIT_RESIDUALS_FOLDER}/tables/bibliography/bibliography.md",
         f"{PREFIT_RESIDUALS_FOLDER}/tables/bibliography/bibliography.tex",

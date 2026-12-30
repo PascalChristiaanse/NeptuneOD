@@ -15,7 +15,7 @@
 
 defaults:
   - _postfit_residual_summary
-  - _source_labels
+  - ../tables/_source_labels
   - _self_
 
 output_file: "postfit_residual_summary"

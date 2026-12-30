@@ -7,7 +7,7 @@
 # overrides by the Snakemake rules:
 #
 #     python scripts/write_estimation_table.py \
-#         table_config=conf/tables/parameter_change.yaml \
+#         table_config=conf/initial_state_estimation/table_parameter_change.yaml \
 #         estimation_output=results/.../estimation_output.tudat
 #
 # The table's name is the stem of ``table_config``, so there is no separate
@@ -21,7 +21,7 @@ seed: 42
 
 # The table's own config file.  Its stem is the table's name, and it carries the
 # row source, the row system, the columns, the writer and the output file name.
-table_config: "conf/tables/parameter_change.yaml"
+table_config: "conf/initial_state_estimation/table_parameter_change.yaml"
 
 # Override the output file stem.  Left null, the table config's ``output_file``
 # names the output.  A rule that writes the same table once per model sets this

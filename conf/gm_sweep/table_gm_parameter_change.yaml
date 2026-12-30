@@ -6,13 +6,13 @@
 # elements and the extra rows need naming.
 #
 # The names are *not* set here: they depend on which parameters the set
-# estimates, so the ``gm_parameter_change_table`` rule passes them as a
+# estimates, so the ``write_gm_parameter_change`` rule passes them as a
 # ``parameter_names`` override.  Running this config by hand needs the same
 # override, e.g. ``"+parameter_names=[x,y,z,v_x,v_y,v_z,mu_N]"``.
 
 source: "parameters"
 
-output_file: "parameter_change"
+output_file: "gm_parameter_change"
 
 group_by: null
 

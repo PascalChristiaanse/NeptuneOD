@@ -10,7 +10,7 @@
 # recomputed, so the table describes exactly the fits that were saved.
 
 source: "goodness_of_fit"
-output_file: "goodness_of_fit"
+output_file: "gm_goodness_of_fit"
 
 # The source is already one row per item, so each frame row is one table row.
 group_by: null

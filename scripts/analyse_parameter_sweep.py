@@ -50,7 +50,7 @@ logger = logging.getLogger(__name__)
 @hydra.main(
     version_base=None,
     config_path="../conf",
-    config_name="analyse_parameter_sweep",
+    config_name="parameter_sweeps/analyse_parameter_sweep",
 )
 @enforce_initialization
 def main(cfg: DictConfig):

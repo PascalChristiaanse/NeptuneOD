@@ -31,7 +31,7 @@
 # that name a source cannot drift apart.
 
 defaults:
-  - _source_labels
+  - ../tables/_source_labels
   - _self_
 
 source: "prefit_residuals"

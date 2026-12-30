@@ -21,7 +21,7 @@
 
 defaults:
   - _observation_nights
-  - _observatory_labels
+  - ../tables/_observatory_labels
   - _self_
 
 output_file: "observation_nights_by_observatory"

@@ -22,7 +22,7 @@
 
 defaults:
   - _postfit_residual_summary
-  - _observatory_labels
+  - ../tables/_observatory_labels
   - _self_
 
 output_file: "postfit_residual_summary_by_observatory"

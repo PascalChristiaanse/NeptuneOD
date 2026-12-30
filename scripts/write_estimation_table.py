@@ -8,7 +8,7 @@ result as CSV, Markdown and one LaTeX file per style.
 Runnable standalone::
 
     python scripts/write_estimation_table.py \\
-        table_config=conf/tables/parameter_change.yaml \\
+        table_config=conf/initial_state_estimation/table_parameter_change.yaml \\
         estimation_output=results/initial_state_estimation/IAU2015/jacobson2009/estimation_output.tudat
 
 or as a Snakemake rule, which passes the same overrides.

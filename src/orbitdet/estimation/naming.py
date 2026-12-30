@@ -37,7 +37,7 @@ logger = logging.getLogger(__name__)
 
 #: Display name of every scalar in each additional parameter block, in
 #: parameter-vector order.  The names follow the LaTeX convention the table and
-#: figure configs already use (see ``conf/tables/sweep_comparison.yaml``).
+#: figure configs already use (see ``conf/parameter_sweeps/table_sweep_comparison.yaml``).
 #:
 #: The list length must match the block size TudatPy builds for the key; a
 #: mismatch is a stale entry here rather than a property of the fit, so

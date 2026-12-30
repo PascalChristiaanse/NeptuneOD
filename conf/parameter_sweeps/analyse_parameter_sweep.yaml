@@ -9,7 +9,7 @@
 #     python scripts/analyse_parameter_sweep.py \
 #         sweep_group=gravity \
 #         sweep_dir=results/parameter_sweeps/gravity \
-#         table_config=conf/tables/sweep_comparison.yaml
+#         table_config=conf/parameter_sweeps/table_sweep_comparison.yaml
 #
 # The truth table comes from the sweep's CSV, the same file the rule enumerates
 # with.
@@ -32,7 +32,7 @@ sweep_csv: "conf/parameter_sweeps/gravity.csv"
 
 # The table's own config file.  Its stem names the table, and it carries the
 # column selection and the LaTeX writer.
-table_config: "conf/tables/sweep_comparison.yaml"
+table_config: "conf/parameter_sweeps/table_sweep_comparison.yaml"
 
 # How a fit is judged converged.
 #
